@@ -298,8 +298,8 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 		if strings.Contains(string(raw), "-0") {
 			t.Errorf("BikeFit JSON contains -0: %s", raw)
 		}
-		if !strings.Contains(string(raw), `"grip_r":0`) {
-			t.Errorf("BikeFit JSON missing exact grip_r 0: %s", raw)
+		if !strings.Contains(string(raw), `"grip_miss_ratio":0`) {
+			t.Errorf("BikeFit JSON missing exact grip_miss_ratio 0: %s", raw)
 		}
 	})
 
@@ -529,7 +529,7 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 		if got, _ := obj["status"].(string); got != string(wantStatus) {
 			t.Errorf("%s status = %q, want %q", label, got, wantStatus)
 		}
-		for _, k := range []string{"grip_target", "grip_r", "grip_miss", "placement", "fork_id"} {
+		for _, k := range []string{"grip_target", "grip_miss_ratio", "grip_miss", "placement", "fork_id"} {
 			if _, ok := obj[k]; !ok {
 				t.Errorf("%s missing required key %q", label, k)
 			}
@@ -587,7 +587,7 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 				}
 			}
 			// Shared outcome fields must agree identically between BikeBuild and CompareRow.
-			for _, k := range []string{"status", "grip_r", "brp_target", "brp_angle_miss_deg", "rear_limited_by"} {
+			for _, k := range []string{"status", "grip_miss_ratio", "brp_target", "brp_angle_miss_deg", "rear_limited_by"} {
 				bJSON, _ := json.Marshal(bikeObj[k])
 				cJSON, _ := json.Marshal(cmpObj[k])
 				if string(bJSON) != string(cJSON) {

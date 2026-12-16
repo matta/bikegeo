@@ -32,8 +32,11 @@ type bikeFitJSON struct {
 	BRPHeightMissMm *float64            `json:"brp_height_miss_mm,omitempty"`
 	RearLimitedBy   []bounds.InputField `json:"rear_limited_by,omitempty"`
 	GripTarget      *pointJSON          `json:"grip_target,omitempty"`
-	GripR           *float64            `json:"grip_r,omitempty"`
-	GripMiss        *pointJSON          `json:"grip_miss,omitempty"`
+	// GripMissRatio is how far the hands land from the HandGrip target,
+	// divided by how far the grip oval reaches in that direction: 0 at the
+	// target, 1 on the oval's edge, and more than 1 out of range.
+	GripMissRatio *float64   `json:"grip_miss_ratio,omitempty"`
+	GripMiss      *pointJSON `json:"grip_miss,omitempty"`
 }
 
 // MarshalJSON serializes f as a status-tagged, null-free object carrying only
@@ -54,10 +57,10 @@ func (f BikeFit) MarshalJSON() ([]byte, error) {
 		gt := marshalPoint(gripTarget)
 		gripMiss, _ := f.GripMiss()
 		gm := marshalVector(gripMiss)
-		gripR, _ := f.GripR()
-		gr := normalizeZero(gripR)
+		gripMissRatio, _ := f.GripMissRatio()
+		gr := normalizeZero(gripMissRatio)
 		out.GripTarget = &gt
-		out.GripR = &gr
+		out.GripMissRatio = &gr
 		out.GripMiss = &gm
 	}
 	switch status {
@@ -264,9 +267,12 @@ type buildOutcomeJSON struct {
 	BRPHeightMissMm *float64            `json:"brp_height_miss_mm,omitempty"`
 	RearLimitedBy   []bounds.InputField `json:"rear_limited_by,omitempty"`
 	GripTarget      pointJSON           `json:"grip_target"`
-	GripR           float64             `json:"grip_r"`
-	GripMiss        pointJSON           `json:"grip_miss"`
-	Placement       placementJSON       `json:"placement"`
+	// GripMissRatio is how far the hands land from the HandGrip target,
+	// divided by how far the grip oval reaches in that direction: 0 at the
+	// target, 1 on the oval's edge, and more than 1 out of range.
+	GripMissRatio float64       `json:"grip_miss_ratio"`
+	GripMiss      pointJSON     `json:"grip_miss"`
+	Placement     placementJSON `json:"placement"`
 }
 
 func marshalBuildOutcome(b fit.Build, requireBRP bool, assumptions []datafile.Assumption) (buildOutcomeJSON, error) {
@@ -293,7 +299,7 @@ func marshalBuildOutcome(b fit.Build, requireBRP bool, assumptions []datafile.As
 		Status:        status,
 		BRPTarget:     brpTargetPtr,
 		GripTarget:    marshalPoint(b.GripTarget()),
-		GripR:         normalizeZero(b.GripR()),
+		GripMissRatio: normalizeZero(b.GripMissRatio()),
 		GripMiss:      marshalVector(b.GripMiss()),
 		Placement:     placement,
 	}

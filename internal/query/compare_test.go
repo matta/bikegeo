@@ -242,12 +242,12 @@ type wantOrderKey struct {
 
 var (
 	wantCompareOrder = []wantOrderKey{
-		{"brp.angle_miss_size_deg", clause.Ascending},
-		{"brp.height_miss_size_mm", clause.Ascending},
-		{"grip_r", clause.Ascending},
+		{"brp_angle_miss_magnitude_deg", clause.Ascending},
+		{"brp_height_miss_magnitude_mm", clause.Ascending},
+		{"grip_miss_ratio", clause.Ascending},
 		{"spacers_mm", clause.Ascending},
 		{"stem.length_mm", clause.Ascending},
-		{"stem.angle_size_deg", clause.Ascending},
+		{"stem.angle_magnitude_deg", clause.Ascending},
 		{"stem.angle_deg", clause.Descending},
 	}
 	wantCompareGrouping = []string{"frame.id", "size.name", "fork.id", "fork.sag_pct"}
@@ -503,12 +503,12 @@ func TestParseCompareSelectAndResolve(t *testing.T) {
 			dx := grip.X() - (c.GripTarget.X() + brp.X() - c.BrpTarget.X())
 			dy := grip.Y() - (c.GripTarget.Y() + brp.Y() - c.BrpTarget.Y())
 			sin, cos := math.Sincos(60 * math.Pi / 180)
-			assertNear(t, "GripR", row.Build.GripR(), math.Hypot((dx*cos+dy*sin)/20, (dy*cos-dx*sin)/10), 1e-9)
-			if row.Build.Status() == fit.StatusReached && row.Build.GripR() > fit.MaxNormalizedRadius+1e-9 {
-				t.Errorf("GripR = %v, want <= 1 for StatusReached", row.Build.GripR())
+			assertNear(t, "GripMissRatio", row.Build.GripMissRatio(), math.Hypot((dx*cos+dy*sin)/20, (dy*cos-dx*sin)/10), 1e-9)
+			if row.Build.Status() == fit.StatusReached && row.Build.GripMissRatio() > fit.MaxNormalizedRadius+1e-9 {
+				t.Errorf("GripMissRatio = %v, want <= 1 for StatusReached", row.Build.GripMissRatio())
 			}
-			if row.Build.Status() == fit.StatusHandsOutOfRange && row.Build.GripR() <= fit.MaxNormalizedRadius+1e-9 {
-				t.Errorf("GripR = %v, want > 1 for StatusHandsOutOfRange", row.Build.GripR())
+			if row.Build.Status() == fit.StatusHandsOutOfRange && row.Build.GripMissRatio() <= fit.MaxNormalizedRadius+1e-9 {
+				t.Errorf("GripMissRatio = %v, want > 1 for StatusHandsOutOfRange", row.Build.GripMissRatio())
 			}
 
 			// The row is the build /bike ranks first for the same bike.
@@ -532,7 +532,7 @@ func TestParseCompareSelectAndResolve(t *testing.T) {
 			if top.Status() != row.Build.Status() {
 				t.Errorf("/bike top status = %v, row = %v", top.Status(), row.Build.Status())
 			}
-			assertNear(t, "/bike top GripR", top.GripR(), row.Build.GripR(), 1e-6)
+			assertNear(t, "/bike top GripMissRatio", top.GripMissRatio(), row.Build.GripMissRatio(), 1e-6)
 			assertNear(t, "/bike top insertion", got.PostInsertMm, want.PostInsertMm, 1e-6)
 			assertNear(t, "/bike top rail offset", got.RailOffsetMm, want.RailOffsetMm, 1e-6)
 			if tc.extra != nil {
@@ -564,8 +564,8 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 		if i > 0 && fit.CompareBuilds(result.Rows[i-1].Build, row.Build) > 0 {
 			t.Errorf("rows %d and %d out of rank order: %+v before %+v", i-1, i, result.Rows[i-1].Build, row.Build)
 		}
-		if row.Build.Status() == fit.StatusReached && row.Build.GripR() > fit.MaxNormalizedRadius+1e-9 {
-			t.Errorf("row %d (%s): StatusReached with GripR = %v", i, row.Setup.FrameID, row.Build.GripR())
+		if row.Build.Status() == fit.StatusReached && row.Build.GripMissRatio() > fit.MaxNormalizedRadius+1e-9 {
+			t.Errorf("row %d (%s): StatusReached with GripMissRatio = %v", i, row.Setup.FrameID, row.Build.GripMissRatio())
 		}
 	}
 	for _, f := range frames {
@@ -656,7 +656,7 @@ func TestCompareBikeForRowJSONRoundTrip(t *testing.T) {
 			if top.Status() != row.Build.Status() {
 				t.Errorf("Builds[0].Status = %q, want %q", top.Status(), row.Build.Status())
 			}
-			assertNear(t, "Builds[0].GripR", top.GripR(), row.Build.GripR(), 1e-6)
+			assertNear(t, "Builds[0].GripMissRatio", top.GripMissRatio(), row.Build.GripMissRatio(), 1e-6)
 			if top.Placement().Settings != rowPlacement.Settings {
 				t.Errorf("Builds[0].Settings = %+v, want %+v", top.Placement().Settings, rowPlacement.Settings)
 			}

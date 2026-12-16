@@ -421,9 +421,9 @@ func TestFitFrontBuildsMatchesUnprunedBruteForceAndEvaluateBuild(t *testing.T) {
 				}
 				for i := range limit {
 					g, w := got.Builds[i], expected[i]
-					if g.Status() != w.Status() || g.Placement().Settings != w.Placement().Settings || math.Abs(g.GripR()-w.GripR()) > 1e-12 {
+					if g.Status() != w.Status() || g.Placement().Settings != w.Placement().Settings || math.Abs(g.GripMissRatio()-w.GripMissRatio()) > 1e-12 {
 						t.Errorf("limit=%d rank %d = (%s, %+v, R=%v), want (%s, %+v, R=%v)",
-							limit, i, g.Status(), g.Placement().Settings, g.GripR(), w.Status(), w.Placement().Settings, w.GripR())
+							limit, i, g.Status(), g.Placement().Settings, g.GripMissRatio(), w.Status(), w.Placement().Settings, w.GripMissRatio())
 					}
 				}
 			}
@@ -460,8 +460,8 @@ func TestCompareBuildsOrderAndHardwareTieBreaks(t *testing.T) {
 		return b
 	}
 
-	// Helper returning an enteredGrip that produces a specific effective GripR = 0 (or offset)
-	// for a given (brp, spacers, length, angle), decoupling rear BRP miss from GripR.
+	// Helper returning an enteredGrip that produces a specific effective GripMissRatio = 0 (or offset)
+	// for a given (brp, spacers, length, angle), decoupling rear BRP miss from GripMissRatio.
 	enteredGripForOffset := func(brp pose.Point, spacers, length float64, angle pose.Deg, gripOffsetX float64) pose.Point {
 		rear, err := fit.FitRear(fx.rear, brp)
 		if err != nil {
@@ -483,10 +483,10 @@ func TestCompareBuildsOrderAndHardwareTieBreaks(t *testing.T) {
 	reachedSlightlyOff := evalAt(reachableBRP, 10, 70, 0, dynPt(exactGrip.X()+2, exactGrip.Y()), -1)
 	handsOut := evalAt(reachableBRP, 10, 70, 0, dynPt(exactGrip.X()+50, exactGrip.Y()), -1)
 
-	// Rear misses, each pair isolating that the miss outranks GripR:
-	// (a) a smaller |angle miss| with a WORSE GripR beats a larger one with GripR == 0;
+	// Rear misses, each pair isolating that the miss outranks GripMissRatio:
+	// (a) a smaller |angle miss| with a WORSE GripMissRatio beats a larger one with GripMissRatio == 0;
 	// (b) a height out of range ranks after every rear limit, and among them
-	//     a smaller |height miss| with a WORSE GripR beats a larger one with GripR == 0.
+	//     a smaller |height miss| with a WORSE GripMissRatio beats a larger one with GripMissRatio == 0.
 	brpSmallAngle := dynPt(reachableBRP.X()-20, reachableBRP.Y())
 	brpLargeAngle := dynPt(reachableBRP.X()-40, reachableBRP.Y())
 	rearSmallAngleBadGrip := evalAt(brpSmallAngle, 10, 70, 0, enteredGripForOffset(brpSmallAngle, 10, 70, 0, 50), -1)
@@ -505,14 +505,14 @@ func TestCompareBuildsOrderAndHardwareTieBreaks(t *testing.T) {
 	for i := range len(ordered) - 1 {
 		if fit.CompareBuilds(ordered[i], ordered[i+1]) >= 0 {
 			t.Errorf("expected item %d (%s, R=%.3f) ahead of item %d (%s, R=%.3f)",
-				i, ordered[i].Status(), ordered[i].GripR(), i+1, ordered[i+1].Status(), ordered[i+1].GripR())
+				i, ordered[i].Status(), ordered[i].GripMissRatio(), i+1, ordered[i+1].Status(), ordered[i+1].GripMissRatio())
 		}
 		if fit.CompareBuilds(ordered[i+1], ordered[i]) <= 0 {
 			t.Errorf("expected reverse comparison > 0 between %d and %d", i+1, i)
 		}
 	}
 
-	// Hardware tie-breaks at identical GripR = 0, giving each winner a WORSE value
+	// Hardware tie-breaks at identical GripMissRatio = 0, giving each winner a WORSE value
 	// on the next priority key so swapping any two tie-break levels fails:
 	// 1. Spacers beats stem length: (0 mm spacers, 80 mm stem) beats (10 mm spacers, 70 mm stem).
 	// 2. Stem length beats |angle|: (10 mm spacers, 70 mm, +17°) beats (10 mm spacers, 80 mm, 0°).
@@ -537,8 +537,8 @@ func TestCompareBuildsOrderAndHardwareTieBreaks(t *testing.T) {
 		if err != nil {
 			t.Fatalf("AttachAndEvaluate: %v", err)
 		}
-		if build.GripR() != 0 {
-			t.Fatalf("hardware tie-break fixture GripR = %g, want 0", build.GripR())
+		if build.GripMissRatio() != 0 {
+			t.Fatalf("hardware tie-break fixture GripMissRatio = %g, want 0", build.GripMissRatio())
 		}
 		return build.WithForkOption(forkIdx)
 	}
@@ -869,7 +869,7 @@ func TestBuildSealedInvariantsAndBRPMisses(t *testing.T) {
 	assertPanics(t, "zero Build.Placement", func() { _ = zero.Placement() })
 	assertPanics(t, "zero Build.GripTarget", func() { _ = zero.GripTarget() })
 	assertPanics(t, "zero Build.GripMiss", func() { _ = zero.GripMiss() })
-	assertPanics(t, "zero Build.GripR", func() { _ = zero.GripR() })
+	assertPanics(t, "zero Build.GripMissRatio", func() { _ = zero.GripMissRatio() })
 	assertPanics(t, "zero Build.RearLimitedBy", func() { _ = zero.RearLimitedBy() })
 	assertPanics(t, "zero Build.HasBRPTarget", func() { _ = zero.HasBRPTarget() })
 	assertPanics(t, "zero Build.BRPTarget", func() { _, _ = zero.BRPTarget() })
@@ -1099,7 +1099,7 @@ func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 	assertPanics(t, "zero SubmittedFit.EnteredGripTarget", func() { _, _ = zeroSub.EnteredGripTarget() })
 	assertPanics(t, "zero SubmittedFit.GripTarget", func() { _, _ = zeroSub.GripTarget() })
 	assertPanics(t, "zero SubmittedFit.GripReached", func() { _ = zeroSub.GripReached() })
-	assertPanics(t, "zero SubmittedFit.GripR", func() { _, _ = zeroSub.GripR() })
+	assertPanics(t, "zero SubmittedFit.GripMissRatio", func() { _, _ = zeroSub.GripMissRatio() })
 	assertPanics(t, "zero SubmittedFit.GripMiss", func() { _, _ = zeroSub.GripMiss() })
 }
 

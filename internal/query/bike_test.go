@@ -456,7 +456,7 @@ func TestBikeEvaluate(t *testing.T) {
 	dx := hands.X() - (targetGrip.X() + saddle.X() - targetBRP.X())
 	dy := hands.Y() - (targetGrip.Y() + saddle.Y() - targetBRP.Y())
 	sin, cos := math.Sincos(60 * math.Pi / 180)
-	assertNear(t, "gripR", top.GripR(), math.Hypot((dx*cos+dy*sin)/20, (dy*cos-dx*sin)/10), 1e-9)
+	assertNear(t, "gripMissRatio", top.GripMissRatio(), math.Hypot((dx*cos+dy*sin)/20, (dy*cos-dx*sin)/10), 1e-9)
 	if fit.CompareBuilds(top.Build, r.Builds.Builds[1].Build) > 0 {
 		t.Errorf("builds out of rank order: %+v before %+v", top.Build, r.Builds.Builds[1].Build)
 	}
@@ -511,8 +511,8 @@ func TestBikeEvaluate(t *testing.T) {
 	if r.Builds.Builds[0].Status() != fit.StatusReached {
 		t.Errorf("krampus top status = %v, want %v", r.Builds.Builds[0].Status(), fit.StatusReached)
 	}
-	if r.Builds.Builds[0].GripR() > fit.MaxNormalizedRadius {
-		t.Errorf("krampus top gripR = %v, want <= %v", r.Builds.Builds[0].GripR(), fit.MaxNormalizedRadius)
+	if r.Builds.Builds[0].GripMissRatio() > fit.MaxNormalizedRadius {
+		t.Errorf("krampus top gripMissRatio = %v, want <= %v", r.Builds.Builds[0].GripMissRatio(), fit.MaxNormalizedRadius)
 	}
 	if _, hasMiss := r.Builds.Builds[0].BRPAngleMiss(); hasMiss {
 		t.Errorf("krampus reached build BRPAngleMiss() ok = true, want false")

@@ -136,7 +136,7 @@ func TestFitAcrossForksMatchesExhaustiveReference(t *testing.T) {
 					actualFork, actualHasFork := actual.ForkOption()
 					expectedFork, expectedHasFork := expected.ForkOption()
 					return actualFork == expectedFork && actualHasFork == expectedHasFork &&
-						actual.Status() == expected.Status() && actual.GripR() == expected.GripR() &&
+						actual.Status() == expected.Status() && actual.GripMissRatio() == expected.GripMissRatio() &&
 						reflect.DeepEqual(actual.Placement(), expected.Placement())
 				}) {
 					t.Fatalf("%s, BRP %v, limit %d: builds differ from the exhaustive sort", tc.name, withBRP, limit)

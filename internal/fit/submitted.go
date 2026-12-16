@@ -73,7 +73,7 @@ type SubmittedFit struct {
 	enteredGrip   pose.Point // user-entered HandGrip target in DynamicWorld
 	gripTarget    pose.Point // effective (coupled) HandGrip target in DynamicWorld
 	gripReached   bool
-	gripR         float64
+	gripMissRatio float64
 	gripMiss      pose.Vector
 	valid         bool
 }
@@ -90,7 +90,7 @@ func newSubmittedFit(
 	enteredGrip pose.Point,
 	gripTarget pose.Point,
 	gripReached bool,
-	gripR float64,
+	gripMissRatio float64,
 	gripMiss pose.Vector,
 ) SubmittedFit {
 	if !hasBRP && !hasGrip {
@@ -103,17 +103,17 @@ func newSubmittedFit(
 		panic("fit: non-finite BRP miss in SubmittedFit")
 	}
 	if hasGrip {
-		if !isFinite(gripR) || gripR < 0 {
-			panic(fmt.Sprintf("fit: invalid GripR %v", gripR))
+		if !isFinite(gripMissRatio) || gripMissRatio < 0 {
+			panic(fmt.Sprintf("fit: invalid GripMissRatio %v", gripMissRatio))
 		}
 		if !isFinitePoint(enteredGrip) || !isFinitePoint(gripTarget) || !isFinite(gripMiss.X()) || !isFinite(gripMiss.Y()) {
 			panic("fit: non-finite grip metrics in SubmittedFit")
 		}
-		if gripReached && gripR > MaxNormalizedRadius+OvalRadiusTolerance {
-			panic(fmt.Sprintf("fit: reached grip has GripR %v > %v", gripR, MaxNormalizedRadius))
+		if gripReached && gripMissRatio > MaxNormalizedRadius+OvalRadiusTolerance {
+			panic(fmt.Sprintf("fit: reached grip has GripMissRatio %v > %v", gripMissRatio, MaxNormalizedRadius))
 		}
-		if !gripReached && gripR <= MaxNormalizedRadius+OvalRadiusTolerance {
-			panic(fmt.Sprintf("fit: unreached grip has GripR %v <= %v", gripR, MaxNormalizedRadius))
+		if !gripReached && gripMissRatio <= MaxNormalizedRadius+OvalRadiusTolerance {
+			panic(fmt.Sprintf("fit: unreached grip has GripMissRatio %v <= %v", gripMissRatio, MaxNormalizedRadius))
 		}
 	}
 
@@ -156,7 +156,7 @@ func newSubmittedFit(
 		enteredGrip:   enteredGrip,
 		gripTarget:    gripTarget,
 		gripReached:   hasGrip && gripReached,
-		gripR:         gripR,
+		gripMissRatio: gripMissRatio,
 		gripMiss:      gripMiss,
 		valid:         true,
 	}
@@ -259,14 +259,14 @@ func (f SubmittedFit) GripReached() bool {
 	return f.hasGrip && f.gripReached
 }
 
-// GripR returns the submitted build's normalized elliptical distance on the
-// active GripOval and true when a HandGrip target is active.
-func (f SubmittedFit) GripR() (float64, bool) {
+// GripMissRatio returns the figure Build.GripMissRatio describes for the
+// submitted build, and true when a HandGrip target is active.
+func (f SubmittedFit) GripMissRatio() (float64, bool) {
 	f.requireValid()
 	if !f.hasGrip {
 		return 0, false
 	}
-	return f.gripR, true
+	return f.gripMissRatio, true
 }
 
 // GripMiss returns GripTarget - placed HandGrip in DynamicWorld and true when
@@ -341,11 +341,11 @@ func EvaluateSubmitted(
 			if err != nil {
 				return SubmittedFit{}, err
 			}
-			gripReached := insideOval(ev.GripR())
+			gripReached := insideOval(ev.GripMissRatio())
 			return newSubmittedFit(
 				submittedStatusFromBuild(ev.Status()),
 				true, targetBRP, brpReached, pose.Vector{}, fittedRear.rearMiss, ev.RearLimitedBy(),
-				true, targetGrip, ev.GripTarget(), gripReached, ev.GripR(), ev.GripMiss(),
+				true, targetGrip, ev.GripTarget(), gripReached, ev.GripMissRatio(), ev.GripMiss(),
 			), nil
 		}
 		return newSubmittedFit(
@@ -377,12 +377,12 @@ func EvaluateSubmitted(
 	}
 
 	var (
-		hasGrip     bool
-		enteredGrip pose.Point
-		gripTarget  pose.Point
-		gripReached bool
-		gripR       float64
-		gripMiss    pose.Vector
+		hasGrip       bool
+		enteredGrip   pose.Point
+		gripTarget    pose.Point
+		gripReached   bool
+		gripMissRatio float64
+		gripMiss      pose.Vector
 	)
 	if hasTargetGrip {
 		hasGrip = true
@@ -397,11 +397,11 @@ func EvaluateSubmitted(
 			return SubmittedFit{}, err
 		}
 		gripMiss = gripTarget.Sub(placedGrip)
-		gripR = oval.NormalizedRadius(gripTarget, placedGrip)
-		if !isFinite(gripR) || !isFinite(gripMiss.X()) || !isFinite(gripMiss.Y()) {
+		gripMissRatio = oval.NormalizedRadius(gripTarget, placedGrip)
+		if !isFinite(gripMissRatio) || !isFinite(gripMiss.X()) || !isFinite(gripMiss.Y()) {
 			return SubmittedFit{}, fmt.Errorf("submitted grip fit metric is not finite")
 		}
-		gripReached = insideOval(gripR)
+		gripReached = insideOval(gripMissRatio)
 	}
 
 	var status SubmittedStatus
@@ -409,13 +409,13 @@ func EvaluateSubmitted(
 	case hasBRP && !brpReached:
 		status = SubmittedSaddleOffTarget
 	case hasGrip:
-		status = submittedStatusFromBuild(classifyStatus(StatusReached, gripR))
+		status = submittedStatusFromBuild(classifyStatus(StatusReached, gripMissRatio))
 	default:
 		status = SubmittedReached
 	}
 	return newSubmittedFit(
 		status,
 		hasBRP, brpTarget, brpReached, brpMiss, rearMiss{rearStatus: StatusReached}, nil,
-		hasGrip, enteredGrip, gripTarget, gripReached, gripR, gripMiss,
+		hasGrip, enteredGrip, gripTarget, gripReached, gripMissRatio, gripMiss,
 	), nil
 }

@@ -227,7 +227,7 @@ type tableRow struct {
 	// reports none.
 	BRPAngleMissDeg pose.Deg
 	BRPHeightMissMm float64
-	GripRadius      float64
+	GripMissRatio   float64
 	Build           *fit.Build
 }
 
@@ -298,7 +298,7 @@ func buildTable(t testing.TB, req compare.Request) []tableRow {
 							Status:             build.Status(),
 							BRPAngleMissDeg:    angleMiss,
 							BRPHeightMissMm:    heightMiss,
-							GripRadius:         build.GripR(),
+							GripMissRatio:      build.GripMissRatio(),
 							Build:              &build,
 						})
 					}
@@ -360,7 +360,7 @@ var (
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.SagPercent) },
 		Engine: mustSetupColumn(forkSagPercentColumn),
 	}
-	tableBRPAngleMissSize = &tableColumn{
+	tableBRPAngleMissMagnitude = &tableColumn{
 		// The design: the BRP angle miss is 0 when the BRP target is reached
 		// or only the hands are out of range, the size of the miss at a rear
 		// limit, and missing when the height is out of range.
@@ -375,9 +375,9 @@ var (
 			}
 			panic(fmt.Sprintf("unknown fit status %q", row.Status))
 		},
-		Engine: mustSetupColumn(brpAngleMissSizeColumn),
+		Engine: mustSetupColumn(brpAngleMissMagnitudeColumn),
 	}
-	tableBRPHeightMissSize = &tableColumn{
+	tableBRPHeightMissMagnitude = &tableColumn{
 		// The design: the BRP height miss is 0 except when the height is out
 		// of range, where it is the size of the miss.
 		Read: func(row tableRow) clausetest.Value {
@@ -386,11 +386,11 @@ var (
 			}
 			return clausetest.Number(0)
 		},
-		Engine: mustSetupColumn(brpHeightMissSizeColumn),
+		Engine: mustSetupColumn(brpHeightMissMagnitudeColumn),
 	}
-	tableGripRadius = &tableColumn{
-		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.GripRadius) },
-		Engine: mustSetupColumn(gripRadiusColumn),
+	tableGripMissRatio = &tableColumn{
+		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.GripMissRatio) },
+		Engine: mustSetupColumn(gripMissRatioColumn),
 	}
 	tableSpacers = &tableColumn{
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.SpacersMm) },
@@ -404,9 +404,9 @@ var (
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.StemLengthMm) },
 		Engine: mustSetupColumn(stemLengthColumn),
 	}
-	tableStemAngleSize = &tableColumn{
+	tableStemAngleMagnitude = &tableColumn{
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(math.Abs(float64(row.StemAngleDeg))) },
-		Engine: mustSetupColumn(stemAngleSizeColumn),
+		Engine: mustSetupColumn(stemAngleMagnitudeColumn),
 	}
 	tableStemAngle = &tableColumn{
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(float64(row.StemAngleDeg)) },
@@ -433,6 +433,6 @@ var (
 // allTableColumns are the columns a random query may name.
 var allTableColumns = []*tableColumn{
 	tableFrameID, tableSizeName, tableForkID, tableForkSagPercent,
-	tableBRPAngleMissSize, tableBRPHeightMissSize, tableGripRadius, tableSpacers,
-	tableStemID, tableStemLength, tableStemAngleSize, tableStemAngle, tableMaxPostInsertion,
+	tableBRPAngleMissMagnitude, tableBRPHeightMissMagnitude, tableGripMissRatio, tableSpacers,
+	tableStemID, tableStemLength, tableStemAngleMagnitude, tableStemAngle, tableMaxPostInsertion,
 }

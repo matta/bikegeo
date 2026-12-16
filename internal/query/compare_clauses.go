@@ -50,17 +50,17 @@ func SelectCompareSetups(req compare.Request, clauses clause.Query[compare.Setup
 
 // The name of each setup column. No query text, output, or page shows them.
 const (
-	frameIDColumn           = "frame.id"
-	sizeNameColumn          = "size.name"
-	forkIDColumn            = "fork.id"
-	forkSagPercentColumn    = "fork.sag_pct"
-	brpAngleMissSizeColumn  = "brp.angle_miss_size_deg"
-	brpHeightMissSizeColumn = "brp.height_miss_size_mm"
-	gripRadiusColumn        = "grip_r"
-	spacersColumn           = "spacers_mm"
-	stemLengthColumn        = "stem.length_mm"
-	stemAngleSizeColumn     = "stem.angle_size_deg"
-	stemAngleColumn         = "stem.angle_deg"
+	frameIDColumn                = "frame.id"
+	sizeNameColumn               = "size.name"
+	forkIDColumn                 = "fork.id"
+	forkSagPercentColumn         = "fork.sag_pct"
+	brpAngleMissMagnitudeColumn  = "brp_angle_miss_magnitude_deg"
+	brpHeightMissMagnitudeColumn = "brp_height_miss_magnitude_mm"
+	gripMissRatioColumn          = "grip_miss_ratio"
+	spacersColumn                = "spacers_mm"
+	stemLengthColumn             = "stem.length_mm"
+	stemAngleMagnitudeColumn     = "stem.angle_magnitude_deg"
+	stemAngleColumn              = "stem.angle_deg"
 )
 
 // setupColumns are the columns a comparison query may read from a setup, in
@@ -76,7 +76,7 @@ var setupColumns = []clause.Column[compare.Setup]{
 	// the BRP target, so the angle miss is 0. When the height is out of
 	// range, no seatpost position reaches the target's height, so there is
 	// no angle to miss by, and the figure is missing rather than 0.
-	clause.NewNumberColumn(brpAngleMissSizeColumn, func(s *compare.Setup) clause.Optional[float64] {
+	clause.NewNumberColumn(brpAngleMissMagnitudeColumn, func(s *compare.Setup) clause.Optional[float64] {
 		switch s.Status {
 		case fit.StatusReached, fit.StatusHandsOutOfRange:
 			return clause.Present(0.0)
@@ -89,7 +89,7 @@ var setupColumns = []clause.Column[compare.Setup]{
 	}),
 	// A saddle held off the target's angle still sits at the target's
 	// height, so a rear limit has no height miss: 0.
-	clause.NewNumberColumn(brpHeightMissSizeColumn, func(s *compare.Setup) clause.Optional[float64] {
+	clause.NewNumberColumn(brpHeightMissMagnitudeColumn, func(s *compare.Setup) clause.Optional[float64] {
 		switch s.Status {
 		case fit.StatusReached, fit.StatusHandsOutOfRange, fit.StatusRearLimit:
 			return clause.Present(0.0)
@@ -98,10 +98,10 @@ var setupColumns = []clause.Column[compare.Setup]{
 		}
 		panic(fmt.Sprintf("query: invalid fit status %q", s.Status))
 	}),
-	clause.NewNumberColumn(gripRadiusColumn, func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.GripRadius) }),
+	clause.NewNumberColumn(gripMissRatioColumn, func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.GripMissRatio) }),
 	clause.NewNumberColumn(spacersColumn, func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.SpacersMm) }),
 	clause.NewNumberColumn(stemLengthColumn, func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.StemLengthMm) }),
-	clause.NewNumberColumn(stemAngleSizeColumn, func(s *compare.Setup) clause.Optional[float64] {
+	clause.NewNumberColumn(stemAngleMagnitudeColumn, func(s *compare.Setup) clause.Optional[float64] {
 		return clause.Present(math.Abs(float64(s.StemAngleDeg)))
 	}),
 	clause.NewNumberColumn(stemAngleColumn, func(s *compare.Setup) clause.Optional[float64] {
@@ -146,18 +146,18 @@ func outcomeRank(status fit.Status) int {
 	panic(fmt.Sprintf("query: invalid fit status %q", status))
 }
 
-// compareSetupOrder is the comparison's order: the size of each BRP miss,
-// then HandGrip's normalized radius, then hardware tie-breaks, which prefer
+// compareSetupOrder is the comparison's order: the magnitude of each BRP miss,
+// then the grip miss ratio, then hardware tie-breaks, which prefer
 // fewer spacers, a shorter stem, a smaller stem angle in either direction, and
 // then a positive stem angle over a negative one.
 func compareSetupOrder() []clause.OrderKey[compare.Setup] {
 	return []clause.OrderKey[compare.Setup]{
-		{Column: mustSetupColumn(brpAngleMissSizeColumn)},
-		{Column: mustSetupColumn(brpHeightMissSizeColumn)},
-		{Column: mustSetupColumn(gripRadiusColumn)},
+		{Column: mustSetupColumn(brpAngleMissMagnitudeColumn)},
+		{Column: mustSetupColumn(brpHeightMissMagnitudeColumn)},
+		{Column: mustSetupColumn(gripMissRatioColumn)},
 		{Column: mustSetupColumn(spacersColumn)},
 		{Column: mustSetupColumn(stemLengthColumn)},
-		{Column: mustSetupColumn(stemAngleSizeColumn)},
+		{Column: mustSetupColumn(stemAngleMagnitudeColumn)},
 		{Column: mustSetupColumn(stemAngleColumn), Direction: clause.Descending},
 	}
 }

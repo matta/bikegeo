@@ -449,9 +449,9 @@ func gripShiftNote(entered, coupled pose.Point) string {
 		cleanZero(shift.X(), 0.05), cleanZero(shift.Y(), 0.05), cleanZero(entered.X(), 0.05), cleanZero(entered.Y(), 0.05))
 }
 
-func gripTooltip(entered, coupled pose.Point, status string, gripR float64, miss pose.Vector) string {
+func gripTooltip(entered, coupled pose.Point, status string, gripMissRatio float64, miss pose.Vector) string {
 	tip := fmt.Sprintf("Target HandGrip (%.1f, %.1f) mm — %s (R = %.2f, miss %+.1f, %+.1f mm)",
-		cleanZero(coupled.X(), 0.05), cleanZero(coupled.Y(), 0.05), status, cleanZero(gripR, 0.005), cleanZero(miss.X(), 0.05), cleanZero(miss.Y(), 0.05))
+		cleanZero(coupled.X(), 0.05), cleanZero(coupled.Y(), 0.05), status, cleanZero(gripMissRatio, 0.005), cleanZero(miss.X(), 0.05), cleanZero(miss.Y(), 0.05))
 	if note := gripShiftNote(entered, coupled); note != "" {
 		tip += "; " + note
 	}
@@ -496,7 +496,7 @@ func buildFitTargets(res query.BikeResult, oval fit.GripOval, view View) []svgFi
 		placed := bike.Handlebar.HandGrip.Origin()
 		placedSVG := toSVG(placed)
 		miss, _ := res.Fit.GripMiss()
-		gripR, _ := res.Fit.GripR()
+		gripMissRatio, _ := res.Fit.GripMissRatio()
 		status := "fail"
 		if res.Fit.GripReached() {
 			status = "pass"
@@ -514,7 +514,7 @@ func buildFitTargets(res query.BikeResult, oval fit.GripOval, view View) []svgFi
 			ZoneRx:        oval.SemiMajorMm(),
 			ZoneRy:        oval.SemiMinorMm(),
 			ZoneTransform: fmt.Sprintf("translate(%.2f %.2f) rotate(%.2f)", tSVG.X, tSVG.Y, -float64(oval.MajorAxisHeadingDeg())),
-			Tooltip:       gripTooltip(entered, target, status, gripR, miss),
+			Tooltip:       gripTooltip(entered, target, status, gripMissRatio, miss),
 			ShowLabel:     view == ViewBike || view == ViewStem,
 			LabelX:        tSVG.X,
 			LabelY:        tSVG.Y,

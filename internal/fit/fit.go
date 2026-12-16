@@ -131,12 +131,12 @@ func (o GripOval) Contains(center, point pose.Point) bool {
 	return insideOval(o.NormalizedRadius(center, point))
 }
 
-// insideOval reports whether a HandGrip at normalized radius gripR lies inside
-// or on its oval within round-off tolerance. Every grip status and "reached"
-// flag is decided from gripR through this one rule, so a build's figures
+// insideOval reports whether a HandGrip with this miss ratio lies inside or on
+// its oval within round-off tolerance. Every grip status and "reached"
+// flag is decided from gripMissRatio through this one rule, so a build's figures
 // can't disagree with its status.
-func insideOval(gripR float64) bool {
-	return gripR <= MaxNormalizedRadius+OvalRadiusTolerance
+func insideOval(gripMissRatio float64) bool {
+	return gripMissRatio <= MaxNormalizedRadius+OvalRadiusTolerance
 }
 
 // Status classifies a placed build against the active fit goals.
@@ -380,7 +380,7 @@ type Build struct {
 	placement     assembly.Placement
 	gripTarget    pose.Point          // effective (coupled) HandGrip target in DynamicWorld
 	gripMiss      pose.Vector         // gripTarget − placed HandGrip in DynamicWorld
-	gripR         float64             // normalized radius on the GripOval
+	gripMissRatio float64             // normalized radius on the GripOval
 	rearLimitedBy []bounds.InputField // non-empty iff the rear missed its BRP target
 
 	stem          StemOption
@@ -397,11 +397,11 @@ func newBuild(
 	placement assembly.Placement,
 	gripTarget pose.Point,
 	gripMiss pose.Vector,
-	gripR float64,
+	gripMissRatio float64,
 ) Build {
 	rear.requireValid()
-	if !isFinite(gripR) || gripR < 0 {
-		panic(fmt.Sprintf("fit: invalid GripR %v", gripR))
+	if !isFinite(gripMissRatio) || gripMissRatio < 0 {
+		panic(fmt.Sprintf("fit: invalid GripMissRatio %v", gripMissRatio))
 	}
 	if !isFinitePoint(gripTarget) || !isFinite(gripMiss.X()) || !isFinite(gripMiss.Y()) {
 		panic("fit: non-finite grip metrics in Build")
@@ -412,15 +412,15 @@ func newBuild(
 		if rear.rearStatus != StatusReached {
 			panic("fit: StatusReached build cannot carry a rear miss")
 		}
-		if gripR > MaxNormalizedRadius+OvalRadiusTolerance {
-			panic(fmt.Sprintf("fit: StatusReached build has GripR %v > %v", gripR, MaxNormalizedRadius))
+		if gripMissRatio > MaxNormalizedRadius+OvalRadiusTolerance {
+			panic(fmt.Sprintf("fit: StatusReached build has GripMissRatio %v > %v", gripMissRatio, MaxNormalizedRadius))
 		}
 	case StatusHandsOutOfRange:
 		if rear.rearStatus != StatusReached {
 			panic("fit: StatusHandsOutOfRange build cannot carry a rear miss")
 		}
-		if gripR <= MaxNormalizedRadius+OvalRadiusTolerance {
-			panic(fmt.Sprintf("fit: StatusHandsOutOfRange build has GripR %v <= %v", gripR, MaxNormalizedRadius))
+		if gripMissRatio <= MaxNormalizedRadius+OvalRadiusTolerance {
+			panic(fmt.Sprintf("fit: StatusHandsOutOfRange build has GripMissRatio %v <= %v", gripMissRatio, MaxNormalizedRadius))
 		}
 	case StatusRearLimit, StatusHeightOutOfRange:
 		if !rear.hasBRP || rear.rearStatus != status || len(rear.limitedBy) == 0 {
@@ -436,7 +436,7 @@ func newBuild(
 		placement:     placement,
 		gripTarget:    gripTarget,
 		gripMiss:      gripMiss,
-		gripR:         gripR,
+		gripMissRatio: gripMissRatio,
 		rearLimitedBy: rearLimitedBy,
 		hasBRP:        rear.hasBRP,
 		brpTarget:     rear.brpTarget,
@@ -479,10 +479,12 @@ func (b Build) GripMiss() pose.Vector {
 	return b.gripMiss
 }
 
-// GripR returns b's normalized elliptical distance on the active GripOval.
-func (b Build) GripR() float64 {
+// GripMissRatio returns how far b's HandGrip lies from its target, divided by
+// how far the active GripOval reaches in that direction: 0 at the target, 1 on
+// the oval's edge, and more than 1 outside it.
+func (b Build) GripMissRatio() float64 {
 	b.requireValid()
-	return b.gripR
+	return b.gripMissRatio
 }
 
 // RearLimitedBy returns a defensive copy of the rear inputs that hit a bound
@@ -589,21 +591,21 @@ func (r RearSetup) AttachAndEvaluate(
 		return Build{}, err
 	}
 	gripMiss := effectiveGrip.Sub(placedGrip)
-	gripR := oval.NormalizedRadius(effectiveGrip, placedGrip)
-	if !isFinite(gripR) || !isFinite(gripMiss.X()) || !isFinite(gripMiss.Y()) {
+	gripMissRatio := oval.NormalizedRadius(effectiveGrip, placedGrip)
+	if !isFinite(gripMissRatio) || !isFinite(gripMiss.X()) || !isFinite(gripMiss.Y()) {
 		return Build{}, fmt.Errorf("build fit metric is not finite")
 	}
-	status := classifyStatus(r.rearStatus, gripR)
-	return newBuild(r, status, buildObj.Place(bounds.Dynamic), effectiveGrip, gripMiss, gripR), nil
+	status := classifyStatus(r.rearStatus, gripMissRatio)
+	return newBuild(r, status, buildObj.Place(bounds.Dynamic), effectiveGrip, gripMiss, gripMissRatio), nil
 }
 
 // classifyStatus ranks a build by its rear first: a missed BRP target is the
 // build's status, and a reached one leaves the hands to decide it.
-func classifyStatus(rearStatus Status, gripR float64) Status {
+func classifyStatus(rearStatus Status, gripMissRatio float64) Status {
 	if rearStatus != StatusReached {
 		return rearStatus
 	}
-	if insideOval(gripR) {
+	if insideOval(gripMissRatio) {
 		return StatusReached
 	}
 	return StatusHandsOutOfRange
@@ -614,7 +616,7 @@ func classifyStatus(rearStatus Status, gripR float64) Status {
 //     height_out_of_range)
 //  2. On rear_limit: |BRP angle miss| ascending; on height_out_of_range:
 //     |BRP height miss| ascending
-//  3. GripR ascending
+//  3. GripMissRatio ascending
 //  4. Hardware tie-breaks: fewer spacers, shorter stem, smaller |stem angle|,
 //     positive over negative stem angle, offered-fork order, then stem ID.
 func CompareBuilds(a, b Build) int {
@@ -622,7 +624,7 @@ func CompareBuilds(a, b Build) int {
 	b.requireValid()
 	sa := a.placement.Settings
 	return compareRank(
-		a.status, a.size(), a.gripR,
+		a.status, a.size(), a.gripMissRatio,
 		sa.SpacersMm, sa.StemLengthMm, sa.StemAngleDeg, a.hasForkOption, a.forkIndex, a.stem.ID,
 		&b,
 	)
@@ -642,7 +644,7 @@ func compareBool(a, b bool) int {
 func compareRank(
 	aStatus Status,
 	aRearMiss float64,
-	aGripR float64,
+	aGripMissRatio float64,
 	aSpacersMm, aLengthMm float64,
 	aAngleDeg pose.Deg,
 	aHasFork bool,
@@ -656,7 +658,7 @@ func compareRank(
 	if order := cmp.Compare(aRearMiss, b.size()); order != 0 {
 		return order
 	}
-	if order := cmp.Compare(aGripR, b.gripR); order != 0 {
+	if order := cmp.Compare(aGripMissRatio, b.gripMissRatio); order != 0 {
 		return order
 	}
 	sb := b.placement.Settings
@@ -731,13 +733,13 @@ func FitFrontBuilds(
 			if err != nil {
 				return Ranking{}, err
 			}
-			gripR := oval.NormalizedRadius(effectiveGrip, placedGrip)
-			if !isFinite(gripR) {
+			gripMissRatio := oval.NormalizedRadius(effectiveGrip, placedGrip)
+			if !isFinite(gripMissRatio) {
 				return Ranking{}, fmt.Errorf("build fit metric is not finite")
 			}
 			evaluated++
-			status := classifyStatus(rear.rearStatus, gripR)
-			if len(best) == limit && compareRank(status, rear.size(), gripR, spacers, stem.Part.LengthMm(), stem.Part.AngleDeg(), false, 0, stem.ID, &best[len(best)-1]) >= 0 {
+			status := classifyStatus(rear.rearStatus, gripMissRatio)
+			if len(best) == limit && compareRank(status, rear.size(), gripMissRatio, spacers, stem.Part.LengthMm(), stem.Part.AngleDeg(), false, 0, stem.ID, &best[len(best)-1]) >= 0 {
 				continue
 			}
 			gripMiss := effectiveGrip.Sub(placedGrip)
@@ -748,7 +750,7 @@ func FitFrontBuilds(
 			if err != nil {
 				return Ranking{}, err
 			}
-			candidate := newBuild(rear, status, buildObj.Place(bounds.Dynamic), effectiveGrip, gripMiss, gripR)
+			candidate := newBuild(rear, status, buildObj.Place(bounds.Dynamic), effectiveGrip, gripMiss, gripMissRatio)
 			candidate.stem = stem
 			best = InsertRankedBuild(best, candidate, limit)
 		}

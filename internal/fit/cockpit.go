@@ -21,10 +21,10 @@ type Cockpit struct {
 	// Status is the fit outcome of the combination, the same one the build
 	// from PlaceCockpit reports.
 	Status Status
-	// GripR is HandGrip's normalized radius on the GripOval.
-	GripR     float64
-	SpacersMm float64
-	Stem      StemOption
+	// GripMissRatio is the figure Build.GripMissRatio describes.
+	GripMissRatio float64
+	SpacersMm     float64
+	Stem          StemOption
 }
 
 // VisitCockpits calls visit once for every combination of a spacer stack and a
@@ -76,15 +76,15 @@ func (r RearSetup) VisitCockpits(
 			if err != nil {
 				return err
 			}
-			gripR := oval.NormalizedRadius(effectiveGrip, placedGrip)
-			if !isFinite(gripR) {
+			gripMissRatio := oval.NormalizedRadius(effectiveGrip, placedGrip)
+			if !isFinite(gripMissRatio) {
 				return fmt.Errorf("build fit metric is not finite")
 			}
 			visit(Cockpit{
-				Status:    classifyStatus(r.rearStatus, gripR),
-				GripR:     gripR,
-				SpacersMm: spacers,
-				Stem:      stem,
+				Status:        classifyStatus(r.rearStatus, gripMissRatio),
+				GripMissRatio: gripMissRatio,
+				SpacersMm:     spacers,
+				Stem:          stem,
 			})
 		}
 	}

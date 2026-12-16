@@ -76,7 +76,7 @@ func sameFigures(setup compare.Setup, row tableRow) bool {
 		setup.Status == row.Status &&
 		setup.BRPAngleMissDeg == row.BRPAngleMissDeg &&
 		setup.BRPHeightMissMm == row.BRPHeightMissMm &&
-		setup.GripRadius == row.GripRadius &&
+		setup.GripMissRatio == row.GripMissRatio &&
 		setup.StemLengthMm == row.StemLengthMm &&
 		setup.StemAngleDeg == row.StemAngleDeg
 }
@@ -95,16 +95,16 @@ func runPipeline(t *testing.T, query tableQuery, setups []compare.Setup) []compa
 	return selection.Finish()
 }
 
-// comparisonOrder is the comparison's order as the design spells it: BRP
-// angle miss size, BRP height miss size, grip_r, spacer stack, stem length,
-// stem angle size, and stem angle largest first.
+// comparisonOrder is the comparison's order as the design spells it: the
+// magnitudes of the BRP angle and height misses, grip miss ratio, spacer stack,
+// stem length, stem angle magnitude, and stem angle largest first.
 var comparisonOrder = []tableOrderKey{
-	{Column: tableBRPAngleMissSize},
-	{Column: tableBRPHeightMissSize},
-	{Column: tableGripRadius},
+	{Column: tableBRPAngleMissMagnitude},
+	{Column: tableBRPHeightMissMagnitude},
+	{Column: tableGripMissRatio},
 	{Column: tableSpacers},
 	{Column: tableStemLength},
-	{Column: tableStemAngleSize},
+	{Column: tableStemAngleMagnitude},
 	{Column: tableStemAngle, Direction: clause.Descending},
 }
 
@@ -260,7 +260,7 @@ func assertPlacedBuildIsRows(t *testing.T, placed PlacedSetup, row tableRow) {
 	switch {
 	case build.StemID() != row.StemID,
 		build.Status() != want.Status(),
-		build.GripR() != want.GripR(),
+		build.GripMissRatio() != want.GripMissRatio(),
 		build.GripTarget() != want.GripTarget(),
 		build.GripMiss() != want.GripMiss(),
 		angle != wantAngle || hasAngle != wantHasAngle,

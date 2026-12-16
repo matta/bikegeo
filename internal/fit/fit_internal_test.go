@@ -84,23 +84,23 @@ func TestNewBuildRejectsContradictoryStates(t *testing.T) {
 	var placement assembly.Placement
 
 	for _, tc := range []struct {
-		name   string
-		rear   RearSetup
-		status Status
-		target pose.Point
-		miss   pose.Vector
-		gripR  float64
+		name          string
+		rear          RearSetup
+		status        Status
+		target        pose.Point
+		miss          pose.Vector
+		gripMissRatio float64
 	}{
-		{"StatusReached with GripR > 1", reachedRear, StatusReached, validTarget, validMiss, 1.5},
+		{"StatusReached with GripMissRatio > 1", reachedRear, StatusReached, validTarget, validMiss, 1.5},
 		{"StatusReached with rear limits", limitedRear, StatusReached, validTarget, validMiss, 0.2},
-		{"StatusHandsOutOfRange with GripR <= 1", reachedRear, StatusHandsOutOfRange, validTarget, validMiss, 0.5},
+		{"StatusHandsOutOfRange with GripMissRatio <= 1", reachedRear, StatusHandsOutOfRange, validTarget, validMiss, 0.5},
 		{"StatusHandsOutOfRange with rear limits", limitedRear, StatusHandsOutOfRange, validTarget, validMiss, 2.0},
 		{"StatusRearLimit without rear limits", reachedRear, StatusRearLimit, validTarget, validMiss, 0.2},
 		{"StatusRearLimit on FixedRear", fixedRear, StatusRearLimit, validTarget, validMiss, 0.2},
 		{"StatusHeightOutOfRange on a rear limit", limitedRear, StatusHeightOutOfRange, validTarget, validMiss, 0.2},
 		{"unknown Status", reachedRear, Status("bogus"), validTarget, validMiss, 0.2},
-		{"negative GripR", reachedRear, StatusReached, validTarget, validMiss, -0.1},
-		{"NaN GripR", reachedRear, StatusReached, validTarget, validMiss, math.NaN()},
+		{"negative GripMissRatio", reachedRear, StatusReached, validTarget, validMiss, -0.1},
+		{"NaN GripMissRatio", reachedRear, StatusReached, validTarget, validMiss, math.NaN()},
 		{"non-finite grip miss", reachedRear, StatusReached, validTarget, bounds.UnsafeDynamicVector(math.Inf(1), 0), 0.2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -109,7 +109,7 @@ func TestNewBuildRejectsContradictoryStates(t *testing.T) {
 					t.Errorf("newBuild(%s) did not panic", tc.name)
 				}
 			}()
-			_ = newBuild(tc.rear, tc.status, placement, tc.target, tc.miss, tc.gripR)
+			_ = newBuild(tc.rear, tc.status, placement, tc.target, tc.miss, tc.gripMissRatio)
 		})
 	}
 }
@@ -133,17 +133,17 @@ func TestNewSubmittedFitRejectsContradictoryStates(t *testing.T) {
 		enteredGrip   pose.Point
 		gripTarget    pose.Point
 		gripReached   bool
-		gripR         float64
+		gripMissRatio float64
 		gripMiss      pose.Vector
 	}{
 		{"no active targets", SubmittedReached, false, pose.Point{}, false, zeroVec, nil, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
 		{"non-finite BRP target", SubmittedReached, true, bounds.UnsafeDynamicPoint(math.NaN(), 714), true, zeroVec, nil, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
 		{"non-finite BRP miss", SubmittedSaddleOffTarget, true, validBRP, false, bounds.UnsafeDynamicVector(math.Inf(1), 0), nil, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
-		{"negative GripR", SubmittedReached, false, pose.Point{}, false, zeroVec, nil, true, validGrip, validGrip, true, -0.1, zeroVec},
-		{"NaN GripR", SubmittedReached, false, pose.Point{}, false, zeroVec, nil, true, validGrip, validGrip, true, math.NaN(), zeroVec},
+		{"negative GripMissRatio", SubmittedReached, false, pose.Point{}, false, zeroVec, nil, true, validGrip, validGrip, true, -0.1, zeroVec},
+		{"NaN GripMissRatio", SubmittedReached, false, pose.Point{}, false, zeroVec, nil, true, validGrip, validGrip, true, math.NaN(), zeroVec},
 		{"non-finite grip miss", SubmittedReached, false, pose.Point{}, false, zeroVec, nil, true, validGrip, validGrip, true, 0.2, bounds.UnsafeDynamicVector(math.Inf(1), 0)},
-		{"gripReached true with GripR > 1", SubmittedReached, false, pose.Point{}, false, zeroVec, nil, true, validGrip, validGrip, true, 1.5, zeroVec},
-		{"gripReached false with GripR <= 1", SubmittedHandsOutOfRange, false, pose.Point{}, false, zeroVec, nil, true, validGrip, validGrip, false, 0.5, zeroVec},
+		{"gripReached true with GripMissRatio > 1", SubmittedReached, false, pose.Point{}, false, zeroVec, nil, true, validGrip, validGrip, true, 1.5, zeroVec},
+		{"gripReached false with GripMissRatio <= 1", SubmittedHandsOutOfRange, false, pose.Point{}, false, zeroVec, nil, true, validGrip, validGrip, false, 0.5, zeroVec},
 		{"SubmittedReached with unmet BRP", SubmittedReached, true, validBRP, false, nonZeroMiss, nil, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
 		{"SubmittedReached with rear limits", SubmittedReached, true, validBRP, true, zeroVec, limits, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
 		{"SubmittedHandsOutOfRange without grip", SubmittedHandsOutOfRange, true, validBRP, true, zeroVec, nil, false, pose.Point{}, pose.Point{}, false, 0, zeroVec},
@@ -171,7 +171,7 @@ func TestNewSubmittedFitRejectsContradictoryStates(t *testing.T) {
 			_ = newSubmittedFit(
 				tc.status,
 				tc.hasBRP, tc.brpTarget, tc.brpReached, tc.brpMiss, rear, tc.rearLimitedBy,
-				tc.hasGrip, tc.enteredGrip, tc.gripTarget, tc.gripReached, tc.gripR, tc.gripMiss,
+				tc.hasGrip, tc.enteredGrip, tc.gripTarget, tc.gripReached, tc.gripMissRatio, tc.gripMiss,
 			)
 		})
 	}

@@ -69,10 +69,10 @@ func TestGripOvalSettingCarriesThrough(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gotR, _ := result.Fit.GripR()
-	entryR, _ := entry.Fit.GripR()
+	gotR, _ := result.Fit.GripMissRatio()
+	entryR, _ := entry.Fit.GripMissRatio()
 	if gotR <= entryR {
-		t.Errorf("submitted GripR on the smaller oval = %v, want more than %v", gotR, entryR)
+		t.Errorf("submitted GripMissRatio on the smaller oval = %v, want more than %v", gotR, entryR)
 	}
 
 	comparedQ := compareWith(func(q *query.Compare) { q.Settings.GripOval = want })

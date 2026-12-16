@@ -59,12 +59,12 @@ func TestSetupColumnsLookup(t *testing.T) {
 func plainSetup(stemID string) compare.Setup {
 	return compare.Setup{
 		FrameID: "frame", SizeName: "M", ForkID: "fork", SagPercent: 10,
-		Status:       fit.StatusReached,
-		GripRadius:   0.5,
-		SpacersMm:    10,
-		StemID:       stemID,
-		StemLengthMm: 80,
-		StemAngleDeg: 6,
+		Status:        fit.StatusReached,
+		GripMissRatio: 0.5,
+		SpacersMm:     10,
+		StemID:        stemID,
+		StemLengthMm:  80,
+		StemAngleDeg:  6,
 	}
 }
 
@@ -104,15 +104,15 @@ func TestCompareSetupOrderKeys(t *testing.T) {
 		{"BRP angle miss size ignores sign", func(better, worse *compare.Setup) {
 			better.Status, worse.Status = fit.StatusRearLimit, fit.StatusRearLimit
 			better.BRPAngleMissDeg, worse.BRPAngleMissDeg = 1, -2
-			worse.GripRadius, worse.SpacersMm, worse.StemLengthMm, worse.StemAngleDeg = 0.1, 0, 60, 0
+			worse.GripMissRatio, worse.SpacersMm, worse.StemLengthMm, worse.StemAngleDeg = 0.1, 0, 60, 0
 		}},
 		{"BRP height miss size ignores sign", func(better, worse *compare.Setup) {
 			better.Status, worse.Status = fit.StatusHeightOutOfRange, fit.StatusHeightOutOfRange
 			better.BRPHeightMissMm, worse.BRPHeightMissMm = 1, -3
-			worse.GripRadius, worse.SpacersMm, worse.StemLengthMm, worse.StemAngleDeg = 0.1, 0, 60, 0
+			worse.GripMissRatio, worse.SpacersMm, worse.StemLengthMm, worse.StemAngleDeg = 0.1, 0, 60, 0
 		}},
-		{"grip_r", func(better, worse *compare.Setup) {
-			better.GripRadius, worse.GripRadius = 0.2, 0.5
+		{"grip_miss_ratio", func(better, worse *compare.Setup) {
+			better.GripMissRatio, worse.GripMissRatio = 0.2, 0.5
 			worse.SpacersMm, worse.StemLengthMm, worse.StemAngleDeg = 0, 60, 0
 		}},
 		{"spacers", func(better, worse *compare.Setup) {
@@ -148,7 +148,7 @@ func TestCompareSetupOutcomeSortsBeforeEveryKey(t *testing.T) {
 		s := plainSetup(string(status))
 		s.ForkID = string(status) // each its own group, so every one is kept
 		s.Status = status
-		s.GripRadius = 0.9 - 0.2*float64(i)
+		s.GripMissRatio = 0.9 - 0.2*float64(i)
 		s.SpacersMm = 20 - 5*float64(i)
 		s.StemLengthMm = 100 - 10*float64(i)
 		offered = append(offered, s)
@@ -195,7 +195,7 @@ func TestBRPMissColumnsFollowTheOutcome(t *testing.T) {
 		heightOut.Status = fit.StatusHeightOutOfRange
 		heightOut.BRPAngleMissDeg = 4 // not reported for this outcome
 		selection, err := clause.NewTable(func(a, b *compare.Setup) int { return 0 }).Select(clause.Query[compare.Setup]{
-			Grouping: []clause.Column[compare.Setup]{mustSetupColumn(brpAngleMissSizeColumn)},
+			Grouping: []clause.Column[compare.Setup]{mustSetupColumn(brpAngleMissMagnitudeColumn)},
 		})
 		if err != nil {
 			t.Fatalf("Select: %v", err)
@@ -218,7 +218,7 @@ func TestBRPMissColumnsFollowTheOutcome(t *testing.T) {
 		better.Status, worse.Status = fit.StatusRearLimit, fit.StatusRearLimit
 		better.BRPAngleMissDeg, worse.BRPAngleMissDeg = 2, 2
 		better.BRPHeightMissMm, worse.BRPHeightMissMm = 50, 0 // not reported for this outcome
-		better.GripRadius, worse.GripRadius = 0.2, 0.5
+		better.GripMissRatio, worse.GripMissRatio = 0.2, 0.5
 		assertBestOfPair(t, better, worse)
 	})
 	for _, status := range []fit.Status{fit.StatusReached, fit.StatusHandsOutOfRange} {
@@ -227,7 +227,7 @@ func TestBRPMissColumnsFollowTheOutcome(t *testing.T) {
 			better.Status, worse.Status = status, status
 			better.BRPAngleMissDeg, worse.BRPAngleMissDeg = pose.Deg(5), 0 // not reported for this outcome
 			better.BRPHeightMissMm, worse.BRPHeightMissMm = 7, 0
-			better.GripRadius, worse.GripRadius = 0.2, 0.5
+			better.GripMissRatio, worse.GripMissRatio = 0.2, 0.5
 			assertBestOfPair(t, better, worse)
 		})
 	}
@@ -255,7 +255,7 @@ func TestCompareSetupGroupsAreFrameSizeForkAndSag(t *testing.T) {
 	}
 	t.Run("stem and spacers do not", func(t *testing.T) {
 		other := plainSetup("other")
-		other.SpacersMm, other.StemLengthMm, other.GripRadius = 5, 60, 0.4
+		other.SpacersMm, other.StemLengthMm, other.GripMissRatio = 5, 60, 0.4
 		if got := len(selectSetups(t, 0, 0, base, other)); got != 1 {
 			t.Errorf("setups of one row kept %d rows, want 1", got)
 		}
@@ -266,9 +266,9 @@ func TestCompareSetupLimits(t *testing.T) {
 	// Frame a has two forks, one of them in two sizes, and frame b has one
 	// fork. The best of the four is a's fork 2, then b's fork, then a's
 	// fork 1 in size M, then a's fork 1 in size L.
-	build := func(frame, fork string, gripRadius float64) compare.Setup {
+	build := func(frame, fork string, gripMissRatio float64) compare.Setup {
 		s := plainSetup(frame + "/" + fork)
-		s.FrameID, s.ForkID, s.GripRadius = frame, fork, gripRadius
+		s.FrameID, s.ForkID, s.GripMissRatio = frame, fork, gripMissRatio
 		return s
 	}
 	otherSize := build("a", "fork 1 size L", 0.95)

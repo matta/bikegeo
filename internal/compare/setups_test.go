@@ -106,12 +106,12 @@ func TestVisitSetupsFiguresEqualTheirPlacedBuilds(t *testing.T) {
 					t.Fatalf("Place: %v", err)
 				}
 				settings := build.Placement().Settings
-				if build.Status() != setup.Status || build.GripR() != setup.GripRadius ||
+				if build.Status() != setup.Status || build.GripMissRatio() != setup.GripMissRatio ||
 					settings.SpacersMm != setup.SpacersMm || build.StemID() != setup.StemID ||
 					settings.StemLengthMm != setup.StemLengthMm || settings.StemAngleDeg != setup.StemAngleDeg {
 					t.Fatalf("setup %s %s %s %v mm %s: figures differ from its placed build (%s, R=%v, %v mm, %q, %v mm, %v deg)",
 						setup.FrameID, setup.SizeName, setup.ForkID, setup.SpacersMm, setup.StemID,
-						build.Status(), build.GripR(), settings.SpacersMm, build.StemID(), settings.StemLengthMm, settings.StemAngleDeg)
+						build.Status(), build.GripMissRatio(), settings.SpacersMm, build.StemID(), settings.StemLengthMm, settings.StemAngleDeg)
 				}
 				angleMiss, hasAngle := build.BRPAngleMiss()
 				heightMiss, hasHeight := build.BRPHeightMiss()

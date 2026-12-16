@@ -37,8 +37,9 @@ type Setup struct {
 	// It is set only when Status is fit.StatusHeightOutOfRange, and 0
 	// otherwise.
 	BRPHeightMissMm float64
-	// GripRadius is HandGrip's normalized radius on the request's GripOval.
-	GripRadius float64
+	// GripMissRatio is the figure fit.Build.GripMissRatio describes, on the
+	// request's GripOval.
+	GripMissRatio float64
 
 	SpacersMm    float64
 	StemID       string
@@ -121,7 +122,7 @@ func VisitSetups(req Request, visit func(*Setup)) error {
 		}
 		err = rear.VisitCockpits(hands, req.GripOval, front, func(cockpit fit.Cockpit) {
 			setup.Status = cockpit.Status
-			setup.GripRadius = cockpit.GripR
+			setup.GripMissRatio = cockpit.GripMissRatio
 			setup.SpacersMm = cockpit.SpacersMm
 			setup.StemID = cockpit.Stem.ID
 			setup.StemLengthMm = cockpit.Stem.Part.LengthMm()

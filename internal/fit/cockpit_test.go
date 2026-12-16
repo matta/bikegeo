@@ -150,10 +150,10 @@ func TestVisitedCockpitsEqualTheirPlacedBuildsAndFitFrontBuilds(t *testing.T) {
 				if err != nil {
 					t.Fatalf("PlaceCockpit: %v", err)
 				}
-				if placed.Status() != c.Status || placed.GripR() != c.GripR ||
+				if placed.Status() != c.Status || placed.GripMissRatio() != c.GripMissRatio ||
 					placed.Placement().Settings.SpacersMm != c.SpacersMm || placed.StemID() != c.Stem.ID {
 					t.Errorf("%v mm %s: cockpit (%s, R=%v) differs from its placed build (%s, R=%v, stem %q)",
-						c.SpacersMm, c.Stem.ID, c.Status, c.GripR, placed.Status(), placed.GripR(), placed.StemID())
+						c.SpacersMm, c.Stem.ID, c.Status, c.GripMissRatio, placed.Status(), placed.GripMissRatio(), placed.StemID())
 				}
 				index := slices.IndexFunc(all.Builds, func(b fit.Build) bool {
 					return b.StemID() == c.Stem.ID && b.Placement().Settings.SpacersMm == c.SpacersMm
