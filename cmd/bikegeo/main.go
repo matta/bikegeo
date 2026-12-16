@@ -94,12 +94,12 @@ func runCompare(compareFrames func() []compare.Frame, args []string, stdin io.Re
 		return 2
 	}
 	parsed.Request.Frames = compareFrames()
-	ranking, err := compare.Rank(parsed.Request)
+	placed, err := query.SelectCompareSetups(parsed.Request)
 	if err != nil {
 		stderr.Printf("Error: %v\n", err)
 		return 2
 	}
-	result, err := parsed.ResolveResult(ranking)
+	result, err := parsed.ResolveResult(placed)
 	if err != nil {
 		stderr.Printf("Error: %v\n", err)
 		return 1

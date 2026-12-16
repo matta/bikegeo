@@ -23,6 +23,9 @@ type Setup struct {
 	SizeName   string
 	ForkID     string
 	SagPercent float64
+	// LowerCup is the lower headset cup the frameset was mated with: the
+	// fork's own cup, or the frame's default when the fork names none.
+	LowerCup parts.LowerCupSetup
 
 	// Status is the fit outcome of the whole setup.
 	Status fit.Status
@@ -115,6 +118,7 @@ func VisitSetups(req Request, visit func(*Setup)) error {
 			SizeName:        item.size.Name,
 			ForkID:          item.fork.ID,
 			SagPercent:      item.sagPct,
+			LowerCup:        fs.LowerCup(),
 			BRPAngleMissDeg: angleMiss,
 			BRPHeightMissMm: heightMiss,
 			placer:          placer,

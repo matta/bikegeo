@@ -145,19 +145,21 @@ func TestReadoutMarshalJSONRejectsCorruptStates(t *testing.T) {
 		},
 		{
 			name: "CompareRow zero-value fit.Build",
-			val: CompareRow{Row: compare.Row{
-				FrameID: "surly-krampus",
-				Size:    "L",
-				ForkID:  "fox34_120-534x44",
-			}},
+			val: CompareRow{PlacedSetup: PlacedSetup{Setup: compare.Setup{
+				FrameID:  "surly-krampus",
+				SizeName: "L",
+				ForkID:   "fox34_120-534x44",
+			}}},
 		},
 		{
 			name: "CompareRow missing brp_target",
-			val: CompareRow{Row: compare.Row{
-				FrameID: "surly-krampus",
-				Size:    "L",
-				ForkID:  "fox34_120-534x44",
-				Build:   noBrpBuild.Build,
+			val: CompareRow{PlacedSetup: PlacedSetup{
+				Setup: compare.Setup{
+					FrameID:  "surly-krampus",
+					SizeName: "L",
+					ForkID:   "fox34_120-534x44",
+				},
+				Build: noBrpBuild.Build,
 			}},
 		},
 	} {
@@ -564,11 +566,13 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 				return
 			}
 			cr := CompareRow{
-				FrameID: tc.bike.Frame,
-				Size:    tc.bike.Size,
-				ForkID:  bb.ForkID,
-				SagPct:  math.Copysign(0, -1), // verify -0.0 normalization
-				Build:   bb.Build}
+				Setup: compare.Setup{
+					FrameID:    tc.bike.Frame,
+					SizeName:   tc.bike.Size,
+					ForkID:     bb.ForkID,
+					SagPercent: math.Copysign(0, -1), // verify -0.0 normalization
+				},
+				Build: bb.Build}
 			cmpRaw, err := json.Marshal(cr)
 			if err != nil {
 				t.Fatalf("json.Marshal(CompareRow): %v", err)

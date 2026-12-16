@@ -74,7 +74,7 @@ func TestGripOvalSettingCarriesThrough(t *testing.T) {
 
 	compared := mustParseCompare(t, custom)
 	compared.Request.Frames = trimFrames(t, "surly-krampus", "L", "surly_krampus_483")
-	row := mustRankAndResolve(t, compared).Rows[0].Row
+	row := mustSelectAndResolve(t, compared).Rows[0].PlacedSetup
 	rowURL, err := compared.RowBikeURL(row)
 	if err != nil {
 		t.Fatal(err)

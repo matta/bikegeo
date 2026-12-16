@@ -127,22 +127,22 @@ type bikeRow struct {
 	sagPct            float64
 }
 
-// rankRow ranks the compare query q over row's frame trimmed to its size and
+// selectRow ranks the compare query q over row's frame trimmed to its size and
 // fork, and returns the resolved query, the result, and the ranked row at
 // row's sag.
-func rankRow(t *testing.T, q query.Compare, row bikeRow) (query.ResolvedCompare, query.CompareResult, compare.Row) {
+func selectRow(t *testing.T, q query.Compare, row bikeRow) (query.ResolvedCompare, query.CompareResult, query.PlacedSetup) {
 	t.Helper()
 	c := querytest.MustResolveCompare(t, q)
 	c.Request.Frames = trimFrames(t, row.frame, row.size, row.fork)
 	c.Request.TopPerFrame = 0
-	result := mustRankAndResolve(t, c)
+	result := mustSelectAndResolve(t, c)
 	for _, r := range result.Rows {
-		if r.SagPct == row.sagPct {
-			return c, result, r.Row
+		if r.Setup.SagPercent == row.sagPct {
+			return c, result, r.PlacedSetup
 		}
 	}
 	t.Fatalf("%s: no %v%% sag row for %+v", document.Flatten(q).Encode(), row.sagPct, row)
-	return c, result, compare.Row{}
+	return c, result, query.PlacedSetup{}
 }
 
 // near reports whether got is within tolerance of want. It is false when either
@@ -403,13 +403,13 @@ func TestResolveCompareReportsEveryDecodeError(t *testing.T) {
 	assertFieldError(t, err, "limit.rows", "want an integer")
 }
 
-func mustRankAndResolve(t *testing.T, c query.ResolvedCompare) query.CompareResult {
+func mustSelectAndResolve(t *testing.T, c query.ResolvedCompare) query.CompareResult {
 	t.Helper()
-	ranking, err := compare.Rank(c.Request)
+	placed, err := query.SelectCompareSetups(c.Request)
 	if err != nil {
-		t.Fatalf("compare.Rank: %v", err)
+		t.Fatalf("SelectCompareSetups: %v", err)
 	}
-	result, err := c.ResolveResult(ranking)
+	result, err := c.ResolveResult(placed)
 	if err != nil {
 		t.Fatalf("ResolveResult: %v", err)
 	}
@@ -422,13 +422,13 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 		query  query.Compare
 		row    bikeRow
 		postID string
-		extra  func(t *testing.T, row compare.Row)
+		extra  func(t *testing.T, row query.PlacedSetup)
 	}{
 		{name: "default bar", query: query.StartCompare(), row: bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20}, postID: "redshift_shockstop_pro"},
 		{
 			name: "sliding dropout", query: query.StartCompare(), row: bikeRow{"binary-havok", "L", "enve_mountain_boost-490x44", 0},
 			postID: "redshift_shockstop_pro",
-			extra: func(t *testing.T, row compare.Row) {
+			extra: func(t *testing.T, row query.PlacedSetup) {
 				fs := row.Build.Placement().Frameset
 				if got := fs.BB.Origin().DistanceTo(fs.RearAxle.Origin()); !near(got, 460, 1e-9) {
 					t.Errorf("installed chainstay = %v, want 460", got)
@@ -440,7 +440,7 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c, result, row := rankRow(t, tc.query, tc.row)
+			c, result, row := selectRow(t, tc.query, tc.row)
 			// One trimmed row, from every stem and spacer combination.
 			if len(result.Rows) != 1 {
 				t.Fatalf("%d rows, want 1", len(result.Rows))
@@ -533,7 +533,7 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 // each one ranks. Only it and the temporary TestStartCompareOrderIsUnchanged
 // rank the full catalog; every other compare test ranks trimmed frames.
 func TestParseCompareDefaultAllFrames(t *testing.T) {
-	result := mustRankAndResolve(t, querytest.MustResolveCompare(t, query.StartCompare()))
+	result := mustSelectAndResolve(t, querytest.MustResolveCompare(t, query.StartCompare()))
 	if result.PostID != "redshift_shockstop_pro" {
 		t.Errorf("PostID %q, want redshift_shockstop_pro", result.PostID)
 	}
@@ -544,15 +544,15 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 	}
 	seen := make(map[string]bool, len(frames))
 	for i, row := range result.Rows {
-		if seen[row.FrameID] {
-			t.Errorf("duplicate frame %q at row %d", row.FrameID, i)
+		if seen[row.Setup.FrameID] {
+			t.Errorf("duplicate frame %q at row %d", row.Setup.FrameID, i)
 		}
-		seen[row.FrameID] = true
+		seen[row.Setup.FrameID] = true
 		if i > 0 && fit.CompareBuilds(result.Rows[i-1].Build, row.Build) > 0 {
 			t.Errorf("rows %d and %d out of rank order: %+v before %+v", i-1, i, result.Rows[i-1].Build, row.Build)
 		}
 		if row.Build.Status() == fit.StatusReached && row.Build.GripR() > fit.MaxNormalizedRadius+1e-9 {
-			t.Errorf("row %d (%s): StatusReached with GripR = %v", i, row.FrameID, row.Build.GripR())
+			t.Errorf("row %d (%s): StatusReached with GripR = %v", i, row.Setup.FrameID, row.Build.GripR())
 		}
 	}
 	for _, f := range frames {
@@ -597,7 +597,7 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("%s/%+v", tc.name, tc.row), func(t *testing.T) {
-			c, _, row := rankRow(t, tc.query, tc.row)
+			c, _, row := selectRow(t, tc.query, tc.row)
 			u, err := c.RowBikeURL(row)
 			if err != nil {
 				t.Fatalf("RowBikeURL: %v", err)
@@ -668,12 +668,12 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 	t.Run("negative cases", func(t *testing.T) {
 		c := querytest.MustResolveCompare(t, query.StartCompare())
 		badRows := []struct {
-			row     compare.Row
+			row     query.PlacedSetup
 			wantErr string
 		}{
-			{compare.Row{FrameID: "nope"}, "unknown frame"},
-			{compare.Row{FrameID: "surly-krampus", Size: "XXL"}, "has no size"},
-			{compare.Row{FrameID: "surly-krampus", Size: "XL", ForkID: "nope"}, "has no fork"},
+			{query.PlacedSetup{Setup: compare.Setup{FrameID: "nope"}}, "unknown frame"},
+			{query.PlacedSetup{Setup: compare.Setup{FrameID: "surly-krampus", SizeName: "XXL"}}, "has no size"},
+			{query.PlacedSetup{Setup: compare.Setup{FrameID: "surly-krampus", SizeName: "XL", ForkID: "nope"}}, "has no fork"},
 		}
 		for _, tc := range badRows {
 			if _, err := c.BikeForRow(tc.row); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
@@ -692,13 +692,13 @@ func TestParseCompareOpenForkChoice(t *testing.T) {
 	openFork := compareWith(func(q *query.Compare) { q.Limit.RowsPerFrame = document.Some(0) })
 	c := querytest.MustResolveCompare(t, openFork)
 	c.Request.Frames = trimFrames(t, "surly-krampus", "", "pike_120")
-	result := mustRankAndResolve(t, c)
+	result := mustSelectAndResolve(t, c)
 	if len(result.Rows) != 4 {
 		t.Errorf("krampus pike_120 has %d rows, want 4 (4 sizes at the entry sag)", len(result.Rows))
 	}
 	for _, row := range result.Rows {
-		if row.ForkID != "pike_120" {
-			t.Errorf("row fork = %q, want pike_120", row.ForkID)
+		if row.Setup.ForkID != "pike_120" {
+			t.Errorf("row fork = %q, want pike_120", row.Setup.ForkID)
 		}
 	}
 	forks := 0

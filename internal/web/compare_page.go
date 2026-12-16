@@ -268,12 +268,12 @@ func handleCompare(w http.ResponseWriter, r *http.Request, compareFrames func() 
 		return
 	}
 	parsed.Request.Frames = frames
-	ranking, err := compare.Rank(parsed.Request)
+	placed, err := query.SelectCompareSetups(parsed.Request)
 	if err != nil {
 		renderCompareError(w, q, len(frames), err)
 		return
 	}
-	view, err := buildCompareView(parsed, ranking)
+	view, err := buildCompareView(parsed, placed)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -281,23 +281,23 @@ func handleCompare(w http.ResponseWriter, r *http.Request, compareFrames func() 
 	renderCompareTemplate(w, http.StatusOK, view)
 }
 
-func buildCompareView(parsed query.ResolvedCompare, ranking compare.Ranking) (compareView, error) {
+func buildCompareView(parsed query.ResolvedCompare, placed []query.PlacedSetup) (compareView, error) {
 	allFrames := catalog.Frames()
 	framesByID := make(map[string]catalog.Frame, len(allFrames))
 	for _, f := range allFrames {
 		framesByID[f.ID] = f
 	}
 
-	rows := make([]compareRowView, len(ranking.Rows))
+	rows := make([]compareRowView, len(placed))
 	slidingFrames := make(map[string]catalog.Frame)
-	for i, row := range ranking.Rows {
-		f, ok := framesByID[row.FrameID]
+	for i, row := range placed {
+		f, ok := framesByID[row.Setup.FrameID]
 		if !ok {
-			return compareView{}, fmt.Errorf("unknown frame %q", row.FrameID)
+			return compareView{}, fmt.Errorf("unknown frame %q", row.Setup.FrameID)
 		}
-		sz, ok := f.Size(row.Size)
+		sz, ok := f.Size(row.Setup.SizeName)
 		if !ok {
-			return compareView{}, fmt.Errorf("frame %q has no size %q", row.FrameID, row.Size)
+			return compareView{}, fmt.Errorf("frame %q has no size %q", row.Setup.FrameID, row.Setup.SizeName)
 		}
 		placement := row.Build.Placement()
 		fs := placement.Frameset
@@ -305,13 +305,13 @@ func buildCompareView(parsed query.ResolvedCompare, ranking compare.Ranking) (co
 		frameLabel := f.Manufacturer + " " + f.Model
 		var forkLabel string
 		for _, opt := range f.ForkOptions() {
-			if opt.ID() == row.ForkID {
+			if opt.ID() == row.Setup.ForkID {
 				forkLabel = forkCellName(opt.Fork.Name, opt.Fork.Travel.IsSuspension(), settings.SagPct, fs.EffectiveA2cMm, fs.ForkRakeMm)
 				break
 			}
 		}
 		if forkLabel == "" {
-			forkLabel = row.ForkID
+			forkLabel = row.Setup.ForkID
 		}
 
 		inspectURL, err := parsed.RowBikeURL(row)
@@ -341,11 +341,11 @@ func buildCompareView(parsed query.ResolvedCompare, ranking compare.Ranking) (co
 			AssumedInputs:        parsed.RowAssumptions(row),
 			Rank:                 i + 1,
 			InspectURL:           inspectURL,
-			InspectAriaLabel:     fmt.Sprintf("Inspect #%d %s %s, %s", i+1, frameLabel, row.Size, forkLabel),
-			FrameID:              row.FrameID,
+			InspectAriaLabel:     fmt.Sprintf("Inspect #%d %s %s, %s", i+1, frameLabel, row.Setup.SizeName, forkLabel),
+			FrameID:              row.Setup.FrameID,
 			FrameLabel:           frameLabel,
-			Size:                 row.Size,
-			ForkID:               row.ForkID,
+			Size:                 row.Setup.SizeName,
+			ForkID:               row.Setup.ForkID,
 			ForkLabel:            forkLabel,
 			SlidingDropouts:      sliding,
 			Status:               status,

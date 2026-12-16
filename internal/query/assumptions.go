@@ -3,7 +3,6 @@ package query
 
 import (
 	"github.com/matta/bikegeo/internal/catalog"
-	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/datafile"
 	"github.com/matta/bikegeo/internal/parts"
 )
@@ -34,10 +33,10 @@ func (b ResolvedBike) fittedAssumptions(offeredCup *parts.LowerCupSetup) []dataf
 }
 
 // RowAssumptions describes the equipment the comparison placed for this row.
-func (c ResolvedCompare) RowAssumptions(row compare.Row) []datafile.Assumption {
+func (c ResolvedCompare) RowAssumptions(row PlacedSetup) []datafile.Assumption {
 	inputs := catalog.BuildAssumptions(c.Post.ID)
 	inputs = append(inputs, catalog.SaddlePitchAssumptions()...)
-	inputs = append(inputs, catalog.LowerCupAssumptions(row.LowerCup)...)
+	inputs = append(inputs, catalog.LowerCupAssumptions(row.Setup.LowerCup)...)
 	inputs = append(inputs, catalog.StemAssumptions(row.Build.StemID())...)
 	return inputs
 }

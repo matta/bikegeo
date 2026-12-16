@@ -54,11 +54,11 @@ func TestStartCompareOrderIsUnchanged(t *testing.T) {
 		q.Limit = query.Limit{RowsPerFrame: document.Some(0)} // every row
 	})
 	got := []string{compareOrderHeader}
-	for _, row := range mustRankAndResolve(t, querytest.MustResolveCompare(t, q)).Rows {
+	for _, row := range mustSelectAndResolve(t, querytest.MustResolveCompare(t, q)).Rows {
 		placement := row.Build.Placement()
 		s := placement.Settings
 		got = append(got, fmt.Sprintf("%s\t%s\t%v\t%v\t%v\t%s\t%v\t%v\t%v\t%.4f\t%.4f",
-			row.FrameID, row.Size, s.ForkA2cMm, placement.Frameset.ForkRakeMm, s.SagPct,
+			row.Setup.FrameID, row.Setup.SizeName, s.ForkA2cMm, placement.Frameset.ForkRakeMm, s.SagPct,
 			row.Build.Status(), s.StemLengthMm, float64(s.StemAngleDeg), s.SpacersMm,
 			s.PostInsertMm, s.RailOffsetMm))
 	}

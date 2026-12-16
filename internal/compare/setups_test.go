@@ -186,3 +186,34 @@ func TestVisitSetupsErrorsNameTheFailingRow(t *testing.T) {
 		})
 	}
 }
+
+// A setup reports the lower cup its frameset was mated with: the fork's own
+// when it names one, otherwise the frame's default.
+func TestVisitSetupsReportsTheMatedLowerCup(t *testing.T) {
+	req := fixtureRequest()
+	req.Frames = req.Frames[:1]
+	zs44 := parts.LowerCupSetup{Standard: parts.LowerCupZS44, StackMm: 4}
+	ec44 := parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12}
+	req.Frames[0].Forks[0].LowerCup = zs44
+	req.Frames[0].Forks[1].LowerCup = ec44
+	// Both sizes share one default cup.
+	want := map[string]parts.LowerCupSetup{krampusForkID: zs44, foxForkID: ec44, foxFork51ID: req.Frames[0].Sizes[0].Frame.DefaultLowerCup()}
+
+	seen := map[string]bool{}
+	for _, setup := range visitedSetups(t, req) {
+		seen[setup.ForkID] = true
+		if setup.LowerCup != want[setup.ForkID] {
+			t.Fatalf("setup %s lower cup = %+v, want %+v", setup.ForkID, setup.LowerCup, want[setup.ForkID])
+		}
+		build, err := setup.Place()
+		if err != nil {
+			t.Fatalf("Place: %v", err)
+		}
+		if got := build.Placement().Settings.LowerCupMm; got != setup.LowerCup.StackMm {
+			t.Fatalf("setup %s placed on a %v mm cup, want its %v mm", setup.ForkID, got, setup.LowerCup.StackMm)
+		}
+	}
+	if len(seen) != len(want) {
+		t.Fatalf("visited forks %v, want %d forks", seen, len(want))
+	}
+}

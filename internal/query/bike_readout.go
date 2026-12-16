@@ -10,7 +10,6 @@ import (
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
-	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/datafile"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/pose"
@@ -350,7 +349,7 @@ func (b BikeBuild) MarshalJSON() ([]byte, error) {
 // CompareRow wraps a compared (frame, size, fork) row with status-tagged,
 // null-free snake_case JSON serialization for bikegeo compare output.
 type CompareRow struct {
-	compare.Row
+	PlacedSetup
 	AssumedInputs []datafile.Assumption
 }
 
@@ -368,13 +367,13 @@ type compareRowJSON struct {
 func (r CompareRow) MarshalJSON() ([]byte, error) {
 	outcome, err := marshalBuildOutcome(r.Build, true, r.AssumedInputs)
 	if err != nil {
-		return nil, fmt.Errorf("query: compare row %s/%s/%s: %w", r.FrameID, r.Size, r.ForkID, err)
+		return nil, fmt.Errorf("query: compare row %s/%s/%s: %w", r.Setup.FrameID, r.Setup.SizeName, r.Setup.ForkID, err)
 	}
 	return json.Marshal(compareRowJSON{
 		buildOutcomeJSON: outcome,
-		FrameID:          r.FrameID,
-		Size:             r.Size,
-		ForkID:           r.ForkID,
-		SagPct:           normalizeZero(r.SagPct),
+		FrameID:          r.Setup.FrameID,
+		Size:             r.Setup.SizeName,
+		ForkID:           r.Setup.ForkID,
+		SagPct:           normalizeZero(r.Setup.SagPercent),
 	})
 }

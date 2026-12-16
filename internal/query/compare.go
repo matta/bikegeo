@@ -149,30 +149,31 @@ func defaultCompareHardware(post catalog.Seatpost) (compare.Request, catalog.Han
 	}, bar
 }
 
-// BikeForRow returns the /bike query that inspects a ranked compare row: the
+// BikeForRow returns the /bike query that inspects a placed compare row: the
 // row's frame, size, fork, and cockpit, with the comparison's seatpost,
 // targets, and settings.
-func (c ResolvedCompare) BikeForRow(row compare.Row) (Bike, error) {
-	frame, ok := catalog.FrameByID(row.FrameID)
+func (c ResolvedCompare) BikeForRow(row PlacedSetup) (Bike, error) {
+	setup := row.Setup
+	frame, ok := catalog.FrameByID(setup.FrameID)
 	if !ok {
-		return Bike{}, fmt.Errorf("unknown frame %q", row.FrameID)
+		return Bike{}, fmt.Errorf("unknown frame %q", setup.FrameID)
 	}
-	if _, ok := frame.Size(row.Size); !ok {
-		return Bike{}, fmt.Errorf("frame %q has no size %q", row.FrameID, row.Size)
+	if _, ok := frame.Size(setup.SizeName); !ok {
+		return Bike{}, fmt.Errorf("frame %q has no size %q", setup.FrameID, setup.SizeName)
 	}
-	opt, ok := findForkOption(frame, row.ForkID)
+	opt, ok := findForkOption(frame, setup.ForkID)
 	if !ok {
-		return Bike{}, fmt.Errorf("frame %q has no fork %q", row.FrameID, row.ForkID)
+		return Bike{}, fmt.Errorf("frame %q has no fork %q", setup.FrameID, setup.ForkID)
 	}
 	sags := map[string]float64{}
 	if opt.Fork.Travel.IsSuspension() {
-		sags[row.ForkID] = c.Request.ForkSagPct[row.ForkID]
+		sags[setup.ForkID] = c.Request.ForkSagPct[setup.ForkID]
 	}
 	q := Bike{
-		Frame: row.FrameID,
-		Size:  row.Size,
+		Frame: setup.FrameID,
+		Size:  setup.SizeName,
 		Build: BikeSetup{
-			Fork:     row.ForkID,
+			Fork:     setup.ForkID,
 			Stem:     row.Build.StemID(),
 			Seatpost: c.Post.ID,
 		},
@@ -187,8 +188,8 @@ func (c ResolvedCompare) BikeForRow(row compare.Row) (Bike, error) {
 	return withSettings(q, row.Build.Placement().Settings)
 }
 
-// RowBikeURL returns the /bike URL that inspects a ranked compare row.
-func (c ResolvedCompare) RowBikeURL(row compare.Row) (string, error) {
+// RowBikeURL returns the /bike URL that inspects a placed compare row.
+func (c ResolvedCompare) RowBikeURL(row PlacedSetup) (string, error) {
 	b, err := c.BikeForRow(row)
 	if err != nil {
 		return "", err
@@ -197,10 +198,10 @@ func (c ResolvedCompare) RowBikeURL(row compare.Row) (string, error) {
 }
 
 // ResolveResult builds the CLI JSON comparison result.
-func (c ResolvedCompare) ResolveResult(ranking compare.Ranking) (CompareResult, error) {
-	rows := make([]CompareRow, len(ranking.Rows))
-	for i, row := range ranking.Rows {
-		rows[i] = CompareRow{Row: row, AssumedInputs: c.RowAssumptions(row)}
+func (c ResolvedCompare) ResolveResult(placed []PlacedSetup) (CompareResult, error) {
+	rows := make([]CompareRow, len(placed))
+	for i, row := range placed {
+		rows[i] = CompareRow{PlacedSetup: row, AssumedInputs: c.RowAssumptions(row)}
 	}
 	return CompareResult{
 		PostID: c.Post.ID,

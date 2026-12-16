@@ -119,7 +119,7 @@ func TestRankedBuildsFollowSagOverride(t *testing.T) {
 // TestCompareRowReportsDynamicForkA2c checks the Fenrir compare row for the
 // SID D1 110 at 15% sag.
 func TestCompareRowReportsDynamicForkA2c(t *testing.T) {
-	_, _, row := rankRow(t, query.StartCompare(), bikeRow{"otso-fenrir-stainless", "L", "sid_d1_110", 15})
+	_, _, row := selectRow(t, query.StartCompare(), bikeRow{"otso-fenrir-stainless", "L", "sid_d1_110", 15})
 	fs := row.Build.Placement().Frameset
 	assertNear(t, "compare A2C", fs.EffectiveA2cMm, 498, 0.05)
 	assertNear(t, "compare rake", fs.ForkRakeMm, 44, 0.05)
