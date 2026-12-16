@@ -1,6 +1,7 @@
 package query_test
 
 import (
+	"bytes"
 	"math"
 	"os"
 	"path/filepath"
@@ -100,4 +101,32 @@ func TestStartingQueryFilesRoundTrip(t *testing.T) {
 	}
 	check(query.StartBikeFile, &query.Bike{}, &query.Bike{})
 	check(query.StartCompareFile, &query.Compare{}, &query.Compare{})
+}
+
+// TestStartingQueriesRoundTripJSON writes each starting query struct as JSON
+// and decodes it back unchanged, verifying no nulls appear.
+func TestStartingQueriesRoundTripJSON(t *testing.T) {
+	check := func(name string, want, decoded any) {
+		t.Helper()
+		var buf bytes.Buffer
+		if err := document.WriteJSON(&buf, want); err != nil {
+			t.Fatalf("%s: WriteJSON: %v", name, err)
+		}
+		if bytes.Contains(buf.Bytes(), []byte("null")) {
+			t.Errorf("%s: WriteJSON wrote null:\n%s", name, buf.String())
+		}
+		tree, err := document.ReadJSON(&buf)
+		if err != nil {
+			t.Fatalf("%s: ReadJSON: %v", name, err)
+		}
+		if err := document.Decode(tree, decoded); err != nil {
+			t.Fatalf("%s: Decode: %v", name, err)
+		}
+		if !reflect.DeepEqual(reflect.ValueOf(decoded).Elem().Interface(), want) {
+			t.Errorf("%s: struct -> JSON -> struct = %+v, want %+v", name, reflect.ValueOf(decoded).Elem().Interface(), want)
+		}
+	}
+	check("bike", query.StartBike(), &query.Bike{})
+	check("compare", query.StartCompare(), &query.Compare{})
+	check("coverage", query.StartCoverage(), &query.Coverage{})
 }

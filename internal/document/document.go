@@ -176,6 +176,10 @@ func decodeStruct(path string, tree map[string]any, dst reflect.Value, errs *Err
 }
 
 func decodeValue(path string, raw any, dst reflect.Value, errs *Errors) {
+	if raw == nil {
+		reject(errs, path, nil, "must not be null")
+		return
+	}
 	switch kindOf(dst.Type()) {
 	case optionalKind:
 		inner := reflect.New(dst.Interface().(optional).valueType()).Elem()
@@ -254,6 +258,10 @@ func decodeValue(path string, raw any, dst reflect.Value, errs *Errors) {
 }
 
 func decodeScalar(path string, raw any, dst reflect.Value, errs *Errors) {
+	if raw == nil {
+		reject(errs, path, nil, "must not be null")
+		return
+	}
 	switch raw := raw.(type) {
 	case []any:
 		reject(errs, path, raw, "takes one value, got %d", len(raw))
