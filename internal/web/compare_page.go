@@ -268,7 +268,7 @@ func handleCompare(w http.ResponseWriter, r *http.Request, compareFrames func() 
 		return
 	}
 	parsed.Request.Frames = frames
-	placed, err := query.SelectCompareSetups(parsed.Request, parsed.Limits)
+	placed, err := query.SelectCompareSetups(parsed.Request, parsed.Clauses)
 	if err != nil {
 		renderCompareError(w, q, len(frames), err)
 		return

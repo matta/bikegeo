@@ -8,6 +8,7 @@ import (
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/clause"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/parts"
@@ -38,9 +39,9 @@ type ResolvedCompare struct {
 	BrpTarget  pose.Point
 	GripTarget pose.Point
 	Request    compare.Request
-	// Limits are the query's row limits with defaults filled in, to pass to
-	// SelectCompareSetups with Request.
-	Limits CompareLimits
+	// Clauses are the query's resolved order, grouping, and row limits, to
+	// pass to SelectCompareSetups with Request.
+	Clauses clause.Query[compare.Setup]
 }
 
 // CompareResult is a catalog-resolved comparison readout for CLI JSON output.
@@ -98,7 +99,7 @@ func (c Compare) Resolve() (ResolvedCompare, error) {
 		BrpTarget:  brp,
 		GripTarget: grip,
 		Request:    request,
-		Limits:     CompareLimits{PerFrame: perFrame, Total: total},
+		Clauses:    compareSetupClauses(perFrame, total),
 	}, nil
 }
 

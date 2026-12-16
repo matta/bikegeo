@@ -13,6 +13,7 @@ import (
 
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
+	"github.com/matta/bikegeo/internal/clause"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
@@ -133,7 +134,7 @@ func selectRow(t *testing.T, q query.Compare, row bikeRow) (query.ResolvedCompar
 	t.Helper()
 	c := querytest.MustResolveCompare(t, q)
 	c.Request.Frames = trimFrames(t, row.frame, row.size, row.fork)
-	c.Limits.PerFrame = 0
+	c.Clauses.PerGroup = nil
 	result := mustSelectAndResolve(t, c)
 	for _, r := range result.Rows {
 		if r.Setup.SagPercent == row.sagPct {
@@ -259,9 +260,7 @@ func TestResolveCompareEntry(t *testing.T) {
 		if c.GripTarget != dynPt(453.8, 743.0) {
 			t.Errorf("%q: GripTarget = %+v", raw, c.GripTarget)
 		}
-		if c.Limits != (query.CompareLimits{PerFrame: 1}) {
-			t.Errorf("%q: Limits = %+v; want 1 per frame and no overall limit", raw, c.Limits)
-		}
+		assertCompareClauses(t, raw, c.Clauses, 1, 0)
 		_, rowsPerFrameSet := c.Query.Limit.RowsPerFrame.Get()
 		_, rowsSet := c.Query.Limit.Rows.Get()
 		if rowsPerFrameSet || rowsSet {
@@ -285,21 +284,80 @@ func TestResolveCompareEntry(t *testing.T) {
 	}
 }
 
+type wantOrderKey struct {
+	column    string
+	direction clause.Direction
+}
+
+var (
+	wantCompareOrder = []wantOrderKey{
+		{"brp.angle_miss_size_deg", clause.Ascending},
+		{"brp.height_miss_size_mm", clause.Ascending},
+		{"grip_r", clause.Ascending},
+		{"spacers_mm", clause.Ascending},
+		{"stem.length_mm", clause.Ascending},
+		{"stem.angle_size_deg", clause.Ascending},
+		{"stem.angle_deg", clause.Descending},
+	}
+	wantCompareGrouping = []string{"frame.id", "size.name", "fork.id", "fork.sag_pct"}
+)
+
+func assertCompareClauses(t *testing.T, label string, got clause.Query[compare.Setup], wantPerFrame, wantTotal int) {
+	t.Helper()
+	gotOrder := make([]wantOrderKey, len(got.Order))
+	for i, key := range got.Order {
+		gotOrder[i] = wantOrderKey{column: key.Column.Name(), direction: key.Direction}
+	}
+	if !slices.Equal(gotOrder, wantCompareOrder) {
+		t.Errorf("%s: Clauses.Order = %+v, want %+v", label, gotOrder, wantCompareOrder)
+	}
+	gotGrouping := make([]string, len(got.Grouping))
+	for i, col := range got.Grouping {
+		gotGrouping[i] = col.Name()
+	}
+	if !slices.Equal(gotGrouping, wantCompareGrouping) {
+		t.Errorf("%s: Clauses.Grouping = %v, want %v", label, gotGrouping, wantCompareGrouping)
+	}
+	switch {
+	case wantPerFrame == 0 && got.PerGroup != nil:
+		t.Errorf("%s: Clauses.PerGroup = %+v, want nil", label, got.PerGroup)
+	case wantPerFrame != 0 && got.PerGroup == nil:
+		t.Errorf("%s: Clauses.PerGroup = nil, want 1 column (%q) with %d rows", label, "frame.id", wantPerFrame)
+	case wantPerFrame != 0:
+		cols := make([]string, len(got.PerGroup.Columns))
+		for i, col := range got.PerGroup.Columns {
+			cols[i] = col.Name()
+		}
+		if !slices.Equal(cols, []string{"frame.id"}) || got.PerGroup.Rows != wantPerFrame {
+			t.Errorf("%s: Clauses.PerGroup = {Columns:%v Rows:%d}, want {Columns:[frame.id] Rows:%d}",
+				label, cols, got.PerGroup.Rows, wantPerFrame)
+		}
+	}
+	switch {
+	case wantTotal == 0 && got.Limit != nil:
+		t.Errorf("%s: Clauses.Limit = %d, want nil", label, *got.Limit)
+	case wantTotal != 0 && got.Limit == nil:
+		t.Errorf("%s: Clauses.Limit = nil, want %d", label, wantTotal)
+	case wantTotal != 0 && *got.Limit != wantTotal:
+		t.Errorf("%s: Clauses.Limit = %d, want %d", label, *got.Limit, wantTotal)
+	}
+}
+
 func TestResolveCompareLimits(t *testing.T) {
 	limits := compareWith(func(q *query.Compare) {
 		q.Limit.RowsPerFrame = document.Some(2)
 		q.Limit.Rows = document.Some(5)
 	})
 	c := querytest.MustResolveCompare(t, limits)
-	if c.Limits != (query.CompareLimits{PerFrame: 2, Total: 5}) {
-		t.Errorf("Limits = %+v; want 2 per frame and 5 overall", c.Limits)
-	}
+	assertCompareClauses(t, "rows_per_frame=2 rows=5", c.Clauses, 2, 5)
 	noRowsPerFrame := compareWith(func(q *query.Compare) { q.Limit.RowsPerFrame = document.Some(0) })
 	c = querytest.MustResolveCompare(t, noRowsPerFrame)
+	assertCompareClauses(t, "rows_per_frame=0", c.Clauses, 0, 0)
 	rowsPerFrame, rowsPerFrameSet := c.Query.Limit.RowsPerFrame.Get()
 	_, rowsSet := c.Query.Limit.Rows.Get()
-	if c.Limits.PerFrame != 0 || rowsPerFrame != 0 || !rowsPerFrameSet || rowsSet {
-		t.Errorf("limit.rows_per_frame=0: Limits.PerFrame = %d, set %v, limit.rows set %v; want 0, true, false", c.Limits.PerFrame, rowsPerFrameSet, rowsSet)
+	if rowsPerFrame != 0 || !rowsPerFrameSet || rowsSet {
+		t.Errorf("limit.rows_per_frame=0: Query.Limit.RowsPerFrame = (%d, %v), Query.Limit.Rows set = %v; want (0, true), false",
+			rowsPerFrame, rowsPerFrameSet, rowsSet)
 	}
 }
 
@@ -404,7 +462,7 @@ func TestResolveCompareReportsEveryDecodeError(t *testing.T) {
 
 func mustSelectAndResolve(t *testing.T, c query.ResolvedCompare) query.CompareResult {
 	t.Helper()
-	placed, err := query.SelectCompareSetups(c.Request, c.Limits)
+	placed, err := query.SelectCompareSetups(c.Request, c.Clauses)
 	if err != nil {
 		t.Fatalf("SelectCompareSetups: %v", err)
 	}

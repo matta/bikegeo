@@ -19,14 +19,39 @@ import (
 // limits, and returns the rows it keeps, best first.
 func selectSetups(t *testing.T, topPerFrame, top int, setups ...compare.Setup) []compare.Setup {
 	t.Helper()
-	selection, err := newCompareSetupSelection(CompareLimits{PerFrame: topPerFrame, Total: top})
+	selection, err := newCompareSetupTable().Select(compareSetupClauses(topPerFrame, top))
 	if err != nil {
-		t.Fatalf("newCompareSetupSelection(%d, %d): %v", topPerFrame, top, err)
+		t.Fatalf("Select(%d, %d): %v", topPerFrame, top, err)
 	}
 	for i := range setups {
 		selection.Add(&setups[i])
 	}
 	return selection.Finish()
+}
+
+func TestSetupColumnsLookup(t *testing.T) {
+	if len(setupColumns) == 0 {
+		t.Fatal("setupColumns is empty")
+	}
+	seen := make(map[string]bool, len(setupColumns))
+	for _, want := range setupColumns {
+		name := want.Name()
+		if seen[name] {
+			t.Fatalf("duplicate setup column %q", name)
+		}
+		seen[name] = true
+		got, ok := lookupSetupColumn(name)
+		if !ok {
+			t.Errorf("lookupSetupColumn(%q) = false, want true", name)
+			continue
+		}
+		if got.Name() != name {
+			t.Errorf("lookupSetupColumn(%q).Name() = %q", name, got.Name())
+		}
+	}
+	if _, ok := lookupSetupColumn("no_such_column"); ok {
+		t.Error(`lookupSetupColumn("no_such_column") = true, want false`)
+	}
 }
 
 // plainSetup is one setup of a single frame, size, and fork. Tests change the
@@ -166,12 +191,11 @@ func TestOutcomeRankCoversEveryStatusInOrder(t *testing.T) {
 func TestBRPMissColumnsFollowTheOutcome(t *testing.T) {
 	t.Run("a height-out-of-range angle miss is missing, not 0", func(t *testing.T) {
 		// Grouping on the column puts missing and 0 in different groups.
-		columns := newCompareSetupColumns()
 		heightOut, reached := plainSetup("height out"), plainSetup("reached")
 		heightOut.Status = fit.StatusHeightOutOfRange
 		heightOut.BRPAngleMissDeg = 4 // not reported for this outcome
 		selection, err := clause.NewTable(func(a, b *compare.Setup) int { return 0 }).Select(clause.Query[compare.Setup]{
-			Grouping: []clause.Column[compare.Setup]{columns.brpAngleMissSize},
+			Grouping: []clause.Column[compare.Setup]{mustSetupColumn(brpAngleMissSizeColumn)},
 		})
 		if err != nil {
 			t.Fatalf("Select: %v", err)
@@ -285,7 +309,7 @@ func TestCompareSetupLimits(t *testing.T) {
 		{"negative overall limit", 0, -1, clause.Limit},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := newCompareSetupSelection(CompareLimits{PerFrame: tc.topPerFrame, Total: tc.top})
+			_, err := newCompareSetupTable().Select(compareSetupClauses(tc.topPerFrame, tc.top))
 			if negative, ok := errors.AsType[*clause.NegativeLimitError](err); !ok || negative.Clause != tc.clause {
 				t.Errorf("error = %v, want a *clause.NegativeLimitError for the %s", err, tc.clause)
 			}

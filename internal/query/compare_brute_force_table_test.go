@@ -341,27 +341,24 @@ const (
 	maxPostInsertionColumn = "frame.max_post_insertion_mm"
 )
 
-// setupColumns are the comparison's own columns, which the engine reads.
-var setupColumns = newCompareSetupColumns()
-
 // Each column of the table, read by the reference from a row's figures and by
 // the engine from a setup.
 var (
 	tableFrameID = &tableColumn{
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Text(row.FrameID) },
-		Engine: setupColumns.frameID,
+		Engine: mustSetupColumn(frameIDColumn),
 	}
 	tableSizeName = &tableColumn{
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Text(row.SizeName) },
-		Engine: setupColumns.sizeName,
+		Engine: mustSetupColumn(sizeNameColumn),
 	}
 	tableForkID = &tableColumn{
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Text(row.ForkID) },
-		Engine: setupColumns.forkID,
+		Engine: mustSetupColumn(forkIDColumn),
 	}
 	tableForkSagPercent = &tableColumn{
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.SagPercent) },
-		Engine: setupColumns.forkSagPercent,
+		Engine: mustSetupColumn(forkSagPercentColumn),
 	}
 	tableBRPAngleMissSize = &tableColumn{
 		// The design: the BRP angle miss is 0 when the BRP target is reached
@@ -378,7 +375,7 @@ var (
 			}
 			panic(fmt.Sprintf("unknown fit status %q", row.Status))
 		},
-		Engine: setupColumns.brpAngleMissSize,
+		Engine: mustSetupColumn(brpAngleMissSizeColumn),
 	}
 	tableBRPHeightMissSize = &tableColumn{
 		// The design: the BRP height miss is 0 except when the height is out
@@ -389,15 +386,15 @@ var (
 			}
 			return clausetest.Number(0)
 		},
-		Engine: setupColumns.brpHeightMissSize,
+		Engine: mustSetupColumn(brpHeightMissSizeColumn),
 	}
 	tableGripRadius = &tableColumn{
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.GripRadius) },
-		Engine: setupColumns.gripRadius,
+		Engine: mustSetupColumn(gripRadiusColumn),
 	}
 	tableSpacers = &tableColumn{
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.SpacersMm) },
-		Engine: setupColumns.spacers,
+		Engine: mustSetupColumn(spacersColumn),
 	}
 	tableStemID = &tableColumn{
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Text(row.StemID) },
@@ -405,15 +402,15 @@ var (
 	}
 	tableStemLength = &tableColumn{
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.StemLengthMm) },
-		Engine: setupColumns.stemLength,
+		Engine: mustSetupColumn(stemLengthColumn),
 	}
 	tableStemAngleSize = &tableColumn{
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(math.Abs(float64(row.StemAngleDeg))) },
-		Engine: setupColumns.stemAngleSize,
+		Engine: mustSetupColumn(stemAngleSizeColumn),
 	}
 	tableStemAngle = &tableColumn{
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(float64(row.StemAngleDeg)) },
-		Engine: setupColumns.stemAngle,
+		Engine: mustSetupColumn(stemAngleColumn),
 	}
 	// The reference reads the frame's published limit from the frame; the
 	// engine, whose setup doesn't hold it, looks it up by frame ID.

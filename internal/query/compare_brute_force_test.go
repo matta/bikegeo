@@ -220,7 +220,7 @@ func TestBruteForceSelectCompareSetups(t *testing.T) {
 		}
 		for _, limit := range limits {
 			t.Run(fmt.Sprintf("%s/%d per frame/%d overall", tc.Name, limit.topPerFrame, limit.top), func(t *testing.T) {
-				placed, err := SelectCompareSetups(tc.Request, CompareLimits{PerFrame: limit.topPerFrame, Total: limit.top})
+				placed, err := SelectCompareSetups(tc.Request, compareSetupClauses(limit.topPerFrame, limit.top))
 				if err != nil {
 					t.Fatalf("SelectCompareSetups: %v", err)
 				}
@@ -271,6 +271,7 @@ func assertPlacedBuildIsRows(t *testing.T, placed PlacedSetup, row tableRow) {
 	}
 }
 
+// The tests below hold answers that ties leave open. The pipeline's answer is
 // correct when some order of the peers gives exactly that answer, so each
 // small table tries every order of its peers.
 
@@ -297,9 +298,9 @@ func tieRequest(t *testing.T, frames []compare.Frame, stems []fit.StemOption, ma
 
 // selectedIdentities runs SelectCompareSetups and returns its rows'
 // identities joined by spaces.
-func selectedIdentities(t *testing.T, req compare.Request, limits CompareLimits) string {
+func selectedIdentities(t *testing.T, req compare.Request, clauses clause.Query[compare.Setup]) string {
 	t.Helper()
-	placed, err := SelectCompareSetups(req, limits)
+	placed, err := SelectCompareSetups(req, clauses)
 	if err != nil {
 		t.Fatalf("SelectCompareSetups: %v", err)
 	}
@@ -369,9 +370,9 @@ func TestBruteForceTiedComparison(t *testing.T) {
 				if len(valid) > 1 {
 					ambiguous++
 				}
-				limits := CompareLimits{PerFrame: limit.topPerFrame, Total: limit.top}
+				clauses := compareSetupClauses(limit.topPerFrame, limit.top)
 				for range tiedRuns / 4 {
-					if got := selectedIdentities(t, tc.req, limits); !valid[got] {
+					if got := selectedIdentities(t, tc.req, clauses); !valid[got] {
 						t.Fatalf("got %s\nwant one of\n%s", got, strings.Join(sortedKeys(valid), "\n"))
 					}
 				}
@@ -414,7 +415,7 @@ func TestBruteForceTiedSizesOfOneFrame(t *testing.T) {
 	})
 	seen := map[string]bool{}
 	for range tiedRuns {
-		got := selectedIdentities(t, req, CompareLimits{PerFrame: 1})
+		got := selectedIdentities(t, req, compareSetupClauses(1, 0))
 		if !valid[got] {
 			t.Fatalf("got %s\nwant one of\n%s", got, strings.Join(sortedKeys(valid), "\n"))
 		}

@@ -27,7 +27,7 @@ const (
 	spacerToleranceMm    = 1e-9 // millimeter round-off slack on steerer spacer steps
 	minOvalSemiAxisMm    = 1e-6
 	maxSpacerLadderIndex = math.MaxInt32 // keeps ladder indices well inside int
-	maxFitSpacerStacks   = 10_000        // exhaustive-enumeration cap in FitFrontBuilds
+	maxFitSpacerStacks   = 10_000        // exhaustive-enumeration cap in VisitCockpits and FitFrontBuilds
 	maxPreallocatedRows  = 16
 )
 

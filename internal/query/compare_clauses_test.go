@@ -14,7 +14,7 @@ func BenchmarkSelectCompareSetups(b *testing.B) {
 	resolved := querytest.MustResolveCompare(b, query.StartCompare())
 	b.ReportAllocs()
 	for b.Loop() {
-		placed, err := query.SelectCompareSetups(resolved.Request, resolved.Limits)
+		placed, err := query.SelectCompareSetups(resolved.Request, resolved.Clauses)
 		if err != nil {
 			b.Fatal(err)
 		}
