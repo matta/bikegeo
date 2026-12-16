@@ -23,6 +23,24 @@ type Column[Row any] struct {
 	hash func(row *Row, seed maphash.Seed) uint64
 }
 
+// Optional is a column's value in one row, which may be missing. Build one with
+// Present or Missing; the zero value is missing.
+type Optional[Value any] struct {
+	value   Value
+	present bool
+}
+
+// Present returns an Optional that holds value.
+func Present[Value any](value Value) Optional[Value] {
+	return Optional[Value]{value: value, present: true}
+}
+
+// Missing returns an Optional for a row that has no value in the column. The
+// package comment says how missing values sort and group.
+func Missing[Value any]() Optional[Value] {
+	return Optional[Value]{}
+}
+
 // Direction says which end of a column's values sorts first. A missing value
 // sorts after every present one in both directions.
 type Direction int
@@ -42,20 +60,20 @@ type OrderKey[Row any] struct {
 }
 
 // NewNumberColumn returns a column of numbers, which compare exactly, with no
-// rounding. read reports false when the row has no value.
-func NewNumberColumn[Row any](name string, read func(*Row) (float64, bool)) Column[Row] {
+// rounding. read returns a row's value, or Missing.
+func NewNumberColumn[Row any](name string, read func(*Row) Optional[float64]) Column[Row] {
 	return newColumn(name, read, cmp.Compare[float64])
 }
 
 // NewTextColumn returns a column of text, which sorts by its bytes. read
-// reports false when the row has no value.
-func NewTextColumn[Row any](name string, read func(*Row) (string, bool)) Column[Row] {
+// returns a row's value, or Missing.
+func NewTextColumn[Row any](name string, read func(*Row) Optional[string]) Column[Row] {
 	return newColumn(name, read, cmp.Compare[string])
 }
 
 // NewYesNoColumn returns a column of yes/no values, where no sorts before yes.
-// read reports false when the row has no value.
-func NewYesNoColumn[Row any](name string, read func(*Row) (bool, bool)) Column[Row] {
+// read returns a row's value, or Missing.
+func NewYesNoColumn[Row any](name string, read func(*Row) Optional[bool]) Column[Row] {
 	return newColumn(name, read, compareYesNo)
 }
 
@@ -84,39 +102,38 @@ func compareYesNo(a, b bool) int {
 // follows every hash match.
 const missingHash = 0x6d697373696e6721
 
-func newColumn[Row any, Value comparable](name string, read func(*Row) (Value, bool), compareValues func(Value, Value) int) Column[Row] {
+func newColumn[Row any, Value comparable](name string, read func(*Row) Optional[Value], compareValues func(Value, Value) int) Column[Row] {
 	if name == "" || read == nil {
 		panic("clause: a column needs a name and a reader")
 	}
 	return Column[Row]{
 		name: name,
 		compare: func(a, b *Row, direction Direction) int {
-			aValue, aPresent := read(a)
-			bValue, bPresent := read(b)
+			aValue, bValue := read(a), read(b)
 			switch {
-			case aPresent && bPresent:
+			case aValue.present && bValue.present:
 				switch direction {
 				case Ascending:
-					return compareValues(aValue, bValue)
+					return compareValues(aValue.value, bValue.value)
 				case Descending:
-					return compareValues(bValue, aValue)
+					return compareValues(bValue.value, aValue.value)
 				}
 				panic(fmt.Sprintf("clause: invalid direction %d", direction))
-			case aPresent:
+			case aValue.present:
 				return -1
-			case bPresent:
+			case bValue.present:
 				return 1
 			default:
 				return 0
 			}
 		},
 		hash: func(row *Row, seed maphash.Seed) uint64 {
-			value, present := read(row)
-			if !present {
+			value := read(row)
+			if !value.present {
 				return missingHash
 			}
 			// Comparable hashes +0 and -0 alike, as == treats them.
-			return maphash.Comparable(seed, value)
+			return maphash.Comparable(seed, value.value)
 		},
 	}
 }

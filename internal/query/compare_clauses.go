@@ -63,46 +63,46 @@ type compareSetupColumns struct {
 
 func newCompareSetupColumns() compareSetupColumns {
 	return compareSetupColumns{
-		frameID:  clause.NewTextColumn("frame.id", func(s *compare.Setup) (string, bool) { return s.FrameID, true }),
-		sizeName: clause.NewTextColumn("size.name", func(s *compare.Setup) (string, bool) { return s.SizeName, true }),
-		forkID:   clause.NewTextColumn("fork.id", func(s *compare.Setup) (string, bool) { return s.ForkID, true }),
-		forkSagPercent: clause.NewNumberColumn("fork.sag_pct", func(s *compare.Setup) (float64, bool) {
-			return s.SagPercent, true
+		frameID:  clause.NewTextColumn("frame.id", func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.FrameID) }),
+		sizeName: clause.NewTextColumn("size.name", func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.SizeName) }),
+		forkID:   clause.NewTextColumn("fork.id", func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.ForkID) }),
+		forkSagPercent: clause.NewNumberColumn("fork.sag_pct", func(s *compare.Setup) clause.Optional[float64] {
+			return clause.Present(s.SagPercent)
 		}),
 		// For the reached and hands-out-of-range outcomes the saddle reached
 		// the BRP target, so the angle miss is 0. When the height is out of
 		// range, no seatpost position reaches the target's height, so there is
 		// no angle to miss by, and the figure is missing rather than 0.
-		brpAngleMissSize: clause.NewNumberColumn("brp.angle_miss_size_deg", func(s *compare.Setup) (float64, bool) {
+		brpAngleMissSize: clause.NewNumberColumn("brp.angle_miss_size_deg", func(s *compare.Setup) clause.Optional[float64] {
 			switch s.Status {
 			case fit.StatusReached, fit.StatusHandsOutOfRange:
-				return 0, true
+				return clause.Present(0.0)
 			case fit.StatusRearLimit:
-				return math.Abs(float64(s.BRPAngleMissDeg)), true
+				return clause.Present(math.Abs(float64(s.BRPAngleMissDeg)))
 			case fit.StatusHeightOutOfRange:
-				return 0, false
+				return clause.Missing[float64]()
 			}
 			panic(fmt.Sprintf("query: invalid fit status %q", s.Status))
 		}),
 		// A saddle held off the target's angle still sits at the target's
 		// height, so a rear limit has no height miss: 0.
-		brpHeightMissSize: clause.NewNumberColumn("brp.height_miss_size_mm", func(s *compare.Setup) (float64, bool) {
+		brpHeightMissSize: clause.NewNumberColumn("brp.height_miss_size_mm", func(s *compare.Setup) clause.Optional[float64] {
 			switch s.Status {
 			case fit.StatusReached, fit.StatusHandsOutOfRange, fit.StatusRearLimit:
-				return 0, true
+				return clause.Present(0.0)
 			case fit.StatusHeightOutOfRange:
-				return math.Abs(s.BRPHeightMissMm), true
+				return clause.Present(math.Abs(s.BRPHeightMissMm))
 			}
 			panic(fmt.Sprintf("query: invalid fit status %q", s.Status))
 		}),
-		gripRadius: clause.NewNumberColumn("grip_r", func(s *compare.Setup) (float64, bool) { return s.GripRadius, true }),
-		spacers:    clause.NewNumberColumn("spacers_mm", func(s *compare.Setup) (float64, bool) { return s.SpacersMm, true }),
-		stemLength: clause.NewNumberColumn("stem.length_mm", func(s *compare.Setup) (float64, bool) { return s.StemLengthMm, true }),
-		stemAngleSize: clause.NewNumberColumn("stem.angle_size_deg", func(s *compare.Setup) (float64, bool) {
-			return math.Abs(float64(s.StemAngleDeg)), true
+		gripRadius: clause.NewNumberColumn("grip_r", func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.GripRadius) }),
+		spacers:    clause.NewNumberColumn("spacers_mm", func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.SpacersMm) }),
+		stemLength: clause.NewNumberColumn("stem.length_mm", func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.StemLengthMm) }),
+		stemAngleSize: clause.NewNumberColumn("stem.angle_size_deg", func(s *compare.Setup) clause.Optional[float64] {
+			return clause.Present(math.Abs(float64(s.StemAngleDeg)))
 		}),
-		stemAngle: clause.NewNumberColumn("stem.angle_deg", func(s *compare.Setup) (float64, bool) {
-			return float64(s.StemAngleDeg), true
+		stemAngle: clause.NewNumberColumn("stem.angle_deg", func(s *compare.Setup) clause.Optional[float64] {
+			return clause.Present(float64(s.StemAngleDeg))
 		}),
 	}
 }

@@ -42,25 +42,27 @@ const (
 var (
 	randomTable   = clause.NewTable(func(a, b *randomRow) int { return cmp.Compare(a.Outcome, b.Outcome) })
 	randomColumns = [columnCount]clause.Column[randomRow]{
-		widthColumn: clause.NewNumberColumn("width", func(row *randomRow) (float64, bool) {
-			return row.Values[widthColumn].Number, row.Values[widthColumn].Present
+		widthColumn: clause.NewNumberColumn("width", func(row *randomRow) clause.Optional[float64] {
+			return readRandomValue(row.Values[widthColumn], row.Values[widthColumn].Number)
 		}),
-		heightColumn: clause.NewNumberColumn("height", func(row *randomRow) (float64, bool) {
-			return row.Values[heightColumn].Number, row.Values[heightColumn].Present
+		heightColumn: clause.NewNumberColumn("height", func(row *randomRow) clause.Optional[float64] {
+			return readRandomValue(row.Values[heightColumn], row.Values[heightColumn].Number)
 		}),
-		nameColumn: clause.NewTextColumn("name", func(row *randomRow) (string, bool) {
-			return row.Values[nameColumn].Text, row.Values[nameColumn].Present
+		nameColumn: clause.NewTextColumn("name", func(row *randomRow) clause.Optional[string] {
+			return readRandomValue(row.Values[nameColumn], row.Values[nameColumn].Text)
 		}),
-		openColumn: clause.NewYesNoColumn("open", func(row *randomRow) (bool, bool) {
-			return row.Values[openColumn].Yes, row.Values[openColumn].Present
+		openColumn: clause.NewYesNoColumn("open", func(row *randomRow) clause.Optional[bool] {
+			return readRandomValue(row.Values[openColumn], row.Values[openColumn].Yes)
 		}),
 	}
-	idColumn = clause.NewNumberColumn("id", func(row *randomRow) (float64, bool) { return float64(row.ID), true })
+	idColumn = clause.NewNumberColumn("id", func(row *randomRow) clause.Optional[float64] { return clause.Present(float64(row.ID)) })
 )
 
+var directions = []clause.Direction{clause.Ascending, clause.Descending}
+
 type randomKey struct {
-	column     int
-	descending bool
+	column    int
+	direction clause.Direction
 }
 
 // randomQuery describes a query by column numbers, so the reference can
@@ -75,14 +77,19 @@ type randomQuery struct {
 	hasLimit     bool
 }
 
+// readRandomValue returns value when the row has one in the column source
+// describes, and Missing otherwise.
+func readRandomValue[Value any](source randomValue, value Value) clause.Optional[Value] {
+	if !source.Present {
+		return clause.Missing[Value]()
+	}
+	return clause.Present(value)
+}
+
 func (q randomQuery) engineQuery() clause.Query[randomRow] {
 	var query clause.Query[randomRow]
 	for _, key := range q.order {
-		direction := clause.Ascending
-		if key.descending {
-			direction = clause.Descending
-		}
-		query.Order = append(query.Order, clause.OrderKey[randomRow]{Column: randomColumns[key.column], Direction: direction})
+		query.Order = append(query.Order, clause.OrderKey[randomRow]{Column: randomColumns[key.column], Direction: key.direction})
 	}
 	if q.byID {
 		query.Order = append(query.Order, clause.OrderKey[randomRow]{Column: idColumn})
@@ -103,7 +110,7 @@ func (q randomQuery) engineQuery() clause.Query[randomRow] {
 	return query
 }
 
-func referenceCompareValues(column int, a, b randomValue, descending bool) int {
+func referenceCompareValues(column int, a, b randomValue, direction clause.Direction) int {
 	switch {
 	case !a.Present && !b.Present:
 		return 0
@@ -129,7 +136,7 @@ func referenceCompareValues(column int, a, b randomValue, descending bool) int {
 			order = 1
 		}
 	}
-	if descending {
+	if direction == clause.Descending {
 		return -order
 	}
 	return order
@@ -140,7 +147,7 @@ func referenceCompare(query randomQuery, a, b randomRow) int {
 		return a.Outcome - b.Outcome
 	}
 	for _, key := range query.order {
-		if order := referenceCompareValues(key.column, a.Values[key.column], b.Values[key.column], key.descending); order != 0 {
+		if order := referenceCompareValues(key.column, a.Values[key.column], b.Values[key.column], key.direction); order != 0 {
 			return order
 		}
 	}
@@ -233,7 +240,7 @@ func randomColumnList(random *rand.Rand, atLeast int) []int {
 func randomQueryFor(random *rand.Rand, byID bool) randomQuery {
 	query := randomQuery{byID: byID}
 	for _, column := range randomColumnList(random, 0) {
-		query.order = append(query.order, randomKey{column: column, descending: random.IntN(2) == 0})
+		query.order = append(query.order, randomKey{column: column, direction: directions[random.IntN(len(directions))]})
 	}
 	if random.IntN(2) == 0 {
 		query.grouping = randomColumnList(random, 1)
@@ -277,7 +284,7 @@ func TestMatchesReference(t *testing.T) {
 		}
 		for _, key := range query.order {
 			if missingAndPresent(rows, key.column) {
-				if key.descending {
+				if key.direction == clause.Descending {
 					missingDescending++
 				} else {
 					missingAscending++

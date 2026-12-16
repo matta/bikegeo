@@ -36,19 +36,19 @@ func BenchmarkStartingCompareShape(b *testing.B) {
 			direction = clause.Descending
 		}
 		order = append(order, clause.OrderKey[benchmarkRow]{
-			Column:    clause.NewNumberColumn(fmt.Sprint("key", key), func(row *benchmarkRow) (float64, bool) { return row.Keys[key], true }),
+			Column:    clause.NewNumberColumn(fmt.Sprint("key", key), func(row *benchmarkRow) clause.Optional[float64] { return clause.Present(row.Keys[key]) }),
 			Direction: direction,
 		})
 	}
-	frame := clause.NewTextColumn("frame", func(row *benchmarkRow) (string, bool) { return row.Frame, true })
+	frame := clause.NewTextColumn("frame", func(row *benchmarkRow) clause.Optional[string] { return clause.Present(row.Frame) })
 	query := clause.Query[benchmarkRow]{
 		Order: order,
 		Grouping: []clause.Column[benchmarkRow]{
 			frame,
-			clause.NewTextColumn("size", func(row *benchmarkRow) (string, bool) { return row.Size, true }),
-			clause.NewTextColumn("fork_model", func(row *benchmarkRow) (string, bool) { return row.ForkModel, true }),
-			clause.NewNumberColumn("fork_offset", func(row *benchmarkRow) (float64, bool) { return row.ForkOffset, true }),
-			clause.NewNumberColumn("sag", func(row *benchmarkRow) (float64, bool) { return row.Sag, true }),
+			clause.NewTextColumn("size", func(row *benchmarkRow) clause.Optional[string] { return clause.Present(row.Size) }),
+			clause.NewTextColumn("fork_model", func(row *benchmarkRow) clause.Optional[string] { return clause.Present(row.ForkModel) }),
+			clause.NewNumberColumn("fork_offset", func(row *benchmarkRow) clause.Optional[float64] { return clause.Present(row.ForkOffset) }),
+			clause.NewNumberColumn("sag", func(row *benchmarkRow) clause.Optional[float64] { return clause.Present(row.Sag) }),
 		},
 		PerGroup: &clause.GroupLimit[benchmarkRow]{Columns: []clause.Column[benchmarkRow]{frame}, Rows: 1},
 	}

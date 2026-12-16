@@ -23,10 +23,10 @@ type setup struct {
 
 var (
 	setupTable = clause.NewTable(func(a, b *setup) int { return a.Outcome - b.Outcome })
-	frame      = clause.NewTextColumn("frame", func(row *setup) (string, bool) { return row.Frame, true })
-	size       = clause.NewTextColumn("size", func(row *setup) (string, bool) { return row.Size, true })
-	fork       = clause.NewTextColumn("fork", func(row *setup) (string, bool) { return row.Fork, true })
-	stemLength = clause.NewNumberColumn("stem_length", func(row *setup) (float64, bool) { return row.StemLength, true })
+	frame      = clause.NewTextColumn("frame", func(row *setup) clause.Optional[string] { return clause.Present(row.Frame) })
+	size       = clause.NewTextColumn("size", func(row *setup) clause.Optional[string] { return clause.Present(row.Size) })
+	fork       = clause.NewTextColumn("fork", func(row *setup) clause.Optional[string] { return clause.Present(row.Fork) })
+	stemLength = clause.NewNumberColumn("stem_length", func(row *setup) clause.Optional[float64] { return clause.Present(row.StemLength) })
 	byStem     = []clause.OrderKey[setup]{{Column: stemLength}}
 )
 
@@ -142,7 +142,7 @@ type cockpit struct {
 // other way.
 func TestTodaysOrderKeys(t *testing.T) {
 	number := func(name string, read func(*cockpit) float64) clause.Column[cockpit] {
-		return clause.NewNumberColumn(name, func(row *cockpit) (float64, bool) { return read(row), true })
+		return clause.NewNumberColumn(name, func(row *cockpit) clause.Optional[float64] { return clause.Present(read(row)) })
 	}
 	order := []clause.OrderKey[cockpit]{
 		{Column: number("brp_angle_miss_size", func(row *cockpit) float64 { return row.BRPAngleMissSize })},
@@ -274,7 +274,12 @@ func negative(want clause.Clause) func(error) bool {
 // comes after the others whichever way the key runs, but that the fixed first
 // key still outranks it.
 func TestMissingValuesSortLast(t *testing.T) {
-	room := clause.NewNumberColumn("room", func(row *setup) (float64, bool) { return row.StemLength, row.StemLength != 0 })
+	room := clause.NewNumberColumn("room", func(row *setup) clause.Optional[float64] {
+		if row.StemLength == 0 {
+			return clause.Missing[float64]()
+		}
+		return clause.Present(row.StemLength)
+	})
 	rows := []setup{
 		{Name: "missing"},
 		{Name: "missed-fit", Outcome: 1, StemLength: 15},
