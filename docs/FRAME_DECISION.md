@@ -1,6 +1,6 @@
 # Frame decision: questions, answers and evidence
 
-**Status:** on hiatus while Matt's fit settles. See [section 7](#7-pause-investigation-while-settling-fit) for the re-entry point.
+**Status:** on hiatus while Matt's fit settles. See [section 7](#7-pause-investigation-while-settling-fit) for the re-entry point. Some of section 6's figures are out of date; the note at its start says which.
 
 Matt's questions about which frame to order, each with its answer, how his words became model inputs, and the committed Go tests that assert the answer's conclusions. When a test fails, the answer it supports is stale.
 
@@ -240,6 +240,17 @@ BRP for each test, from BB in mm, with polar coordinates about BB as BRP height 
 - the stock post at 445 mm moves BRP about (+14.45, 0) mm static, within 1.5 mm of the tape's 15 mm.
 
 ## 6. Suggest next avenues of investigations
+
+**Out of date (checked 2026-12-16).** The figures below count the SID D1 at 100 and 110 mm twice, at 15% and at 20% sag. `cmd/narrowing` now gives each fork one sag, 15% for those two, so it prints different numbers:
+
+- **Build counts:** 902 builds in all, not 1,008; 70 reach 455 mm, not 85; 46 cover 455 and 460 mm, not 54; 24 also reach 465 mm, not 27. Adding the 20% sag builds back gives the old counts exactly.
+- **Fork gate:** 2 builds with the SID at 110 or 120 mm, not 3; 11 with any SID, not 19.
+- **Frontier:** 30 builds, not 35.
+- **Salsa Fargo XL:** one build, with 3.5 mm behind 460 mm and 67,486 min fits. The low ends of its ranges are not in the output.
+- **Overlaps that put the SID 100 at 20% sag:** the recorded queries set it to 15%, so they don't give the 926d and Rev 2 comparisons with the Krampus.
+- **Archetype B wheelbase:** the range covers only the larger 926d sizes. Across every 926d build covering 455 and 460 mm, it runs down to 1090 mm, 66 mm shorter than the Fenrir.
+
+The same frames pass each gate, and the builds listed as leading the frontier have the same fit counts. Rerun `cmd/narrowing` and revise this section before relying on it for a purchase.
 
 ### Question
 
