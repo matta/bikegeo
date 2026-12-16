@@ -47,7 +47,7 @@ This section records the higher-level intentions Matt set while planning, so lat
 - **Web controls for the new clauses:** deferred to phase 8, per the Intent above. That includes order, filters, grouping, multi-seatpost queries, several sags per fork, alternatives that open slots beyond today's fork-options choice, and part choices in every slot. The pages' fixed 30 mm insertion and 5 mm rail warnings (`internal/web/web.go`) also stay until phase 8 builds the page around the new room figures.
 - **Phase 6b's work:** typed joint-mating errors and an `incompatible` list in place of `catalog.Frame.CompatibleForks`' silent filtering, unified miss signs, and unit-suffixed field names (`grip_miss` → `grip_miss_mm`).
 - **Saved scenario files and `solve`/`check`:** phase 7. The clause types are shaped so a scenario file can decode into them.
-- **Coverage's clauses:** coverage orders whole builds by fit counts and dominance, not setups. It keeps its own `order`, `scenarios`, and limits, and its single seatpost. Its filter moves to the same conditions in slice 8, over its own column list. Otherwise it gains only the part choices the catalog change requires (see "A slot with one option needs no key").
+- **Coverage's clauses:** coverage orders whole builds by fit counts and dominance, not setups. It keeps its own calculation, `order`, `scenarios`, and limits, and its single seatpost, and gains no order keys. Builds that tie in its order are in an unspecified order, as everywhere else. Its filter moves to the same conditions in slice 8, over its own column list. Otherwise it gains only the part choices the catalog change requires (see "A slot with one option needs no key").
 - **A SQL engine:** the relational model is a design guide, not an implementation dependency.
 - **Arithmetic and functions in a query:** deferred until a real question needs a calculation that no sensible column covers. The parser is built to accept them (see "The filter").
 - **Conditions across several rows,** such as "sizes that work with both a rigid fork and a SID": recorded in [DESIGN.md](DESIGN.md)'s Deferred Follow-Ups.
@@ -362,6 +362,9 @@ Each slice that touches the engine runs a benchmark per target and reports the t
 6. **Every slot a row column in `/compare`.** Enumerate every slot, including seatposts, saddles, handlebars, wheels, upper headsets, and lower cups. Add each slot's columns, including product or generic, and replace `build.seatpost` with a condition on `seatpost.id`. The filter itself does not change. An unknown key inside a section that no longer exists is reported in full (`build.seatpost`, where today's error says only `build`).
 7. **The build as a query, and alternatives as a table query.** Needs slice 6's columns for every slot. The build fixes every slot and is one row; stated adjustments are settings, and the resolver's midpoint insertion and zero rail offset move into the `/bike` form; `saddle_off_target` joins the outcomes; the query-defined parts mechanism, with fork and cup definitions, offered by physics and stated limits; `bikegeo bike` names a fork by entry and configuration; the page derives its alternatives query; `settings.fork_options` leaves the query, and `bikegeo bike` drops `builds`. `cmd/bikegeo/coverage_test.go` uses that list to ask whether any cockpit fits, so it moves to a `compare` query for that frameset, filtered to `status = 'reached'` with `limit.rows = 1`.
 8. **Coverage's filter.** `bikegeo coverage` takes the same conditions over its own column list, which has no stem or spacers, and its anchor names a fork by entry and configuration. `filter.fork` becomes an unknown key. Delete the built fork IDs, whose last users are gone. Pins keep their values; those that name a built fork ID are respelled.
+   - **Shuffle coverage's ties.** Today frame ID, size, and fork position break them, so alphabetical order looks like a ranking. Shuffle the rows once, by a seed, before they are ranked, and drop those three tie-breaks. The order of each build's `beaten_by` list is unspecified too.
+   - **Cost:** about 0.05 ms for 902 rows, against 1.06 s for the starting coverage query and 56 s with all 49 targets (measured, one run each). If a later optimization needs the shuffle gone, removing it changes no specification.
+   - **Tests:** in a trial, seven tests in `internal/compare` and `cmd/bikegeo` depended on the old tie order. Each fixes the seed or compares without regard to the order of ties. The frame decision tests didn't depend on it.
 
 **What a person or agent sees change, by slice.** Anything else that moves is a surprise and stops the work for Matt's decision.
 
@@ -371,7 +374,7 @@ Each slice that touches the engine runs a benchmark per target and reports the t
 - **Slice 4:** a limit of 0 returns no rows on every command. On `/compare`, a blank rows-per-frame box means no limit.
 - **Slice 6:** each `compare` row names all its parts, and the top-level `post_id` goes.
 - **Slice 7:** `bikegeo bike` loses `builds` and `all_fork_options`. Every `bike_query` and link names its fork by entry and configuration. With a BRP target and no stated saddle position, `bikegeo bike` places the fitted saddle instead of a default one: the starting bike moves from 180 mm of insertion and centered rails to 116.05 mm and −8 mm (measured). The page still shows both.
-- **Slice 8:** `coverage` takes the new filter and names forks the new way.
+- **Slice 8:** `coverage` takes the new filter and names forks the new way. Tied builds change places between runs, and where a limit cuts between tied builds, which of them appear can change. Frontier builds are still never cut under `order = "coverage"`.
 
 **What gets deleted, by slice.** Each item exists only for the old rule.
 
@@ -464,7 +467,7 @@ The planning session settled each of these as a question. Each entry gives the c
   - **Rows (done):** the query may supply fork sags as well as parts.
   - **`docs/REJECTION_TESTS_PLAN.md`:** a page no longer echoes every rejected field in its control, because clause keys have none. It rejects those by name.
   - **`docs/QUERY_DOCUMENTS_DESIGN.md`:** every clause joins its list of fields that may be unset.
-  - **Ties (done):** rows that tie on every order key have no specified order, and the engine shuffles them. Today's code follows the old rule until slice 1 adds the shuffle.
+  - **Ties (done):** rows that tie on every order key have no specified order, and the engine shuffles them. Today's code follows the old rule until slice 1 adds the shuffle for `/compare`, slice 2 for `/bike`'s list, and slice 8 for coverage.
 - **Docs:**
   - Slice 5 teaches the `ingest-fork` and `ingest-frame` skills the product-or-generic field.
   - Slice 6 updates the README's `build.seatpost` example. Slice 8 updates DESIGN.md's description of coverage's filter.
@@ -541,4 +544,3 @@ Review rule: all requirements from AGENTS.md, DESIGN.md and other design files a
 
 - [ ] Names for every new key, field, and package (see Names above), settled with Matt slice by slice.
 - [ ] **The key that supplies sag.** Its name and section, settled before slice 3 exposes it.
-- [ ] **Ties in coverage.** Coverage orders builds by fit counts and dominance, outside this pipeline. Decide whether its ties are shuffled too. Until then coverage keeps its current order, as an exception to AGENTS.md's Order rule.

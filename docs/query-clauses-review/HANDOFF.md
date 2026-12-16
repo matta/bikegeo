@@ -61,7 +61,7 @@ This re-sort uses the synthesis's own labels (A1 to A14, Open Questions 1 to 14)
 - Tied picks follow SQL: peers are in an unspecified order, any answer the order allows is correct, and runs may differ. This answers Open Question 4, replacing both the synthesis's tie count on a deterministic tie-break and the rejection options.
   - **The specification leaves the order open.** Our engine shuffles peers so that nothing comes to depend on their order (Hyrum's Law). That is the engine's choice, not part of a query's meaning. The brute-force test accepts any answer the order allows.
   - **Measured:** the starting queries have no exact ties at any cut or in display order, so their pages and pins are unchanged.
-  - **Still open, tracked in the design's Open Questions:** whether coverage's ties also become unspecified.
+  - **Coverage too:** its ties are unspecified, and slice 8 shuffles them (see below).
   - **Rule changed:** AGENTS.md's Order rule now says so, with wording Matt approved.
 - Order keys compare exact values, with no rounding to 1e-6, as pass 1 (finding 5) and synthesis C7 recommend. Rounding would also turn near-ties into ties the order leaves unspecified. The design's Alternatives Considered records it, and TAKE_FROM_V2's phase 6a line no longer mentions it. This settles synthesis M10.
 - A result reports no counts: no outcome (funnel) counts, per-group count, group count, setups evaluated, per-slot option counts, or tie count. A count ships only when a product feature needs it, and only if it is computable without evaluating rows the engine could skip or carries a stated cost, so counts never constrain later pruning. This answers Open Question 5 and settles the design's "Explaining an empty result" question. It also reverses the funnel counts in the design's earlier cutoff decision, drops the pages' "of 902 configurations", "builds evaluated", and placed-combination counts, and makes the row-cap error say only that the cap was exceeded.
@@ -144,13 +144,14 @@ One pass over `docs/QUERY_CLAUSES_DESIGN.md` folded in the synthesis's section A
 - **Ties are unspecified for good, and shuffled on purpose (Matt, done in the design).** Making an unspecified result repeatable specifies it, because people come to rely on it. Each run orders tied rows by a random seed, which tests can set and print and queries can't.
 - **Every finding in `pass-12-fresh-review.md` held up,** none changed the model, and the fixes are in the design. Two go beyond the review: `bike` never gains order or limit keys, and a stated saddle that is off target has both BRP misses, with saddle room only at the target height.
 - **Missing values sort last in either direction (Matt, done in the design).** Two missing values tie on that key.
+- **Coverage's ties are unspecified, and slice 8 shuffles them (Matt, done in the design).** Coverage never goes through the query engine: it shares only the list of framesets and, from slice 8, the filter syntax. The shuffle runs outside its expensive work, about 0.05 ms against 1 s or more, and can be removed later without changing the specification. Coverage gains no order keys.
 - **Markdown only for now (Matt, 2026-12-15):** no code, including slice 0, until Matt says to start.
 
 ## Unresolved, in the order to take them
 
 The single list of what is still open. Each item points at where its detail lives. All 14 of the synthesis's Open Questions are answered. The editing pass above is done. **Next: more Markdown work with Matt. Slice 0 waits until Matt says to start.**
 
-- **The design's own Open Questions** (detail: `docs/QUERY_CLAUSES_DESIGN.md`, Open Questions): names, settled slice by slice; the key that supplies sag; and whether coverage's ties are shuffled too.
+- **The design's own Open Questions** (detail: `docs/QUERY_CLAUSES_DESIGN.md`, Open Questions): names, settled slice by slice, and the key that supplies sag.
 - **Loose ends from passes 9 and 10 that the design doesn't settle** (detail: `pass-9-defined-parts.md` finding 9, `pass-10-defined-parts-cost.md` sections 1, 2, 4, and Nits):
   - **Sag is modelled inconsistently.** A linkage seatpost's sag is a catalog property, a fork's is a query setting, and Matt's fork sag is measured in millimeters but converted to a percent of a travel class because the constructor wants one (`internal/measurements/fenrir.go:121-122`). Pass 10 recommends not changing the units now.
   - **Naming:** `parts.SuspensionFork` and `parts.BasisFork` are both forks as installed, and their names hide that. The design schedules the naming conversation in slice 1.
