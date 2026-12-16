@@ -51,26 +51,33 @@ func decodeFrontier(t *testing.T, b coverageWireBuild) wireFrontier {
 	return f
 }
 
-// scenarioFitCounts covers each uncertainty target as the nominal target of its
-// own query, and returns every build's fit counts in scenario order.
-func scenarioFitCounts(t *testing.T, q query.Coverage, frames func() []compare.Frame) map[query.CoverageBuildKey][]int {
+// scenarioFitCounts holds what nominalFitCounts returns, since covering 49
+// targets is slow and the tests that need the counts ask for the same ones.
+var scenarioFitCounts map[query.CoverageBuildKey][]int
+
+// nominalFitCounts covers each target of uncertaintyQuery as the nominal target
+// of its own query, and returns the fit counts of every uncertaintyFrames build
+// in scenario order. Callers share the map and must not change it.
+func nominalFitCounts(t *testing.T) map[query.CoverageBuildKey][]int {
 	t.Helper()
-	uncertain := q
-	uncertain.Scenarios = document.Some("uncertainty")
-	parsed := querytest.MustResolveCoverage(t, uncertain)
+	if scenarioFitCounts != nil {
+		return scenarioFitCounts
+	}
+	parsed := querytest.MustResolveCoverage(t, uncertaintyQuery())
 	counts := make(map[query.CoverageBuildKey][]int)
 	for _, target := range parsed.Request.Scenarios {
 		targetBRP, _ := target.BRP()
 		targetGrip, _ := target.HandGrip()
-		shifted := q
+		shifted := coverageFit()
 		shifted.Target = query.NominalTarget{
 			BRP:  query.TargetPoint{XMm: targetBRP.X(), YMm: targetBRP.Y()},
 			Grip: query.TargetPoint{XMm: targetGrip.X(), YMm: targetGrip.Y()},
 		}
-		for _, b := range runCoverageWithFrames(t, shifted, frames).Builds {
+		for _, b := range runCoverageWithFrames(t, shifted, uncertaintyFrames).Builds {
 			counts[buildKey(b)] = append(counts[buildKey(b)], b.FitCount)
 		}
 	}
+	scenarioFitCounts = counts
 	return counts
 }
 
@@ -88,7 +95,7 @@ func beats(a, b []int) bool {
 }
 
 func TestRunCoverageUncertaintyMatchesNominalQueries(t *testing.T) {
-	counts := scenarioFitCounts(t, coverageFit(), uncertaintyFrames)
+	counts := nominalFitCounts(t)
 	result := runCoverageWithFrames(t, uncertaintyQuery(), uncertaintyFrames)
 	if len(result.Builds) != len(counts) {
 		t.Fatalf("got %d builds, want %d", len(result.Builds), len(counts))
@@ -222,7 +229,7 @@ func TestRunCoverageUncertaintyOrderAndCaps(t *testing.T) {
 }
 
 func TestRunCoverageUncertaintyAnchor(t *testing.T) {
-	counts := scenarioFitCounts(t, coverageFit(), uncertaintyFrames)
+	counts := nominalFitCounts(t)
 	own := counts[query.CoverageBuildKey{FrameID: "otso-fenrir-stainless", Size: "M", ForkID: coverageRigidFork}]
 	if len(own) == 0 {
 		t.Fatal("fixture has no anchor build")
