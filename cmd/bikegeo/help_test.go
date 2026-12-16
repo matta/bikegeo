@@ -24,6 +24,12 @@ func TestCommandHelpPrintsUsage(t *testing.T) {
 			t.Errorf("%s --help: exit %d, stdout %q, stderr %q; want 0, the usage line, empty stderr", command.name, code, stdout, stderr)
 		}
 	}
+	_, bikeHelp, _ := runCLI("bike", "--help")
+	for _, flagName := range []string{"--svg", "--view"} {
+		if !strings.Contains(bikeHelp, flagName) {
+			t.Errorf("bike --help does not document %s", flagName)
+		}
+	}
 }
 
 // TestUsageListsCommands checks that bare bikegeo and bikegeo --help succeed

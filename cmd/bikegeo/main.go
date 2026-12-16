@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -20,6 +21,7 @@ import (
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/cliout"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/diagram"
 	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/web"
@@ -29,7 +31,7 @@ const usage = `Usage:
   bikegeo serve [--port N] [--open]
   bikegeo compare [query | file | -]
   bikegeo coverage [query | file | -]
-  bikegeo bike [query | file | -]
+  bikegeo bike [--svg <file>] [--view bike|seat|stem] [query | file | -]
   bikegeo <compare | coverage | bike> --help     fields, with their meaning
   bikegeo <compare | coverage | bike> --example  a complete starting query
 `
@@ -136,13 +138,52 @@ func runBike(args []string, stdin io.Reader, stdout, stderr *cliout.Writer) int 
 	if handled, code := bikeCommand.handleFlag(args, stdout, stderr); handled {
 		return code
 	}
-	if len(args) > 1 {
+	fs := flag.NewFlagSet("bike", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	svgPath := fs.String("svg", "", "write a standalone SVG diagram to file")
+	viewName := fs.String("view", string(diagram.ViewBike), "diagram framing (bike, seat, or stem)")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			stdout.Print(bikeCommand.help())
+			return 0
+		}
+		stderr.Printf("Error: %v\n%s\n", err, bikeCommand.usageLine())
+		return 2
+	}
+	var svgSet, viewSet bool
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "svg":
+			svgSet = true
+		case "view":
+			viewSet = true
+		}
+	})
+	if svgSet && *svgPath == "" {
+		stderr.Println("Error: --svg requires a file path")
+		return 2
+	}
+	if viewSet && !svgSet {
+		stderr.Println("Error: --view requires --svg")
+		return 2
+	}
+	view := diagram.ViewBike
+	if svgSet {
+		var err error
+		view, err = diagram.ParseView(*viewName)
+		if err != nil {
+			stderr.Printf("Error: %v\n", err)
+			return 2
+		}
+	}
+	rest := fs.Args()
+	if len(rest) > 1 {
 		stderr.Println(bikeCommand.usageLine())
 		return 2
 	}
 	arg := ""
-	if len(args) == 1 {
-		arg = args[0]
+	if len(rest) == 1 {
+		arg = rest[0]
 	}
 	tree, err := readDocument(arg, stdin)
 	if err != nil {
@@ -158,6 +199,18 @@ func runBike(args []string, stdin io.Reader, stdout, stderr *cliout.Writer) int 
 	if err != nil {
 		stderr.Printf("Error: %v\n", err)
 		return 2
+	}
+
+	if svgSet {
+		var svgBuf bytes.Buffer
+		if err := diagram.Render(&svgBuf, parsed, result, view); err != nil {
+			stderr.Printf("Error: %v\n", err)
+			return 1
+		}
+		if err := os.WriteFile(*svgPath, svgBuf.Bytes(), 0o644); err != nil {
+			stderr.Printf("Error: write SVG: %v\n", err)
+			return 1
+		}
 	}
 
 	enc := json.NewEncoder(stdout)

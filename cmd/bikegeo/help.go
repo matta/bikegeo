@@ -15,16 +15,27 @@ import (
 
 // queryCommand is a command whose query is a document.
 type queryCommand struct {
-	name string
+	name       string
+	flagsUsage string
+	flagsHelp  string
 	// start is the command's starting query, a struct of the command's query
 	// type.
 	start func() any
 }
 
 var (
-	bikeCommand     = queryCommand{"bike", func() any { return query.StartBike() }}
-	compareCommand  = queryCommand{"compare", func() any { return query.StartCompare() }}
-	coverageCommand = queryCommand{"coverage", func() any { return query.StartCoverage() }}
+	bikeCommand = queryCommand{
+		name:       "bike",
+		flagsUsage: "[--svg <file>] [--view bike|seat|stem] ",
+		flagsHelp: strings.Join([]string{
+			"Flags:",
+			"  --svg <file>           write a standalone SVG diagram to <file> (JSON still prints to stdout)",
+			"  --view bike|seat|stem  diagram framing for --svg: whole bike, seat close-up, or stem close-up (default bike)",
+		}, "\n"),
+		start: func() any { return query.StartBike() },
+	}
+	compareCommand  = queryCommand{name: "compare", start: func() any { return query.StartCompare() }}
+	coverageCommand = queryCommand{name: "coverage", start: func() any { return query.StartCoverage() }}
 )
 
 // handleFlag prints the command's field reference for --help or its starting
@@ -49,7 +60,7 @@ func (c queryCommand) handleFlag(args []string, stdout, stderr *cliout.Writer) (
 
 // usageLine is the command's syntax.
 func (c queryCommand) usageLine() string {
-	return "Usage: bikegeo " + c.name + " [query | file | -]"
+	return "Usage: bikegeo " + c.name + " " + c.flagsUsage + "[query | file | -]"
 }
 
 const helpWidth = 78
@@ -60,6 +71,9 @@ func (c queryCommand) help() string {
 	var out strings.Builder
 	fmt.Fprintf(&out, "%s\n       bikegeo %s --example\n\n", c.usageLine(), c.name)
 	out.WriteString(ref.Doc + "\n\n")
+	if c.flagsHelp != "" {
+		out.WriteString(c.flagsHelp + "\n\n")
+	}
 	out.WriteString(wrap("The query is a TOML file, \"-\" to read TOML from stdin, or a URL-encoded dotted query (any argument containing \"=\"; a leading \"?\" is ignored). A dotted key is a field's path below, and TOML tables nest the same paths. --example prints a complete query, with the fields it leaves unset as comments.", "") + "\n\n")
 	out.WriteString("Fields:\n")
 	for _, field := range ref.Fields {

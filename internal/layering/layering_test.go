@@ -49,6 +49,7 @@ var layers = map[string]int{
 	"internal/query":         6,
 	"internal/querytest":     7, // completes queries for tests
 	"internal/survey/fenrir": 6,
+	"internal/diagram":       7,
 	"internal/web":           7,
 	"cmd/bikegeo":            8,
 	"cmd/geosolve":           8,

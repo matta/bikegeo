@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -1284,5 +1285,117 @@ func TestRunBikeReadsEveryDocumentForm(t *testing.T) {
 	}
 	if outputs["file"] != outputs["query"] || outputs["stdin"] != outputs["query"] {
 		t.Error("the starting bike file, stdin, and entry query gave different readouts")
+	}
+}
+
+func TestRunBikeSVG(t *testing.T) {
+	startFile := filepath.Join("..", "..", "data", query.StartBikeFile)
+
+	var plainOut, plainErr bytes.Buffer
+	if code := runWith(krampusXLFox34, []string{"bike", startFile}, nil, &plainOut, &plainErr); code != 0 || plainErr.Len() != 0 {
+		t.Fatalf("plain bike: exit %d, stderr %q", code, plainErr.String())
+	}
+
+	// Default view ("bike") and explicit "seat" / "stem" views write standalone SVG and keep JSON stdout.
+	viewBoxes := map[string]string{}
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"default", []string{"--svg"}, "bike"},
+		{"seat", []string{"--view", "seat", "--svg"}, "seat"},
+		{"stem", []string{"--view", "stem", "--svg"}, "stem"},
+	} {
+		t.Run("ok/"+tc.name, func(t *testing.T) {
+			svgPath := filepath.Join(t.TempDir(), tc.name+".svg")
+			args := append([]string{"bike"}, tc.args...)
+			args = append(args, svgPath, startFile)
+			var stdout, stderr bytes.Buffer
+			if code := runWith(krampusXLFox34, args, nil, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+				t.Fatalf("exit %d, stderr %q", code, stderr.String())
+			}
+			if stdout.String() != plainOut.String() {
+				t.Errorf("JSON stdout with --svg differs from plain bike stdout")
+			}
+			rawSVG, err := os.ReadFile(svgPath)
+			if err != nil {
+				t.Fatalf("ReadFile(%s): %v", svgPath, err)
+			}
+			var doc struct {
+				XMLName xml.Name `xml:"svg"`
+				View    string   `xml:"data-diagram-view,attr"`
+				ViewBox string   `xml:"viewBox,attr"`
+				Style   string   `xml:"style"`
+			}
+			if err := xml.Unmarshal(rawSVG, &doc); err != nil {
+				t.Fatalf("invalid SVG XML: %v\n%s", err, rawSVG)
+			}
+			if doc.XMLName.Space != "http://www.w3.org/2000/svg" {
+				t.Errorf("SVG namespace = %q, want http://www.w3.org/2000/svg", doc.XMLName.Space)
+			}
+			if doc.View != tc.want {
+				t.Errorf("data-diagram-view = %q, want %q", doc.View, tc.want)
+			}
+			if !strings.Contains(doc.Style, "svg.diagram") {
+				t.Errorf("embedded <style> missing svg.diagram rule")
+			}
+			viewBoxes[tc.want] = doc.ViewBox
+		})
+	}
+	if len(viewBoxes) != 3 || viewBoxes["bike"] == viewBoxes["seat"] || viewBoxes["bike"] == viewBoxes["stem"] || viewBoxes["seat"] == viewBoxes["stem"] {
+		t.Errorf("expected distinct viewBoxes across views, got %+v", viewBoxes)
+	}
+
+	// Rejection cases exit 2 and never create an SVG file.
+	for _, tc := range []struct {
+		name    string
+		args    func(svgPath string) []string
+		wantErr string
+	}{
+		{
+			name:    "view_without_svg",
+			args:    func(string) []string { return []string{"bike", "--view", "seat", startFile} },
+			wantErr: "--view requires --svg",
+		},
+		{
+			name:    "default_view_without_svg",
+			args:    func(string) []string { return []string{"bike", "--view", "bike", startFile} },
+			wantErr: "--view requires --svg",
+		},
+		{
+			name:    "unknown_view",
+			args:    func(p string) []string { return []string{"bike", "--svg", p, "--view", "zoom", startFile} },
+			wantErr: "unknown diagram view",
+		},
+		{
+			name: "invalid_query",
+			args: func(p string) []string {
+				return []string{"bike", "--svg", p, startBikeValues(url.Values{"frame": {"nope"}}).Encode()}
+			},
+			wantErr: "frame: unknown frame",
+		},
+		{
+			name:    "empty_query",
+			args:    func(p string) []string { return []string{"bike", "--svg", p} },
+			wantErr: "frame: required",
+		},
+		{
+			name:    "empty_svg_path",
+			args:    func(string) []string { return []string{"bike", "--svg", "", startFile} },
+			wantErr: "--svg requires a file path",
+		},
+	} {
+		t.Run("reject/"+tc.name, func(t *testing.T) {
+			svgPath := filepath.Join(t.TempDir(), "should-not-exist.svg")
+			var stdout, stderr bytes.Buffer
+			code := runWith(krampusXLFox34, tc.args(svgPath), nil, &stdout, &stderr)
+			if code != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), tc.wantErr) {
+				t.Errorf("exit %d, stdout %q, stderr %q; want 2, empty, containing %q", code, stdout.String(), stderr.String(), tc.wantErr)
+			}
+			if _, err := os.Stat(svgPath); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("SVG file %s created on error (stat err = %v)", svgPath, err)
+			}
+		})
 	}
 }
