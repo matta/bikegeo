@@ -11,14 +11,17 @@
 package layering_test
 
 import (
+	"fmt"
 	"go/parser"
 	"go/token"
 	"io/fs"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -56,11 +59,7 @@ var layers = map[string]int{
 // TestImportLayering fails when a package imports one in its own or a higher
 // layer, or when a package has no layer.
 func TestImportLayering(t *testing.T) {
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	imports := productionImports(t, root)
+	imports := mustProductionImports(t)
 	for pkg := range layers {
 		if _, ok := imports[pkg]; !ok {
 			t.Errorf("layer listed for %s, which has no production Go files", pkg)
@@ -95,11 +94,7 @@ var generalPackages = []string{
 // imports any package of this module that is not itself general, whatever its
 // layer.
 func TestGeneralPackagesImportOnlyEachOther(t *testing.T) {
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	imports := productionImports(t, root)
+	imports := mustProductionImports(t)
 	for _, pkg := range generalPackages {
 		deps, ok := imports[pkg]
 		if !ok {
@@ -147,11 +142,7 @@ var coreStandardImports = map[string]bool{
 // TestPureCoreImports fails when a core package imports a standard package
 // outside coreStandardImports.
 func TestPureCoreImports(t *testing.T) {
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	imports := productionImports(t, root)
+	imports := mustProductionImports(t)
 	for _, pkg := range corePackages {
 		deps, ok := imports[pkg]
 		if !ok {
@@ -173,11 +164,7 @@ func TestPureCoreImports(t *testing.T) {
 // bike geometry or fit imports a general package. The core computes figures;
 // filtering, ordering, grouping, and limiting rows belong to its callers.
 func TestCoreLeavesQueriesToCallers(t *testing.T) {
-	root, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
-	imports := productionImports(t, root)
+	imports := mustProductionImports(t)
 	for _, pkg := range corePackages {
 		if slices.Contains(generalPackages, pkg) {
 			continue // TestGeneralPackagesImportOnlyEachOther checks these
@@ -195,37 +182,64 @@ func TestCoreLeavesQueriesToCallers(t *testing.T) {
 	}
 }
 
+// buildOutput lists the gitignored directories that hold build output, given
+// relative to the module root. They hold no production Go, and Go's test cache
+// checks every file a test's walk reaches before it reuses a result, which
+// takes many seconds for the files a Rust build leaves in v2/target.
+var buildOutput = []string{"bin", "tmp", "v2/target"}
+
+// walkImports reads the module's source files once for all tests.
+var walkImports = sync.OnceValues(productionImports)
+
+// mustProductionImports returns productionImports' map, which callers share
+// and must not change.
+func mustProductionImports(t *testing.T) map[string]map[string]bool {
+	t.Helper()
+	imports, err := walkImports()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return imports
+}
+
 // productionImports returns, for each module directory with non-test Go
 // files, the packages those files import, keyed by path relative to the
 // module root. Module packages are given relative to the root as well;
 // standard packages keep their import paths.
-func productionImports(t *testing.T, root string) map[string]map[string]bool {
-	t.Helper()
+func productionImports() (map[string]map[string]bool, error) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
+		return nil, fmt.Errorf("module root %s has no go.mod: %w", root, err)
+	}
 	out := map[string]map[string]bool{}
 	fset := token.NewFileSet()
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
 			name := d.Name()
-			if path != root && (strings.HasPrefix(name, ".") || name == "testdata") {
+			if path != root && (strings.HasPrefix(name, ".") || name == "testdata" || slices.Contains(buildOutput, rel)) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+		if !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") {
 			return nil
 		}
-		rel, err := filepath.Rel(root, filepath.Dir(path))
-		if err != nil {
-			return err
-		}
-		pkg := filepath.ToSlash(rel)
 		file, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
 		if err != nil {
 			return err
 		}
+		pkg := pathpkg.Dir(rel)
 		if _, ok := out[pkg]; !ok {
 			out[pkg] = map[string]bool{}
 		}
@@ -239,10 +253,7 @@ func productionImports(t *testing.T, root string) map[string]map[string]bool {
 		return nil
 	})
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
-	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
-		t.Fatalf("module root %s has no go.mod: %v", root, err)
-	}
-	return out
+	return out, nil
 }
