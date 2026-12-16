@@ -906,3 +906,75 @@ func mustUnflatten(t *testing.T, values url.Values) map[string]any {
 	}
 	return tree
 }
+
+// TestRunCoverageUncertaintyJSONShape checks which fields only an uncertainty
+// query reports. Its two forks give builds on the frontier and beaten ones.
+func TestRunCoverageUncertaintyJSONShape(t *testing.T) {
+	frames := func() []compare.Frame { return coverageFenrirFrames(coverageRigidFork, coverageFenrirSID) }
+	type wire struct {
+		Anchor map[string]json.RawMessage   `json:"anchor"`
+		Builds []map[string]json.RawMessage `json:"builds"`
+	}
+	decode := func(raw string) wire {
+		var w wire
+		if err := json.Unmarshal(coverageJSON(t, raw, frames), &w); err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	fields := []string{"frontier", "max_fit_count", "min_fit_count"}
+	anchoredNominal := withAnchor(coverageFit(), coverageAnchorOf("M", coverageRigidFork))
+	explicitNominal := anchoredNominal
+	explicitNominal.Scenarios = document.Some("nominal")
+	// A blank scenarios value reads as unset, which only the text form can say.
+	blankScenarios := coverageRaw(anchoredNominal) + "&scenarios="
+	for _, raw := range []string{coverageRaw(anchoredNominal), coverageRaw(explicitNominal), blankScenarios} {
+		w := decode(raw)
+		if len(w.Builds) == 0 || len(w.Anchor) == 0 {
+			t.Fatalf("%q: got %d builds and anchor %v, want both", raw, len(w.Builds), w.Anchor)
+		}
+		for _, build := range append(w.Builds, w.Anchor) {
+			for _, field := range fields {
+				if _, ok := build[field]; ok {
+					t.Errorf("%q: nominal build has %s", raw, field)
+				}
+			}
+		}
+	}
+	uncertain := anchoredNominal
+	uncertain.Scenarios = document.Some("uncertainty")
+	seen := make(map[string]bool)
+	for _, build := range decode(coverageRaw(uncertain)).Builds {
+		for _, field := range fields {
+			if _, ok := build[field]; !ok {
+				t.Fatalf("uncertainty build has no %s", field)
+			}
+		}
+		var frontier map[string]json.RawMessage
+		if err := json.Unmarshal(build["frontier"], &frontier); err != nil {
+			t.Fatal(err)
+		}
+		status := string(frontier["status"])
+		seen[status] = true
+		keys := slices.Sorted(maps.Keys(frontier))
+		switch status {
+		case `"on_frontier"`:
+			if !slices.Equal(keys, []string{"status"}) {
+				t.Errorf("on_frontier keys = %v", keys)
+			}
+		case `"beaten"`:
+			var beatenBy []map[string]string
+			if err := json.Unmarshal(frontier["beaten_by"], &beatenBy); err != nil || len(beatenBy) == 0 || len(keys) != 2 {
+				t.Fatalf("beaten frontier = %s (%v)", build["frontier"], err)
+			}
+			if got := slices.Sorted(maps.Keys(beatenBy[0])); !slices.Equal(got, []string{"fork_id", "frame_id", "size"}) {
+				t.Errorf("beaten_by keys = %v", got)
+			}
+		default:
+			t.Errorf("frontier status = %s", status)
+		}
+	}
+	if !seen[`"on_frontier"`] || !seen[`"beaten"`] {
+		t.Errorf("fixture produced statuses %v; need both", seen)
+	}
+}
