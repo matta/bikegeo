@@ -268,33 +268,33 @@ func (b Bike) Resolve() (ResolvedBike, error) {
 
 	frame, frameOK := catalog.FrameByID(b.Frame)
 	if !frameOK {
-		errs = append(errs, fieldError(framePath, b.Frame, "unknown frame %q", b.Frame))
+		errs = append(errs, fieldError(framePath, "unknown frame %q", b.Frame))
 	}
 	r.Frame = frame
 	var sizeOK, forkOK bool
 	if frameOK {
 		if r.Size, sizeOK = frame.Size(b.Size); !sizeOK {
-			errs = append(errs, fieldError(sizePath, b.Size, "frame %q has no size %q", frame.ID, b.Size))
+			errs = append(errs, fieldError(sizePath, "frame %q has no size %q", frame.ID, b.Size))
 		}
 		forkOK = r.resolveFork(&errs)
 	}
 	post, postOK := catalog.SeatpostByID(b.Build.Seatpost)
 	if !postOK {
-		errs = append(errs, fieldError(bikeSeatpostPath, b.Build.Seatpost, "unknown seatpost %q", b.Build.Seatpost))
+		errs = append(errs, fieldError(bikeSeatpostPath, "unknown seatpost %q", b.Build.Seatpost))
 	}
 	r.Post = post
 	if stem, ok := catalog.StemByID(b.Build.Stem); ok {
 		r.Stem = stem
 		r.Params.StemLengthMm, r.Params.StemAngleDeg = stem.Part.LengthMm(), stem.Part.AngleDeg()
 	} else {
-		errs = append(errs, fieldError(stemPath, b.Build.Stem, "unknown stem %q", b.Build.Stem))
+		errs = append(errs, fieldError(stemPath, "unknown stem %q", b.Build.Stem))
 	}
 	switch b.Settings.ForkOptions {
 	case ForkOptionsSelected:
 	case ForkOptionsAll:
 		r.AllForkOptions = true
 	default:
-		errs = append(errs, fieldError(forkOptionsPath, b.Settings.ForkOptions, "want %q or %q, got %q", ForkOptionsSelected, ForkOptionsAll, b.Settings.ForkOptions))
+		errs = append(errs, fieldError(forkOptionsPath, "want %q or %q, got %q", ForkOptionsSelected, ForkOptionsAll, b.Settings.ForkOptions))
 	}
 	oval, err := b.Settings.GripOval.resolve(&errs)
 	if err != nil {
@@ -345,9 +345,9 @@ func (r *ResolvedBike) resolveFork(errs *document.Errors) bool {
 		r.ForkID, r.ForkOption = id, matches[0]
 		return true
 	case ok:
-		*errs = append(*errs, fieldError(forkPath, id, "fork %q has multiple variants; select a specific variant such as %q", id, matches[0].ID()))
+		*errs = append(*errs, fieldError(forkPath, "fork %q has multiple variants; select a specific variant such as %q", id, matches[0].ID()))
 	default:
-		*errs = append(*errs, fieldError(forkPath, id, "frame %q has no fork %q", r.Frame.ID, id))
+		*errs = append(*errs, fieldError(forkPath, "frame %q has no fork %q", r.Frame.ID, id))
 	}
 	return false
 }
@@ -361,8 +361,8 @@ func (r *ResolvedBike) resolveForkFit(errs *document.Errors) {
 			path  string
 			value document.Optional[float64]
 		}{{forkA2cPath, build.ForkA2cMm}, {lowerCupPath, build.LowerCupMm}} {
-			if value, set := field.value.Get(); set {
-				*errs = append(*errs, fieldError(field.path, FormatFloat(value), "the chart basis fork takes the chart's value; leave it unset"))
+			if _, set := field.value.Get(); set {
+				*errs = append(*errs, fieldError(field.path, "the chart basis fork takes the chart's value; leave it unset"))
 			}
 		}
 		r.Params.ForkA2cMm = r.Frame.BasisFork.BasisA2cMm()
@@ -386,12 +386,12 @@ func (r *ResolvedBike) resolveForkFit(errs *document.Errors) {
 func (r *ResolvedBike) resolvePostInsertion(errs *document.Errors) {
 	frame, err := r.FramePart()
 	if err != nil {
-		*errs = append(*errs, &document.FieldError{Path: framePath, Raw: r.Query.Frame, Err: err})
+		*errs = append(*errs, &document.FieldError{Path: framePath, Err: err})
 		return
 	}
 	postDoF, err := parts.MateSeatpost(frame.SeatTube(), r.Post.Part)
 	if err != nil {
-		*errs = append(*errs, &document.FieldError{Path: bikeSeatpostPath, Raw: r.Query.Build.Seatpost, Err: err})
+		*errs = append(*errs, &document.FieldError{Path: bikeSeatpostPath, Err: err})
 		return
 	}
 	var set bool
@@ -413,14 +413,14 @@ func resolveBikeSagPct(sags map[string]float64, evaluated []catalog.ForkOption, 
 		pct := sags[id]
 		switch {
 		case !isRigidForkID(id) && !containsForkID(suspension, id):
-			*errs = append(*errs, fieldError(sagPctPath+"."+id, FormatFloat(pct), "names no catalog suspension fork %q", id))
+			*errs = append(*errs, fieldError(sagPctPath+"."+id, "names no catalog suspension fork %q", id))
 		case !rejectRigidOrOutOfRangeSag(id, pct, errs) && containsForkID(evaluated, id):
 			out[id] = pct
 		}
 	}
 	for _, fork := range evaluated {
 		if _, ok := sags[fork.ID()]; !ok {
-			*errs = append(*errs, fieldError(sagPctPath+"."+fork.ID(), "", "required: suspension fork %q needs a seated sag", fork.ID()))
+			*errs = append(*errs, fieldError(sagPctPath+"."+fork.ID(), "required: suspension fork %q needs a seated sag", fork.ID()))
 		}
 	}
 	return out
@@ -669,7 +669,7 @@ func (b ResolvedBike) attribute(err error) error {
 	if !ok {
 		return err
 	}
-	return document.Errors{{Path: path, Raw: document.Flatten(b.Query).Get(path), Err: err}}
+	return document.Errors{{Path: path, Err: err}}
 }
 
 func (b ResolvedBike) evaluate(limit int) (BikeResult, error) {

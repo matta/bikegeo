@@ -6,8 +6,8 @@ package document
 import "reflect"
 
 // Optional is a field that may be unset. Its zero value is unset. Decode
-// leaves an absent key unset rather than storing T's zero value, and Flatten
-// writes no key for an unset field.
+// leaves an absent key unset rather than storing T's zero value, Write shows
+// an unset field as a comment, and MarshalJSON / WriteJSON omit it.
 type Optional[T any] struct {
 	value T
 	set   bool

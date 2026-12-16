@@ -1,9 +1,9 @@
 // Package document decodes and encodes query documents: typed Go structs read
-// from a format-neutral tree of nested maps, and written to or read from one
-// dotted URL query key per leaf.
+// from a format-neutral tree of nested maps, and written to or read from TOML
+// or JSON.
 //
-// A file reader or Unflatten produces the tree, so a file format or a URL
-// query reaches the same strict Decode. A struct field's name is its `json`
+// Read, ReadTOML, ReadJSON, or ReadFile produces the tree, so every input
+// format reaches the same strict Decode. A struct field's name is its `json`
 // tag, the convention readouts already use; no other tag is read.
 //
 // Supported field types are structs, Optional of a scalar or struct, maps with
@@ -23,15 +23,12 @@ import (
 	"math"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 )
 
-// FieldError is one rejected field: its dotted path, the raw text submitted
-// for it ("" when the field is missing), and why it was rejected.
+// FieldError is one rejected field: its dotted path and why it was rejected.
 type FieldError struct {
 	Path string
-	Raw  string
 	Err  error
 }
 
@@ -77,23 +74,15 @@ func (errs Errors) Err() error {
 	return sorted
 }
 
-// queryText is a value Unflatten read from a URL query. Unlike a string from
-// a file, it is raw text that any scalar field parses.
-type queryText string
-
-// blank is the value of a dotted key submitted only with blank values: an
-// empty form input. A known field given it is absent.
-const blank queryText = ""
-
 // maxSafeInt is 2^53 - 1, the largest exact integer in IEEE-754 float64.
 // Whole-number fields stay within ±maxSafeInt so JSON and TypeScript preserve
 // them without precision loss; larger IDs are strings.
 const maxSafeInt = 1<<53 - 1
 
 // Decode fills the struct v points to from tree. It rejects unknown keys,
-// values of the wrong type, several values for a single-valued field,
-// non-finite numbers, whole numbers outside ±(2^53 - 1), and missing required
-// fields. It reports every rejection in one pass as Errors.
+// null values, values of the wrong type, several values for a single-valued
+// field, non-finite numbers, whole numbers outside ±(2^53 - 1), and missing
+// required fields. It reports every rejection in one pass as Errors.
 func Decode(tree map[string]any, v any) error {
 	rv := reflect.ValueOf(v)
 	if rv.Kind() != reflect.Pointer || rv.IsNil() || rv.Elem().Kind() != reflect.Struct {
@@ -112,30 +101,8 @@ func join(path, key string) string {
 	return path + "." + key
 }
 
-func reject(errs *Errors, path string, raw any, format string, args ...any) {
-	*errs = append(*errs, &FieldError{Path: path, Raw: rawText(raw), Err: fmt.Errorf(format, args...)})
-}
-
-// rawText is the text a value was submitted as.
-func rawText(raw any) string {
-	switch raw := raw.(type) {
-	case nil:
-		return ""
-	case queryText:
-		return string(raw)
-	case string:
-		return raw
-	case map[string]any, []map[string]any:
-		return "" // a section or list of sections has no text of its own
-	case []any:
-		texts := make([]string, len(raw))
-		for i, item := range raw {
-			texts[i] = rawText(item)
-		}
-		return strings.Join(texts, ", ")
-	default:
-		return fmt.Sprint(raw)
-	}
+func reject(errs *Errors, path, format string, args ...any) {
+	*errs = append(*errs, &FieldError{Path: path, Err: fmt.Errorf(format, args...)})
 }
 
 func decodeStruct(path string, tree map[string]any, dst reflect.Value, errs *Errors) {
@@ -143,23 +110,15 @@ func decodeStruct(path string, tree map[string]any, dst reflect.Value, errs *Err
 	for _, key := range slices.Sorted(maps.Keys(tree)) {
 		raw := tree[key]
 		keyPath := join(path, key)
-		if strings.Contains(key, ".") {
-			reject(errs, keyPath, raw, "key contains \".\"")
-			continue
-		}
 		index, ok := fields[key]
 		if !ok {
-			reject(errs, keyPath, raw, "unknown key")
-			continue
-		}
-		if isBlank(raw) {
-			rejectUnknownKeys(keyPath, raw, dst.Field(index).Type(), errs)
+			reject(errs, keyPath, "unknown key")
 			continue
 		}
 		decodeValue(keyPath, raw, dst.Field(index), errs)
 	}
 	for _, name := range slices.Sorted(maps.Keys(fields)) {
-		if raw, present := tree[name]; present && !isBlank(raw) {
+		if _, present := tree[name]; present {
 			continue
 		}
 		field := dst.Field(fields[name])
@@ -168,7 +127,7 @@ func decodeStruct(path string, tree map[string]any, dst reflect.Value, errs *Err
 		case structKind:
 			decodeStruct(join(path, name), nil, field, errs)
 		case textKind, boolKind, intKind, uintKind, floatKind:
-			reject(errs, join(path, name), nil, "required")
+			reject(errs, join(path, name), "required")
 		case unsupportedKind:
 			panic(fmt.Sprintf("document: unsupported type %v at %s", field.Type(), join(path, name)))
 		}
@@ -177,7 +136,7 @@ func decodeStruct(path string, tree map[string]any, dst reflect.Value, errs *Err
 
 func decodeValue(path string, raw any, dst reflect.Value, errs *Errors) {
 	if raw == nil {
-		reject(errs, path, nil, "must not be null")
+		reject(errs, path, "must not be null")
 		return
 	}
 	switch kindOf(dst.Type()) {
@@ -191,23 +150,19 @@ func decodeValue(path string, raw any, dst reflect.Value, errs *Errors) {
 	case structKind:
 		table, ok := raw.(map[string]any)
 		if !ok {
-			reject(errs, path, raw, "want a section of fields, got %q", rawText(raw))
+			reject(errs, path, "want a section of fields, got %v", raw)
 			return
 		}
 		decodeStruct(path, table, dst, errs)
 	case mapKind:
 		table, ok := raw.(map[string]any)
 		if !ok {
-			reject(errs, path, raw, "want a map of keys to values, got %q", rawText(raw))
+			reject(errs, path, "want a map of keys to values, got %v", raw)
 			return
 		}
 		out := reflect.MakeMapWithSize(dst.Type(), len(table))
 		for _, key := range slices.Sorted(maps.Keys(table)) {
 			keyPath := join(path, key)
-			if isBlank(table[key]) {
-				rejectUnknownKeys(keyPath, table[key], dst.Type().Elem(), errs)
-				continue
-			}
 			elem := reflect.New(dst.Type().Elem()).Elem()
 			before := len(*errs)
 			decodeValue(keyPath, table[key], elem, errs)
@@ -220,34 +175,26 @@ func decodeValue(path string, raw any, dst reflect.Value, errs *Errors) {
 		}
 	case sliceKind:
 		elemKind := kindOf(dst.Type().Elem())
-		if elemKind == structKind {
-			items, ok := sliceItems(raw)
-			if !ok {
-				reject(errs, path, raw, "want a list of sections, got %q", rawText(raw))
-				return
-			}
-			if len(items) == 0 {
-				return
-			}
-			out := reflect.MakeSlice(dst.Type(), len(items), len(items))
-			for i, item := range items {
-				decodeValue(fmt.Sprintf("%s[%d]", path, i), item, out.Index(i), errs)
-			}
-			dst.Set(out)
-			return
-		}
-		// A URL query cannot tell one repetition of a key from a single
-		// value, so a single value is a one-element list.
 		items, ok := sliceItems(raw)
 		if !ok {
-			items = []any{raw}
+			if elemKind == structKind {
+				reject(errs, path, "want a list of sections, got %v", raw)
+			} else {
+				reject(errs, path, "want a list, got %v", raw)
+			}
+			return
 		}
 		if len(items) == 0 {
 			return
 		}
 		out := reflect.MakeSlice(dst.Type(), len(items), len(items))
 		for i, item := range items {
-			decodeScalar(path, item, out.Index(i), errs)
+			elemPath := fmt.Sprintf("%s[%d]", path, i)
+			if elemKind == structKind {
+				decodeValue(elemPath, item, out.Index(i), errs)
+			} else {
+				decodeScalar(elemPath, item, out.Index(i), errs)
+			}
 		}
 		dst.Set(out)
 	case textKind, boolKind, intKind, uintKind, floatKind:
@@ -259,21 +206,18 @@ func decodeValue(path string, raw any, dst reflect.Value, errs *Errors) {
 
 func decodeScalar(path string, raw any, dst reflect.Value, errs *Errors) {
 	if raw == nil {
-		reject(errs, path, nil, "must not be null")
+		reject(errs, path, "must not be null")
 		return
 	}
 	switch raw := raw.(type) {
 	case []any:
-		reject(errs, path, raw, "takes one value, got %d", len(raw))
+		reject(errs, path, "takes one value, got %d", len(raw))
 		return
 	case []map[string]any:
-		reject(errs, path, raw, "takes one value, got %d", len(raw))
+		reject(errs, path, "takes one value, got %d", len(raw))
 		return
 	case map[string]any:
-		reject(errs, path, raw, "takes one value, got a section")
-		return
-	case queryText:
-		decodeText(path, string(raw), dst, errs)
+		reject(errs, path, "takes one value, got a section")
 		return
 	}
 	switch kindOf(dst.Type()) {
@@ -282,17 +226,17 @@ func decodeScalar(path string, raw any, dst reflect.Value, errs *Errors) {
 			dst.SetString(text)
 			return
 		}
-		reject(errs, path, raw, "want text, got %v", raw)
+		reject(errs, path, "want text, got %v", raw)
 	case boolKind:
 		if b, ok := raw.(bool); ok {
 			dst.SetBool(b)
 			return
 		}
-		reject(errs, path, raw, "want true or false, got %v", raw)
+		reject(errs, path, "want true or false, got %v", raw)
 	case intKind:
 		if n, ok := raw.(int64); ok {
 			if n < -maxSafeInt || n > maxSafeInt {
-				reject(errs, path, raw, "want an integer within ±(2^53 - 1), got %d", n)
+				reject(errs, path, "want an integer within ±(2^53 - 1), got %d", n)
 				return
 			}
 			if !dst.OverflowInt(n) {
@@ -300,11 +244,11 @@ func decodeScalar(path string, raw any, dst reflect.Value, errs *Errors) {
 				return
 			}
 		}
-		reject(errs, path, raw, "want an integer, got %v", raw)
+		reject(errs, path, "want an integer, got %v", raw)
 	case uintKind:
 		if n, ok := raw.(int64); ok && n >= 0 {
 			if n > maxSafeInt {
-				reject(errs, path, raw, "want a non-negative integer within 2^53 - 1, got %d", n)
+				reject(errs, path, "want a non-negative integer within 2^53 - 1, got %d", n)
 				return
 			}
 			if !dst.OverflowUint(uint64(n)) {
@@ -312,7 +256,7 @@ func decodeScalar(path string, raw any, dst reflect.Value, errs *Errors) {
 				return
 			}
 		}
-		reject(errs, path, raw, "want a non-negative integer, got %v", raw)
+		reject(errs, path, "want a non-negative integer, got %v", raw)
 	case floatKind:
 		var f float64
 		switch raw := raw.(type) {
@@ -321,109 +265,16 @@ func decodeScalar(path string, raw any, dst reflect.Value, errs *Errors) {
 		case int64:
 			f = float64(raw)
 		default:
-			reject(errs, path, raw, "want a number, got %v", raw)
+			reject(errs, path, "want a number, got %v", raw)
 			return
 		}
 		if math.IsNaN(f) || math.IsInf(f, 0) {
-			reject(errs, path, raw, "want a finite number, got %v", raw)
+			reject(errs, path, "want a finite number, got %v", raw)
 			return
 		}
 		dst.SetFloat(f)
 	case optionalKind, structKind, mapKind, sliceKind, unsupportedKind:
 		panic(fmt.Sprintf("document: unsupported scalar type %v at %s", dst.Type(), path))
-	}
-}
-
-// decodeText parses raw URL query text into a scalar.
-func decodeText(path, raw string, dst reflect.Value, errs *Errors) {
-	switch kindOf(dst.Type()) {
-	case textKind:
-		dst.SetString(raw)
-	case boolKind:
-		b, err := strconv.ParseBool(raw)
-		if err != nil {
-			reject(errs, path, queryText(raw), "want true or false, got %q", raw)
-			return
-		}
-		dst.SetBool(b)
-	case intKind:
-		n, err := strconv.ParseInt(raw, 10, dst.Type().Bits())
-		if err != nil {
-			reject(errs, path, queryText(raw), "want an integer, got %q", raw)
-			return
-		}
-		if n < -maxSafeInt || n > maxSafeInt {
-			reject(errs, path, queryText(raw), "want an integer within ±(2^53 - 1), got %q", raw)
-			return
-		}
-		dst.SetInt(n)
-	case uintKind:
-		n, err := strconv.ParseUint(raw, 10, dst.Type().Bits())
-		if err != nil {
-			reject(errs, path, queryText(raw), "want a non-negative integer, got %q", raw)
-			return
-		}
-		if n > maxSafeInt {
-			reject(errs, path, queryText(raw), "want a non-negative integer within 2^53 - 1, got %q", raw)
-			return
-		}
-		dst.SetUint(n)
-	case floatKind:
-		f, err := strconv.ParseFloat(raw, dst.Type().Bits())
-		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
-			reject(errs, path, queryText(raw), "want a finite number, got %q", raw)
-			return
-		}
-		dst.SetFloat(f)
-	case optionalKind, structKind, mapKind, sliceKind, unsupportedKind:
-		panic(fmt.Sprintf("document: unsupported scalar type %v at %s", dst.Type(), path))
-	}
-}
-
-// isBlank reports whether raw holds nothing but blank form inputs: a blank
-// value, or a section whose every value is blank. A known field given it is
-// absent.
-func isBlank(raw any) bool {
-	switch raw := raw.(type) {
-	case queryText:
-		return raw == blank
-	case map[string]any:
-		for _, value := range raw {
-			if !isBlank(value) {
-				return false
-			}
-		}
-		return len(raw) > 0
-	default:
-		return false
-	}
-}
-
-// rejectUnknownKeys reports each key of a blank section raw that names no
-// field of type t, so a blank key is absent only where it names a field.
-func rejectUnknownKeys(path string, raw any, t reflect.Type, errs *Errors) {
-	table, ok := raw.(map[string]any)
-	if !ok {
-		return
-	}
-	if kindOf(t) == optionalKind {
-		t = reflect.Zero(t).Interface().(optional).valueType()
-	}
-	for _, key := range slices.Sorted(maps.Keys(table)) {
-		keyPath := join(path, key)
-		switch kindOf(t) {
-		case structKind:
-			index, known := structFields(t)[key]
-			if strings.Contains(key, ".") || !known {
-				reject(errs, keyPath, table[key], "unknown key")
-				continue
-			}
-			rejectUnknownKeys(keyPath, table[key], t.Field(index).Type, errs)
-		case mapKind:
-			rejectUnknownKeys(keyPath, table[key], t.Elem(), errs)
-		case optionalKind, sliceKind, textKind, boolKind, intKind, uintKind, floatKind, unsupportedKind:
-			reject(errs, keyPath, table[key], "unknown key")
-		}
 	}
 }
 

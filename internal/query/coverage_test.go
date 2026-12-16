@@ -138,21 +138,22 @@ func TestParseCoverageBRPAngleDeltas(t *testing.T) {
 func TestParseCoverageRejectsBRPAngleDeltas(t *testing.T) {
 	const path = "landmarks.brp_angle_delta_deg"
 	for _, tc := range []struct {
-		name  string
-		value any
+		name     string
+		value    any
+		wantPath string
 	}{
-		{"text", []any{"rearward"}},
-		{"NaN", []any{math.NaN()}},
-		{"+Inf", []any{math.Inf(1)}},
-		{"-Inf", []any{math.Inf(-1)}},
-		{"duplicate", []any{2.0, 2.0}},
-		{"zero and neg zero", []any{0.0, math.Copysign(0, -1)}},
+		{"text", []any{"rearward"}, path + "[0]"},
+		{"NaN", []any{math.NaN()}, path + "[0]"},
+		{"+Inf", []any{math.Inf(1)}, path + "[0]"},
+		{"-Inf", []any{math.Inf(-1)}, path + "[0]"},
+		{"duplicate", []any{2.0, 2.0}, path},
+		{"zero and neg zero", []any{0.0, math.Copysign(0, -1)}, path},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tree := queryTree(t, query.StartCoverage())
 			setPath(tree, path, tc.value)
 			_, err := query.ResolveCoverage(tree)
-			assertFieldError(t, err, path, "")
+			assertFieldError(t, err, tc.wantPath, "")
 		})
 	}
 }

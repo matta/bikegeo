@@ -1,9 +1,9 @@
 package document_test
 
 import (
+	"bytes"
 	"errors"
 	"math"
-	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -44,7 +44,7 @@ type sample struct {
 }
 
 // complete is a sample with every field set, including a float that only a
-// lossless encoding round-trips and a negative zero.
+// lossless encoding round-trips.
 func complete() sample {
 	tenth := 0.1
 	return sample{
@@ -64,64 +64,6 @@ func complete() sample {
 		Hands:     document.Some("coupled"),
 		ForkA2CMm: document.Some(375.5),
 		DeltaDeg:  []angle{-2.5, 0, 7},
-	}
-}
-
-func decodeValues(t *testing.T, values url.Values) (sample, error) {
-	t.Helper()
-	tree, err := document.Unflatten(values)
-	if err != nil {
-		return sample{}, err
-	}
-	var out sample
-	return out, document.Decode(tree, &out)
-}
-
-func TestFlattenRoundTrip(t *testing.T) {
-	want := complete()
-	values := document.Flatten(want)
-	got, err := decodeValues(t, values)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("round trip = %+v, want %+v", got, want)
-	}
-	// Each leaf is one dotted key; a slice of scalars repeats its key.
-	if got := values["settings.window.x_mm"]; len(got) != 1 || got[0] != "1.5" {
-		t.Errorf("settings.window.x_mm = %q, want [1.5]", got)
-	}
-	if got := values["tag"]; !reflect.DeepEqual(got, []string{"first", "second"}) {
-		t.Errorf("tag = %q, want [first second]", got)
-	}
-	if got := values["hands"]; !reflect.DeepEqual(got, []string{"coupled"}) {
-		t.Errorf("hands = %q, want [coupled]", got)
-	}
-	if got := values["fork_a2c_mm"]; !reflect.DeepEqual(got, []string{"375.5"}) {
-		t.Errorf("fork_a2c_mm = %q, want [375.5]", got)
-	}
-	if got := values["delta_deg"]; !reflect.DeepEqual(got, []string{"-2.5", "0", "7"}) {
-		t.Errorf("delta_deg = %q, want [-2.5 0 7]", got)
-	}
-	if got := values.Get("settings.ratio.fox34-120"); got != "20" {
-		t.Errorf("settings.ratio.fox34-120 = %q, want 20", got)
-	}
-	// Floats are written losslessly, and -0 is written as 0.
-	if got := values.Get("heading_deg"); got != "0.30000000000000004" {
-		t.Errorf("heading_deg = %q, want 0.30000000000000004", got)
-	}
-	values = document.Flatten(sample{Origin: point{XMm: math.Copysign(0, -1)}})
-	if got := values.Get("origin.x_mm"); got != "0" {
-		t.Errorf("origin.x_mm for -0 = %q, want 0", got)
-	}
-}
-
-func TestFlattenOmitsUnsetFields(t *testing.T) {
-	values := document.Flatten(sample{Name: "x"})
-	for _, key := range []string{"limit", "settings.window.x_mm", "tag", "mark", "hands", "fork_a2c_mm", "delta_deg"} {
-		if values.Has(key) {
-			t.Errorf("Flatten wrote unset or empty %s = %q", key, values[key])
-		}
 	}
 }
 
@@ -150,7 +92,20 @@ x_mm = 1.5
 y_mm = -2
 `
 
-func TestReadDecodesToTheSameStructAsDottedQuery(t *testing.T) {
+func sampleTree(t *testing.T, s sample) map[string]any {
+	t.Helper()
+	raw, err := document.MarshalJSON(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree, err := document.ReadJSON(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tree
+}
+
+func TestReadTOMLDecodesComplete(t *testing.T) {
 	tree, err := document.Read(strings.NewReader(sampleTOML))
 	if err != nil {
 		t.Fatal(err)
@@ -162,24 +117,31 @@ func TestReadDecodesToTheSameStructAsDottedQuery(t *testing.T) {
 	if !reflect.DeepEqual(fromFile, complete()) {
 		t.Errorf("file decodes to %+v, want %+v", fromFile, complete())
 	}
-	again, err := decodeValues(t, document.Flatten(fromFile))
+	var written strings.Builder
+	if err := document.Write(&written, fromFile); err != nil {
+		t.Fatal(err)
+	}
+	againTree, err := document.Read(strings.NewReader(written.String()))
 	if err != nil {
 		t.Fatal(err)
 	}
+	var again sample
+	if err := document.Decode(againTree, &again); err != nil {
+		t.Fatal(err)
+	}
 	if !reflect.DeepEqual(again, fromFile) {
-		t.Errorf("file → struct → dotted → struct = %+v, want %+v", again, fromFile)
+		t.Errorf("file -> struct -> TOML -> struct = %+v, want %+v", again, fromFile)
 	}
 }
 
 func TestOptionalAbsentIsUnset(t *testing.T) {
-	values := document.Flatten(complete())
-	values.Del("limit")
-	values.Del("hands")
-	values.Del("fork_a2c_mm")
-	values.Del("settings.window.x_mm")
-	values.Del("settings.window.y_mm")
-	got, err := decodeValues(t, values)
-	if err != nil {
+	tree := sampleTree(t, complete())
+	delete(tree, "limit")
+	delete(tree, "hands")
+	delete(tree, "fork_a2c_mm")
+	delete(tree["settings"].(map[string]any), "window")
+	var got sample
+	if err := document.Decode(tree, &got); err != nil {
 		t.Fatal(err)
 	}
 	if limit, set := got.Limit.Get(); set || limit != 0 {
@@ -195,19 +157,15 @@ func TestOptionalAbsentIsUnset(t *testing.T) {
 		t.Errorf("absent fork_a2c_mm = (%v, %v), want unset", a2c, set)
 	}
 	// An explicit zero is set, not absent.
-	values.Set("limit", "0")
-	got, err = decodeValues(t, values)
-	if err != nil {
+	tree["limit"] = int64(0)
+	tree["fork_a2c_mm"] = float64(0)
+	tree["hands"] = "independent"
+	got = sample{}
+	if err := document.Decode(tree, &got); err != nil {
 		t.Fatal(err)
 	}
 	if limit, set := got.Limit.Get(); !set || limit != 0 {
 		t.Errorf("limit=0 = (%v, %v), want (0, true)", limit, set)
-	}
-	values.Set("fork_a2c_mm", "0")
-	values.Set("hands", "independent")
-	got, err = decodeValues(t, values)
-	if err != nil {
-		t.Fatal(err)
 	}
 	if a2c, set := got.ForkA2CMm.Get(); !set || a2c != 0 {
 		t.Errorf("fork_a2c_mm=0 = (%v, %v), want (0, true)", a2c, set)
@@ -215,63 +173,6 @@ func TestOptionalAbsentIsUnset(t *testing.T) {
 	if hands, set := got.Hands.Get(); !set || hands != "independent" {
 		t.Errorf("hands=independent = (%q, %v), want set", hands, set)
 	}
-}
-
-// A form submits an empty input as an empty value, which counts as absent.
-func TestBlankValueIsAbsent(t *testing.T) {
-	values := document.Flatten(complete())
-	values.Set("limit", " ")
-	values.Set("count", "")
-	_, err := decodeValues(t, values)
-	assertRejects(t, err, "count", "", "required")
-	assertOnlyPaths(t, err, "count")
-}
-
-// A blank key that names no field, or that is malformed, is still rejected.
-func TestBlankUnknownOrMalformedKeyIsRejected(t *testing.T) {
-	for _, tc := range []struct{ key, want string }{
-		{"frame", "unknown key"},
-		{"bogus.key", "unknown key"},
-		{"origin.z_mm", "unknown key"},
-		{"a..b", "empty path segment"},
-	} {
-		values := document.Flatten(complete())
-		values.Set(tc.key, "")
-		_, err := decodeValues(t, values)
-		path := tc.key
-		if tc.key == "bogus.key" {
-			path = "bogus"
-		}
-		assertRejects(t, err, path, "", tc.want)
-		assertOnlyPaths(t, err, path)
-	}
-}
-
-// A blank optional field, scalar or section, decodes as unset.
-func TestBlankOptionalIsUnset(t *testing.T) {
-	values := document.Flatten(complete())
-	values.Set("limit", "")
-	values.Set("settings.window.x_mm", "")
-	values.Set("settings.window.y_mm", " ")
-	values.Set("settings.ratio.sid_d1_100", "")
-	got, err := decodeValues(t, values)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, set := got.Limit.Get(); set {
-		t.Error("blank limit is set, want unset")
-	}
-	if _, set := got.Settings.Window.Get(); set {
-		t.Error("blank settings.window is set, want unset")
-	}
-	if _, present := got.Settings.Ratio["sid_d1_100"]; present {
-		t.Error("blank settings.ratio.sid_d1_100 is present, want absent")
-	}
-	// A blank section still has its unknown keys rejected.
-	values.Set("settings.window.z_mm", "")
-	_, err = decodeValues(t, values)
-	assertRejects(t, err, "settings.window.z_mm", "", "unknown key")
-	assertOnlyPaths(t, err, "settings.window.z_mm")
 }
 
 // An Optional of a struct round-trips set and unset, and a partly given one
@@ -283,24 +184,24 @@ func TestOptionalStruct(t *testing.T) {
 	} {
 		want := complete()
 		want.Settings.Window = window
-		got, err := decodeValues(t, document.Flatten(want))
-		if err != nil {
+		var got sample
+		if err := document.Decode(sampleTree(t, want), &got); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: round trip = %+v, want %+v", name, got.Settings.Window, want.Settings.Window)
 		}
 	}
-	values := document.Flatten(complete())
-	values.Del("settings.window.y_mm")
-	_, err := decodeValues(t, values)
-	assertRejects(t, err, "settings.window.y_mm", "", "required")
+	tree := sampleTree(t, complete())
+	delete(tree["settings"].(map[string]any)["window"].(map[string]any), "y_mm")
+	var out sample
+	err := document.Decode(tree, &out)
+	assertRejects(t, err, "settings.window.y_mm", "required")
 	assertOnlyPaths(t, err, "settings.window.y_mm")
 }
 
-// assertRejects checks that err rejects path with the raw text and a message
-// containing want.
-func assertRejects(t *testing.T, err error, path, raw, want string) {
+// assertRejects checks that err rejects path with a message containing want.
+func assertRejects(t *testing.T, err error, path, want string) {
 	t.Helper()
 	fieldErrs, ok := errors.AsType[document.Errors](err)
 	if !ok {
@@ -309,9 +210,6 @@ func assertRejects(t *testing.T, err error, path, raw, want string) {
 	for _, fieldErr := range fieldErrs {
 		if fieldErr.Path != path {
 			continue
-		}
-		if fieldErr.Raw != raw {
-			t.Errorf("%s raw = %q, want %q", path, fieldErr.Raw, raw)
 		}
 		if !strings.Contains(fieldErr.Err.Error(), want) {
 			t.Errorf("%s error %q does not contain %q", path, fieldErr.Err, want)
@@ -333,52 +231,19 @@ func assertOnlyPaths(t *testing.T, err error, paths ...string) {
 	}
 }
 
-func TestDecodeRejectsDottedQueries(t *testing.T) {
-	for _, tc := range []struct {
-		name, key string
-		values    []string
-		path, raw string
-		want      string
-	}{
-		{"unknown key", "colour", []string{"red"}, "colour", "red", "unknown key"},
-		{"unknown nested key", "origin.z_mm", []string{"1"}, "origin.z_mm", "1", "unknown key"},
-		{"integer mismatch", "count", []string{"1.5"}, "count", "1.5", "want an integer"},
-		{"float mismatch", "origin.x_mm", []string{"abc"}, "origin.x_mm", "abc", "want a finite number"},
-		{"not finite", "heading_deg", []string{"NaN"}, "heading_deg", "NaN", "want a finite number"},
-		{"infinite", "origin.y_mm", []string{"-Inf"}, "origin.y_mm", "-Inf", "want a finite number"},
-		{"bool mismatch", "enabled", []string{"yes"}, "enabled", "yes", "want true or false"},
-		{"map value mismatch", "settings.ratio.fox34-120", []string{"x"}, "settings.ratio.fox34-120", "x", "want a finite number"},
-		{"value for a section", "settings.window", []string{"5"}, "settings.window", "5", "want a section"},
-		{"repeated single-valued key", "count", []string{"1", "2"}, "count", "1, 2", "takes one value, got 2"},
-		{"repeated optional key", "limit", []string{"1", "2"}, "limit", "1, 2", "takes one value, got 2"},
-		{"slice element mismatch", "mark", []string{"1", "x"}, "mark", "x", "want a finite number"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			values := document.Flatten(complete())
-			if tc.path == "settings.window" {
-				values.Del("settings.window.x_mm")
-				values.Del("settings.window.y_mm")
-			}
-			values[tc.key] = tc.values
-			_, err := decodeValues(t, values)
-			assertRejects(t, err, tc.path, tc.raw, tc.want)
-			assertOnlyPaths(t, err, tc.path)
-		})
-	}
-}
-
 func TestDecodeRejectsMissingRequiredFields(t *testing.T) {
-	values := document.Flatten(complete())
-	values.Del("name")
-	values.Del("origin.y_mm")
-	_, err := decodeValues(t, values)
-	assertRejects(t, err, "name", "", "required")
-	assertRejects(t, err, "origin.y_mm", "", "required")
+	tree := sampleTree(t, complete())
+	delete(tree, "name")
+	delete(tree["origin"].(map[string]any), "y_mm")
+	var out sample
+	err := document.Decode(tree, &out)
+	assertRejects(t, err, "name", "required")
+	assertRejects(t, err, "origin.y_mm", "required")
 	assertOnlyPaths(t, err, "name", "origin.y_mm")
 
 	// A missing section names each of its required fields.
-	values.Del("origin.x_mm")
-	_, err = decodeValues(t, values)
+	delete(tree, "origin")
+	err = document.Decode(tree, &out)
 	assertOnlyPaths(t, err, "name", "origin.x_mm", "origin.y_mm")
 }
 
@@ -523,14 +388,8 @@ func TestStructSlicesAndMaps(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var out compoundDoc
 			err := document.Decode(tc.tree, &out)
-			fieldErrs, ok := errors.AsType[document.Errors](err)
-			if !ok {
-				t.Fatalf("error %v is not document.Errors", err)
-			}
+			assertRejects(t, err, tc.path, tc.want)
 			assertOnlyPaths(t, err, tc.path)
-			if !strings.Contains(fieldErrs[0].Err.Error(), tc.want) {
-				t.Errorf("%s error %q does not contain %q", tc.path, fieldErrs[0].Err, tc.want)
-			}
 		})
 	}
 }
@@ -575,28 +434,28 @@ func TestWholeNumberBounds(t *testing.T) {
 		t.Run("reject "+tc.name, func(t *testing.T) {
 			var out intDoc
 			err := document.Decode(tc.tree, &out)
-			fieldErrs, ok := errors.AsType[document.Errors](err)
-			if !ok {
-				t.Fatalf("error %v is not document.Errors", err)
-			}
+			assertRejects(t, err, tc.path, tc.want)
 			assertOnlyPaths(t, err, tc.path)
-			if !strings.Contains(fieldErrs[0].Err.Error(), tc.want) {
-				t.Errorf("%s error %q does not contain %q", tc.path, fieldErrs[0].Err, tc.want)
-			}
 		})
 	}
 }
 
 func TestDecodeRejectsFileTypeMismatches(t *testing.T) {
 	for _, tc := range []struct {
-		name, from, to  string
-		path, raw, want string
+		name, from, to string
+		path, want     string
 	}{
-		{"number for text", `name = "a b&c"`, "name = 5", "name", "5", "want text"},
-		{"text for a number", "count = -3", `count = "-3"`, "count", "-3", "want an integer"},
-		{"float for an integer", "count = -3", "count = 1.5", "count", "1.5", "want an integer"},
-		{"list for a single value", "count = -3", "count = [1, 2]", "count", "1, 2", "takes one value, got 2"},
-		{"non-finite float", "heading_deg = 0.30000000000000004", "heading_deg = nan", "heading_deg", "NaN", "want a finite number"},
+		{"number for text", `name = "a b&c"`, "name = 5", "name", "want text"},
+		{"text for a number", "count = -3", `count = "-3"`, "count", "want an integer"},
+		{"float for an integer", "count = -3", "count = 1.5", "count", "want an integer"},
+		{"list for a single value", "count = -3", "count = [1, 2]", "count", "takes one value, got 2"},
+		{"non-finite float", "heading_deg = 0.30000000000000004", "heading_deg = nan", "heading_deg", "want a finite number"},
+		{"scalar for a text list", `tag = ["first", "second"]`, `tag = "first"`, "tag", "want a list"},
+		{"scalar for a number list", "mark = [-5, 5.0]", "mark = 5", "mark", "want a list"},
+		{"bad element in scalar list", "mark = [-5, 5.0]", `mark = [-5, "x"]`, "mark[1]", "want a number"},
+		{"bool mismatch", "enabled = true", `enabled = "yes"`, "enabled", "want true or false"},
+		{"scalar for section", "[settings.window]\nx_mm = 1.5\ny_mm = -2", "[settings]\nwindow = 5", "settings.window", "want a section"},
+		{"unknown dotted struct key", `name = "a b&c"`, `name = "a b&c"` + "\n" + `"a.b" = 1`, "a.b", "unknown key"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			tree, err := document.Read(strings.NewReader(strings.Replace(sampleTOML, tc.from, tc.to, 1)))
@@ -605,7 +464,7 @@ func TestDecodeRejectsFileTypeMismatches(t *testing.T) {
 			}
 			var out sample
 			err = document.Decode(tree, &out)
-			assertRejects(t, err, tc.path, tc.raw, tc.want)
+			assertRejects(t, err, tc.path, tc.want)
 			assertOnlyPaths(t, err, tc.path)
 		})
 	}
@@ -613,34 +472,17 @@ func TestDecodeRejectsFileTypeMismatches(t *testing.T) {
 
 // One pass reports every rejected field, ordered by path.
 func TestDecodeCollectsEveryError(t *testing.T) {
-	values := document.Flatten(complete())
-	values.Set("zz", "1")
-	values.Set("count", "x")
-	values.Del("origin.x_mm")
-	values.Set("settings.ratio.sid_d1_100", "y")
-	_, err := decodeValues(t, values)
+	tree := sampleTree(t, complete())
+	tree["zz"] = int64(1)
+	tree["count"] = "x"
+	delete(tree["origin"].(map[string]any), "x_mm")
+	tree["settings"].(map[string]any)["ratio"].(map[string]any)["sid_d1_100"] = math.NaN()
+	var out sample
+	err := document.Decode(tree, &out)
 	assertOnlyPaths(t, err, "count", "origin.x_mm", "settings.ratio.sid_d1_100", "zz")
 }
 
-func TestUnflattenRejectsMalformedKeys(t *testing.T) {
-	for _, tc := range []struct {
-		values url.Values
-		path   string
-		want   string
-	}{
-		{url.Values{"origin..x_mm": {"1"}}, "origin..x_mm", "empty path segment"},
-		{url.Values{".count": {"1"}}, ".count", "empty path segment"},
-		{url.Values{"origin": {"1"}, "origin.x_mm": {"2"}}, "origin.x_mm", "both a value and a section"},
-	} {
-		_, err := document.Unflatten(tc.values)
-		assertRejects(t, err, tc.path, tc.values.Get(tc.path), tc.want)
-	}
-}
-
 func TestUnsupportedTypesPanic(t *testing.T) {
-	type item struct {
-		XMm float64 `json:"x_mm"`
-	}
 	for name, v := range map[string]any{
 		"slice of slices": &struct {
 			Matrix [][]int `json:"matrix"`
@@ -676,23 +518,13 @@ func TestUnsupportedTypesPanic(t *testing.T) {
 			}()
 			_ = document.Decode(map[string]any{}, v)
 		})
-		t.Run(name+"/Flatten", func(t *testing.T) {
+		t.Run(name+"/MarshalJSON", func(t *testing.T) {
 			defer func() {
 				if recover() == nil {
-					t.Error("Flatten did not panic")
+					t.Error("MarshalJSON did not panic")
 				}
 			}()
-			document.Flatten(v)
+			_, _ = document.MarshalJSON(v)
 		})
 	}
-	t.Run("slice of structs/Flatten", func(t *testing.T) {
-		defer func() {
-			if recover() == nil {
-				t.Error("Flatten did not panic on slice of structs")
-			}
-		}()
-		document.Flatten(&struct {
-			Items []item `json:"items"`
-		}{})
-	})
 }

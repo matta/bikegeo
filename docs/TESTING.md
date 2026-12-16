@@ -51,7 +51,7 @@ Most of the cost of a data change comes from tests that use the catalog defaults
 Pin exact values only when the exact value is a contract that something outside the code depends on:
 
 - CLI JSON field names and types, which agents parse.
-- URL query keys and their encoding, which saved links and the CLI share.
+- Query document field names and encodings (TOML and JSON), which the CLI and saved queries share.
 - Display formatting rules: `(+0.4, +0.0) mm`, 0.1 mm rounding, tier labels.
 - Published chart values in the catalog, which are never nudged.
 
@@ -75,7 +75,7 @@ Pins added before a refactor to show that behavior didn't change are temporary s
 
 ## Mechanics
 
-- **Build scenario queries as structs:** a scenario test assigns fields on a query struct and resolves it with `querytest`; only a test of the text boundary (the dotted-key codec, the CLI argument surface) writes a dotted string.
+- **Build scenario queries as structs:** a scenario test assigns fields on a query struct and resolves it with `querytest`; only a test of the encoding or CLI boundary writes raw TOML or JSON.
 - **Diagram tests use stdlib XML:** parse rendered SVGs with `encoding/xml` instead of adding HTML/CSS parser dependencies.
 - **CLI tests read JSON:** assert on the JSON the subcommands print, not on its formatting.
 - **One-off questions:** use a scratch test, as AGENTS.md "One-off investigations" describes.

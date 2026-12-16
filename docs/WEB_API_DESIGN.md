@@ -1,6 +1,6 @@
 # Web API and React Workbench Design
 
-**Status:** Adopted 2026-12-16. Step 1 is done; the API and React app arrive in step 3.
+**Status:** Adopted 2026-12-16. Steps 1 and 2 are done; the API and React app arrive in step 3.
 
 `bikegeo` moves from server-rendered pages with forms and dotted URL queries to a Go server that answers JSON and SVG requests, with a separate React app as its browser UI. The reasoning and measurements are in the chat thread that ends at commit `fc9f3c4a` (`docs/chat/turn01.md` to `turn06.md`).
 
@@ -35,7 +35,7 @@ Today's pages must encode every query in a flat URL and a form. Phase 6a's filte
    - Last commit with the pages: `df17bee7`.
    - Move the benchmark for phase 6a's 100 ms target into `internal/query`.
    - Update what mentions the pages: `README.md`, `Makefile`, root `AGENTS.md`, `docs/TESTING.md`, the ingest skills, `.claude/launch.json`, and the starting query files.
-2. **Drop the dotted format and read JSON,** also before the rest of slice 1.
+2. **(DONE) Drop the dotted format and read JSON,** also before the rest of slice 1.
    - `internal/document` reads and writes JSON without `null`, and supports lists and maps of structs in `Decode`, `Write`, and `Fields`. Whole numbers stay distinct from decimals, and a map key may contain a dot.
    - Delete `dotted.go`, blank-input handling, the rule that a single value is a one-item list, and `FieldError`'s `Raw` text.
    - The CLI takes TOML or JSON from a file or stdin, and coverage's `bike_query` becomes a JSON object that `bikegeo bike` accepts.

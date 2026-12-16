@@ -232,7 +232,7 @@ func TestJSONRejectsNullWithFieldPaths(t *testing.T) {
 	if !ok {
 		t.Fatalf("error %v is not document.Errors", err)
 	}
-	wantPaths := []string{"bogus", "items[0]", "limit", "name", "origin", "ratio.sid", "tags", "window"}
+	wantPaths := []string{"bogus", "items[0]", "limit", "name", "origin", "ratio.sid", "tags[1]", "window"}
 	assertOnlyPaths(t, err, wantPaths...)
 	for _, fe := range fieldErrs {
 		wantMsg := "must not be null"

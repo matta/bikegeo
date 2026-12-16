@@ -55,7 +55,7 @@ func resolveCoverageForkFilter(values []string, errs *document.Errors) func(comp
 					variants[id] = true
 				}
 			} else {
-				*errs = append(*errs, fieldError(coverageForkPath, value, "invalid fork filter %q; use all, rigid, suspension, a catalog suspension travel in mm, a fork model ID or a variant ID", value))
+				*errs = append(*errs, fieldError(coverageForkPath, "invalid fork filter %q; use all, rigid, suspension, a catalog suspension travel in mm, a fork model ID or a variant ID", value))
 			}
 		}
 	}

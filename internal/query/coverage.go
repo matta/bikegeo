@@ -402,7 +402,7 @@ func (l CoverageLandmarks) resolve(errs *document.Errors) []pose.Deg {
 	seen := make(map[pose.Deg]bool, len(l.BRPAngleDeltaDeg))
 	for _, delta := range l.BRPAngleDeltaDeg {
 		if seen[delta] {
-			*errs = append(*errs, fieldError(coverageLandmarkPath, FormatFloat(float64(delta)), "repeats %v°", delta))
+			*errs = append(*errs, fieldError(coverageLandmarkPath, "repeats %v°", delta))
 		}
 		seen[delta] = true
 		deltas = append(deltas, -delta)
@@ -419,17 +419,17 @@ func resolveCoverageAnchor(anchor document.Optional[CoverageAnchor], frames []co
 	}
 	frameIndex := slices.IndexFunc(frames, func(frame compare.Frame) bool { return frame.ID == value.Frame })
 	if frameIndex < 0 {
-		*errs = append(*errs, fieldError(anchorFramePath, value.Frame, "unknown frame %q", value.Frame))
+		*errs = append(*errs, fieldError(anchorFramePath, "unknown frame %q", value.Frame))
 		return nil, false
 	}
 	frame := frames[frameIndex]
 	ok := true
 	if !slices.ContainsFunc(frame.Sizes, func(size compare.Size) bool { return size.Name == value.Size }) {
-		*errs = append(*errs, fieldError(anchorSizePath, value.Size, "size %q is unavailable on frame %q", value.Size, frame.ID))
+		*errs = append(*errs, fieldError(anchorSizePath, "size %q is unavailable on frame %q", value.Size, frame.ID))
 		ok = false
 	}
 	if !slices.ContainsFunc(frame.Forks, func(fork compare.Fork) bool { return fork.ID == value.Fork }) {
-		*errs = append(*errs, fieldError(anchorForkPath, value.Fork, "fork %q is unavailable on frame %q; use the fork_id of a coverage build", value.Fork, frame.ID))
+		*errs = append(*errs, fieldError(anchorForkPath, "fork %q is unavailable on frame %q; use the fork_id of a coverage build", value.Fork, frame.ID))
 		ok = false
 	}
 	if !ok {
@@ -450,11 +450,11 @@ func resolveCoverageOrder(order document.Optional[string], anchored bool, errs *
 		return value
 	case coverageOrderAnchorOverlap:
 		if !anchored {
-			*errs = append(*errs, fieldError(coverageOrderPath, raw, "%s needs an anchor", value))
+			*errs = append(*errs, fieldError(coverageOrderPath, "%s needs an anchor", value))
 		}
 		return value
 	default:
-		*errs = append(*errs, fieldError(coverageOrderPath, raw, "must be %s or %s, got %q", coverageOrderCoverage, coverageOrderAnchorOverlap, raw))
+		*errs = append(*errs, fieldError(coverageOrderPath, "must be %s or %s, got %q", coverageOrderCoverage, coverageOrderAnchorOverlap, raw))
 		return coverageOrderCoverage
 	}
 }
@@ -470,7 +470,7 @@ func resolveCoverageScenarios(scenarios document.Optional[string], errs *documen
 	case coverageScenariosNominal, coverageScenariosUncertainty:
 		return value
 	default:
-		*errs = append(*errs, fieldError(coverageScenariosPath, raw, "must be %s or %s, got %q", coverageScenariosNominal, coverageScenariosUncertainty, raw))
+		*errs = append(*errs, fieldError(coverageScenariosPath, "must be %s or %s, got %q", coverageScenariosNominal, coverageScenariosUncertainty, raw))
 		return coverageScenariosNominal
 	}
 }

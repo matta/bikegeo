@@ -191,8 +191,22 @@ func tomlKey(key string) string {
 }
 
 func tomlScalar(v reflect.Value) string {
-	if kindOf(v.Type()) == textKind {
+	switch kindOf(v.Type()) {
+	case textKind:
 		return strconv.Quote(v.String())
+	case boolKind:
+		return strconv.FormatBool(v.Bool())
+	case intKind:
+		return strconv.FormatInt(v.Int(), 10)
+	case uintKind:
+		return strconv.FormatUint(v.Uint(), 10)
+	case floatKind:
+		f := v.Float()
+		if f == 0 {
+			return "0" // also writes -0 as 0
+		}
+		return strconv.FormatFloat(f, 'f', -1, v.Type().Bits())
+	case unsupportedKind, optionalKind, structKind, mapKind, sliceKind:
 	}
-	return formatScalar(v)
+	panic(fmt.Sprintf("document: unsupported scalar type %v", v.Type()))
 }

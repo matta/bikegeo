@@ -115,15 +115,15 @@ const (
 	limitRowsPath         = "limit.rows"
 )
 
-func fieldError(path string, raw any, format string, args ...any) *document.FieldError {
-	return &document.FieldError{Path: path, Raw: fmt.Sprint(raw), Err: fmt.Errorf(format, args...)}
+func fieldError(path, format string, args ...any) *document.FieldError {
+	return &document.FieldError{Path: path, Err: fmt.Errorf(format, args...)}
 }
 
 // resolve looks up the seatpost.
 func (b ComparisonBuild) resolve(errs *document.Errors) catalog.Seatpost {
 	post, ok := catalog.SeatpostByID(b.Seatpost)
 	if !ok {
-		*errs = append(*errs, fieldError(seatpostPath, b.Seatpost, "unknown seatpost %q", b.Seatpost))
+		*errs = append(*errs, fieldError(seatpostPath, "unknown seatpost %q", b.Seatpost))
 	}
 	return post
 }
@@ -158,20 +158,20 @@ func handsMode(value string) (mode assembly.HandsMode, ok bool) {
 func resolveFitTarget(brp, grip *pose.Point, hands *string, errs *document.Errors) assembly.FitTarget {
 	before := len(*errs)
 	if brp != nil && !(brp.Y() > 0) {
-		*errs = append(*errs, fieldError(brpTargetHeightPath, FormatFloat(brp.Y()), "the BRP target must be above BB, got %v mm", brp.Y()))
+		*errs = append(*errs, fieldError(brpTargetHeightPath, "the BRP target must be above BB, got %v mm", brp.Y()))
 	}
 	mode := assembly.HandsNone
 	switch {
 	case grip != nil && hands == nil:
-		*errs = append(*errs, fieldError(handsTargetPath, "", "a grip target needs target.hands, %q or %q", HandsCoupled, HandsFixed))
+		*errs = append(*errs, fieldError(handsTargetPath, "a grip target needs target.hands, %q or %q", HandsCoupled, HandsFixed))
 	case grip == nil && hands != nil:
-		*errs = append(*errs, fieldError(handsTargetPath, *hands, "target.hands needs a grip target"))
+		*errs = append(*errs, fieldError(handsTargetPath, "target.hands needs a grip target"))
 	case hands != nil:
 		var ok bool
 		if mode, ok = handsMode(*hands); !ok {
-			*errs = append(*errs, fieldError(handsTargetPath, *hands, "want %q or %q, got %q", HandsCoupled, HandsFixed, *hands))
+			*errs = append(*errs, fieldError(handsTargetPath, "want %q or %q, got %q", HandsCoupled, HandsFixed, *hands))
 		} else if mode == assembly.HandsCoupled && brp == nil {
-			*errs = append(*errs, fieldError(brpTargetSectionPath, "", "coupled hands need a BRP target"))
+			*errs = append(*errs, fieldError(brpTargetSectionPath, "coupled hands need a BRP target"))
 		}
 	}
 	if len(*errs) > before {
@@ -195,19 +195,16 @@ func (s GripOvalSetting) resolve(errs *document.Errors) (fit.GripOval, error) {
 	if !ok {
 		return fit.GripOval{}, err
 	}
-	fields := map[bounds.InputField]struct {
-		path string
-		raw  float64
-	}{
-		bounds.InputGripOvalMinor:   {gripOvalMinorPath, s.SemiMinorMm},
-		bounds.InputGripOvalMajor:   {gripOvalMajorPath, s.SemiMajorMm},
-		bounds.InputGripOvalHeading: {gripOvalHeadingPath, float64(s.MajorAxisHeadingDeg)},
+	paths := map[bounds.InputField]string{
+		bounds.InputGripOvalMinor:   gripOvalMinorPath,
+		bounds.InputGripOvalMajor:   gripOvalMajorPath,
+		bounds.InputGripOvalHeading: gripOvalHeadingPath,
 	}
-	field, ok := fields[inputErr.Field]
+	path, ok := paths[inputErr.Field]
 	if !ok {
 		return fit.GripOval{}, err
 	}
-	*errs = append(*errs, &document.FieldError{Path: field.path, Raw: FormatFloat(field.raw), Err: err})
+	*errs = append(*errs, &document.FieldError{Path: path, Err: err})
 	return fit.GripOval{}, nil
 }
 
@@ -215,7 +212,7 @@ func (s GripOvalSetting) resolve(errs *document.Errors) (fit.GripOval, error) {
 // finite.
 func resolveSaddleTopPitch(pitch pose.Deg, errs *document.Errors) {
 	if math.IsNaN(float64(pitch)) || math.IsInf(float64(pitch), 0) {
-		*errs = append(*errs, fieldError(saddleTopPitchPath, FormatFloat(float64(pitch)), "saddle-top pitch must be finite, got %v°", pitch))
+		*errs = append(*errs, fieldError(saddleTopPitchPath, "saddle-top pitch must be finite, got %v°", pitch))
 	}
 }
 
@@ -226,9 +223,9 @@ func rejectRigidOrOutOfRangeSag(id string, pct float64, errs *document.Errors) b
 	path := sagPctPath + "." + id
 	switch {
 	case isRigidForkID(id):
-		*errs = append(*errs, fieldError(path, FormatFloat(pct), "names rigid fork %q, which takes no sag", id))
+		*errs = append(*errs, fieldError(path, "names rigid fork %q, which takes no sag", id))
 	case pct < 0 || pct > 100:
-		*errs = append(*errs, fieldError(path, FormatFloat(pct), "sag percent must be in [0, 100], got %v", pct))
+		*errs = append(*errs, fieldError(path, "sag percent must be in [0, 100], got %v", pct))
 	default:
 		return false
 	}
@@ -248,14 +245,14 @@ func resolveSagPct(sags map[string]float64, evaluated []catalog.ForkOption, errs
 		case isRigidForkID(id):
 			rejectRigidOrOutOfRangeSag(id, pct, errs)
 		case !containsForkID(suspension, id):
-			*errs = append(*errs, fieldError(sagPctPath+"."+id, FormatFloat(pct), "names no catalog suspension fork %q", id))
+			*errs = append(*errs, fieldError(sagPctPath+"."+id, "names no catalog suspension fork %q", id))
 		case containsForkID(evaluated, id) && !rejectRigidOrOutOfRangeSag(id, pct, errs):
 			out[id] = pct
 		}
 	}
 	for _, fork := range evaluated {
 		if _, ok := sags[fork.ID()]; !ok {
-			*errs = append(*errs, fieldError(sagPctPath+"."+fork.ID(), "", "required: suspension fork %q needs a seated sag", fork.ID()))
+			*errs = append(*errs, fieldError(sagPctPath+"."+fork.ID(), "required: suspension fork %q needs a seated sag", fork.ID()))
 		}
 	}
 	return out
@@ -269,7 +266,7 @@ func (l Limit) resolve(defaultRowsPerFrame, defaultRows int, errs *document.Erro
 			return defaultValue
 		}
 		if value < 0 {
-			*errs = append(*errs, fieldError(path, value, "must be a non-negative integer, got %d", value))
+			*errs = append(*errs, fieldError(path, "must be a non-negative integer, got %d", value))
 		}
 		return value
 	}
