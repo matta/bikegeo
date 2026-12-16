@@ -13,14 +13,14 @@ import (
 )
 
 const (
-	// fitBoundTolMm is how far past a bound a target may sit and still count
+	// fitBoundToleranceMm is how far past a bound a target may sit and still count
 	// as reached exactly.
-	fitBoundTolMm = 1e-9
-	// boundaryTolMm is how close to a bound a point placed on the box's
+	fitBoundToleranceMm = 1e-9
+	// boundaryToleranceMm is how close to a bound a point placed on the box's
 	// boundary must be for that input to count as holding it there. Points
 	// from the circle intersection carry more round-off near tangency than a
 	// direct solve.
-	boundaryTolMm = 1e-6
+	boundaryToleranceMm = 1e-6
 )
 
 // LinearDoF describes one bounded scalar input whose landmark moves linearly
@@ -122,7 +122,7 @@ func (sheet Planar2DoF) boundaryParams(point pose.Point) (valA, valB float64, li
 	}
 	valA, valB = sheet.AxisA.paramFromTravel(travelA), sheet.AxisB.paramFromTravel(travelB)
 	gapA, gapB := boundGap(sheet.AxisA.Range, valA), boundGap(sheet.AxisB.Range, valB)
-	limitA, limitB := gapA <= boundaryTolMm, gapB <= boundaryTolMm
+	limitA, limitB := gapA <= boundaryToleranceMm, gapB <= boundaryToleranceMm
 	if !limitA && !limitB {
 		// The point came from the box's boundary, so the input nearer its
 		// bound is the one holding it there.
@@ -160,7 +160,7 @@ func (d LinearDoF) requireValid() {
 
 func (d LinearDoF) contains(travel float64) bool {
 	value := d.Probe + travel
-	return value >= d.Range.Min()-fitBoundTolMm && value <= d.Range.Max()+fitBoundTolMm
+	return value >= d.Range.Min()-fitBoundToleranceMm && value <= d.Range.Max()+fitBoundToleranceMm
 }
 
 // boundGap returns how far value lies from the nearer bound of r.

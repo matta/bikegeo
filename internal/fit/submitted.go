@@ -17,9 +17,9 @@ const (
 	// rearMatchTol matches submitted rear settings against a fitted RearSetup
 	// within lossless URL round-trip precision (mm for insertion/rail, deg for pitch).
 	rearMatchTol = 1e-9
-	// manualBRPTolMm matches a manually positioned saddle against an active BRP
+	// manualBRPToleranceMm matches a manually positioned saddle against an active BRP
 	// target at the same sub-nanometer tolerance SolvePlanar2DoF uses.
-	manualBRPTolMm = 1e-9
+	manualBRPToleranceMm = 1e-9
 )
 
 // SubmittedStatus classifies an already-placed build against the active fit
@@ -373,7 +373,7 @@ func EvaluateSubmitted(
 		if !isFinite(brpMiss.X()) || !isFinite(brpMiss.Y()) {
 			return SubmittedFit{}, fmt.Errorf("submitted BRP miss is not finite")
 		}
-		brpReached = brpMiss.Norm() <= manualBRPTolMm
+		brpReached = brpMiss.Norm() <= manualBRPToleranceMm
 	}
 
 	var (

@@ -24,7 +24,7 @@ const (
 	// GripOval's normalized radius.
 	OvalRadiusTolerance = 1e-9
 
-	spacerTolMm          = 1e-9 // millimeter round-off slack on steerer spacer steps
+	spacerToleranceMm    = 1e-9 // millimeter round-off slack on steerer spacer steps
 	minOvalSemiAxisMm    = 1e-6
 	maxSpacerLadderIndex = math.MaxInt32 // keeps ladder indices well inside int
 	maxFitSpacerStacks   = 10_000        // exhaustive-enumeration cap in FitFrontBuilds
@@ -802,7 +802,7 @@ func NewSpacerLadder(maxMm, stepMm float64) (SpacerLadder, error) {
 	if maxMm == 0 {
 		return SpacerLadder{stepMm: stepMm, maxMm: 0, last: 0}, nil
 	}
-	slack := min(spacerTolMm, stepMm*0.25)
+	slack := min(spacerToleranceMm, stepMm*0.25)
 	count := math.Floor((maxMm + slack) / stepMm)
 	if !(count <= maxSpacerLadderIndex) {
 		return SpacerLadder{}, fmt.Errorf("spacer step %v mm is too fine: more than %d stacks up to %v mm", stepMm, maxSpacerLadderIndex, maxMm)

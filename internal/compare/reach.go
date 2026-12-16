@@ -27,10 +27,10 @@ import (
 	"github.com/matta/bikegeo/internal/pose"
 )
 
-// fitBoundTolMm is how far past a millimeter saddle travel bound a BRP target
+// fitBoundToleranceMm is how far past a millimeter saddle travel bound a BRP target
 // may sit and still pass, matching assembly's boundary tolerance so coverage
 // agrees with fitting at the boundary.
-const fitBoundTolMm = 1e-9
+const fitBoundToleranceMm = 1e-9
 
 // CockpitSetup is the hardware fit coverage installs on every frameset: the
 // saddle on its seatpost, the offered stems, spacer steps, and handlebar, and
@@ -195,13 +195,13 @@ func (r FramesetReach) requireValid() {
 func (r FramesetReach) brpRegion() [4]pose.Point { return r.sheetCorners }
 
 // SaddleReachable reports whether the saddle can place BRP at brp exactly,
-// within fitBoundTolMm of the seatpost insertion and rail offset bounds.
+// within fitBoundToleranceMm of the seatpost insertion and rail offset bounds.
 func (r FramesetReach) SaddleReachable(brp pose.Point) bool {
 	r.requireValid()
 	a, b, ok := pose.DecomposeAlong(brp.Sub(r.sheetOrigin), r.headingA, r.headingB)
 	return ok &&
-		a >= r.travelA[0]-fitBoundTolMm && a <= r.travelA[1]+fitBoundTolMm &&
-		b >= r.travelB[0]-fitBoundTolMm && b <= r.travelB[1]+fitBoundTolMm
+		a >= r.travelA[0]-fitBoundToleranceMm && a <= r.travelA[1]+fitBoundToleranceMm &&
+		b >= r.travelB[0]-fitBoundToleranceMm && b <= r.travelB[1]+fitBoundToleranceMm
 }
 
 // HandReachable reports whether some stem on some spacer stack places the hand

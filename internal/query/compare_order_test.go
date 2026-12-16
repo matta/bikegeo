@@ -24,9 +24,9 @@ const (
 	compareOrderTextColumns = 9
 	compareOrderHeader      = "frame\tsize\tfork_static_a2c_mm\tfork_offset_mm\tfork_sag_pct\toutcome\tstem_length_mm\tstem_angle_deg\tspacers_mm\tinsertion_mm\trail_offset_mm"
 
-	// saddlePositionTolMm allows for the file's four decimals and for round-off
+	// saddlePositionToleranceMm allows for the file's four decimals and for round-off
 	// that differs between processors. It is far below any real change of fit.
-	saddlePositionTolMm = 1e-3
+	saddlePositionToleranceMm = 1e-3
 )
 
 // TestStartCompareOrderIsUnchanged is a temporary characterization test. It
@@ -87,7 +87,7 @@ func TestStartCompareOrderIsUnchanged(t *testing.T) {
 }
 
 // sameCompareOrderLine reports whether two lines of compareOrderFile name the
-// same build, with saddle positions within saddlePositionTolMm.
+// same build, with saddle positions within saddlePositionToleranceMm.
 func sameCompareOrderLine(t *testing.T, got, want string) bool {
 	t.Helper()
 	if got == want {
@@ -106,7 +106,7 @@ func sameCompareOrderLine(t *testing.T, got, want string) bool {
 		}
 		gotMm, gotErr := strconv.ParseFloat(gotColumns[i], 64)
 		wantMm, wantErr := strconv.ParseFloat(wantColumns[i], 64)
-		if gotErr != nil || wantErr != nil || math.Abs(gotMm-wantMm) > saddlePositionTolMm {
+		if gotErr != nil || wantErr != nil || math.Abs(gotMm-wantMm) > saddlePositionToleranceMm {
 			return false
 		}
 	}

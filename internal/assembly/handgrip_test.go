@@ -11,13 +11,13 @@ import (
 	"github.com/matta/bikegeo/internal/parts"
 )
 
-// handGripLineTolMm bounds how far HandGripLine may sit from AttachFront's
+// handGripLineToleranceMm bounds how far HandGripLine may sit from AttachFront's
 // HandGrip. The two differ only by floating-point round-off: the line adds
 // the stack at the end, while AttachFront composes it into the chain of
 // transforms. That round-off is near 1e-13 mm on the catalog; a nanometer is
 // far above it and far below any change of fit, so a wrong spacer direction
 // or zero-spacer grip fails by millimeters.
-const handGripLineTolMm = 1e-9
+const handGripLineToleranceMm = 1e-9
 
 // lineParitySag is the seated sag given every suspension fork, so the line is
 // checked on a sagged frameset rather than only a static one.
@@ -72,7 +72,7 @@ func TestHandGripLineMatchesAttachFront(t *testing.T) {
 						want := build.DynamicHandlebar().HandGrip.Origin()
 						d := got.DistanceTo(want)
 						worst = math.Max(worst, d)
-						if d > handGripLineTolMm {
+						if d > handGripLineToleranceMm {
 							t.Fatalf("%s/%s %s stem %s on %v mm: line HandGrip (%v, %v), AttachFront (%v, %v), %g mm apart",
 								f.ID, s.Name, opt.ID(), stem.ID, spacers, got.X(), got.Y(), want.X(), want.Y(), d)
 						}

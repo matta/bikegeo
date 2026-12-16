@@ -49,7 +49,7 @@ The audit gives Matt a verdict on each question below: *holds*, *defect found*, 
 
 For T6, sample a grid of legal points and look for one that beats the solver under the caller’s objective. A sample that beats it by more than the tolerance stated in the note is a counterexample. A finite grid can miss an optimum between samples, so a clean grid alone leaves the claim **Observed**.
 
-Fit gates referenced throughout are the `FitGate*` constants and `fitBoundTolMm` in `internal/assembly`, applied in `internal/scoring`: `|BRP miss Y| ≤ 2 mm`, `|BRP miss X| ≤ 10 mm`, and `GripR ≤ 1`. `GripR` is the HandGrip miss normalized by the fit oval, where 1 is the oval’s edge. A BRP miss is `target − placed` (`BuildScore.BrpMissXMm`, `BrpMissYMm`).
+Fit gates referenced throughout are the `FitGate*` constants and `fitBoundToleranceMm` in `internal/assembly`, applied in `internal/scoring`: `|BRP miss Y| ≤ 2 mm`, `|BRP miss X| ≤ 10 mm`, and `GripR ≤ 1`. `GripR` is the HandGrip miss normalized by the fit oval, where 1 is the oval’s edge. A BRP miss is `target − placed` (`BuildScore.BrpMissXMm`, `BrpMissYMm`).
 
 ## Nomenclature
 
