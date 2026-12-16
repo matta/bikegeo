@@ -14,7 +14,7 @@ import (
 // survey's solved fork length, as Reconcile does, with the installed post.
 func installedSaddleFixture(t *testing.T) (*survey.Report, *assembly.Frameset, assembly.StaticTransfer, catalog.Seatpost) {
 	t.Helper()
-	rep := survey.Solve(BuildSurvey(FrameForkCoupled), survey.SolveOptions{})
+	rep := SolvedForkCoupled()
 	if rep.Status != survey.StatusConverged {
 		t.Fatalf("survey failed: %s (%s)", rep.Status, rep.Message)
 	}

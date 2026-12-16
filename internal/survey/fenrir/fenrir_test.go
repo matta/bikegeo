@@ -11,8 +11,7 @@ import (
 
 func TestFenrirForkCoupledAndCatalogSurveys(t *testing.T) {
 	t.Run("fork_coupled_chart_free", func(t *testing.T) {
-		m := fenrir.BuildSurvey(fenrir.FrameForkCoupled)
-		rep := survey.Solve(m, survey.SolveOptions{SuggestNext: true})
+		rep := fenrir.SolvedForkCoupled()
 		t.Log("\n" + rep.FormatText())
 
 		if rep.Status != survey.StatusConverged {

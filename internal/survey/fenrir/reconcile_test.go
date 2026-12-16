@@ -12,7 +12,7 @@ import (
 // while a gap beyond 2σ but within twice its need, a gap within 2σ, and a gap
 // on an output with no need all stay OK with no readings.
 func TestFlagRuleDrivesVerdictAndReadings(t *testing.T) {
-	rep := survey.Solve(BuildSurvey(FrameForkCoupled), survey.SolveOptions{SuggestNext: true})
+	rep := SolvedForkCoupled()
 	if rep.Status != survey.StatusConverged {
 		t.Fatalf("survey failed: %s (%s)", rep.Status, rep.Message)
 	}
