@@ -523,12 +523,16 @@ func TestCompareBuildsOrderAndHardwareTieBreaks(t *testing.T) {
 	atZeroGrip := func(spacers, length float64, angle pose.Deg, forkIdx int) fit.Build {
 		t.Helper()
 		stem := fixtureStem(length, angle).Part
-		placed, err := seated.AttachFront(spacers, stem, fx.handlebar)
+		line, err := seated.Frameset().HandGripLine(stem, fx.handlebar)
 		if err != nil {
-			t.Fatalf("AttachFront: %v", err)
+			t.Fatalf("HandGripLine: %v", err)
 		}
-		// Use the placed grip directly so each build has exactly the same miss.
-		hands := assembly.FixedHands(placed.DynamicHandlebar().HandGrip.Origin())
+		placed, err := line.HandGrip(spacers)
+		if err != nil {
+			t.Fatalf("HandGrip: %v", err)
+		}
+		// Aim at the grip fitting measures so each build has exactly the same miss.
+		hands := assembly.FixedHands(placed)
 		build, err := fixedRear.AttachAndEvaluate(spacers, stem, fx.handlebar, hands, oval)
 		if err != nil {
 			t.Fatalf("AttachAndEvaluate: %v", err)

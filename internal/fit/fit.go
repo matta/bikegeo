@@ -128,7 +128,15 @@ func (o GripOval) NormalizedRadius(center, point pose.Point) float64 {
 // Contains reports whether point lies inside or on o's boundary around center
 // within round-off tolerance.
 func (o GripOval) Contains(center, point pose.Point) bool {
-	return o.NormalizedRadius(center, point) <= MaxNormalizedRadius+OvalRadiusTolerance
+	return insideOval(o.NormalizedRadius(center, point))
+}
+
+// insideOval reports whether a HandGrip at normalized radius gripR lies inside
+// or on its oval within round-off tolerance. Every grip status and "reached"
+// flag is decided from gripR through this one rule, so a build's figures
+// can't disagree with its status.
+func insideOval(gripR float64) bool {
+	return gripR <= MaxNormalizedRadius+OvalRadiusTolerance
 }
 
 // Status classifies a placed build against the active fit goals.
@@ -552,7 +560,9 @@ func (b Build) WithForkOption(index int) Build {
 // AttachAndEvaluate mounts (spacersMm, stem, bar) onto r's seated frameset and
 // classifies the resulting build against the HandGrip target hands gives for
 // r's placed saddle and oval. Constructing the build from r guarantees the
-// placed saddle and rear status cannot diverge.
+// placed saddle and rear status cannot diverge. HandGrip's figures come from
+// the frameset's assembly.HandGripLine, as in FitFrontBuilds, so the two agree
+// exactly on the same build.
 func (r RearSetup) AttachAndEvaluate(
 	spacersMm float64,
 	stem parts.Stem,
@@ -570,7 +580,14 @@ func (r RearSetup) AttachAndEvaluate(
 	if err != nil {
 		return Build{}, err
 	}
-	placedGrip := buildObj.DynamicHandlebar().HandGrip.Origin()
+	line, err := r.seated.Frameset().HandGripLine(stem, bar)
+	if err != nil {
+		return Build{}, err
+	}
+	placedGrip, err := line.HandGrip(spacersMm)
+	if err != nil {
+		return Build{}, err
+	}
 	gripMiss := effectiveGrip.Sub(placedGrip)
 	gripR := oval.NormalizedRadius(effectiveGrip, placedGrip)
 	if !isFinite(gripR) || !isFinite(gripMiss.X()) || !isFinite(gripMiss.Y()) {
@@ -586,7 +603,7 @@ func classifyStatus(rearStatus Status, gripR float64) Status {
 	if rearStatus != StatusReached {
 		return rearStatus
 	}
-	if gripR <= MaxNormalizedRadius+OvalRadiusTolerance {
+	if insideOval(gripR) {
 		return StatusReached
 	}
 	return StatusHandsOutOfRange
@@ -662,7 +679,9 @@ type Ranking struct {
 
 // FitFrontBuilds evaluates every discrete (spacers, stem) combination on rear
 // against the HandGrip target hands gives for rear's placed saddle and oval,
-// returning the top limit builds ordered by CompareBuilds.
+// returning the top limit builds ordered by CompareBuilds. It takes each
+// combination's HandGrip from its stem's assembly.HandGripLine and mounts the
+// full cockpit only for a build it keeps.
 func FitFrontBuilds(
 	rear RearSetup,
 	hands assembly.HandRelation,
@@ -694,17 +713,24 @@ func FitFrontBuilds(
 		return Ranking{}, err
 	}
 
+	frameset := rear.seated.Frameset()
+	lines := make([]assembly.HandGripLine, len(front.Stems))
+	for i, stem := range front.Stems {
+		if lines[i], err = frameset.HandGripLine(stem.Part, front.Handlebar); err != nil {
+			return Ranking{}, err
+		}
+	}
+
 	best := make([]Build, 0, min(limit, maxPreallocatedRows))
 	evaluated := 0
 
 	for stackIdx := range ladder.Count() {
 		spacers := ladder.At(stackIdx)
-		for _, stem := range front.Stems {
-			buildObj, err := rear.seated.AttachFront(spacers, stem.Part, front.Handlebar)
+		for i, stem := range front.Stems {
+			placedGrip, err := lines[i].HandGrip(spacers)
 			if err != nil {
 				return Ranking{}, err
 			}
-			placedGrip := buildObj.DynamicHandlebar().HandGrip.Origin()
 			gripR := oval.NormalizedRadius(effectiveGrip, placedGrip)
 			if !isFinite(gripR) {
 				return Ranking{}, fmt.Errorf("build fit metric is not finite")
@@ -717,6 +743,10 @@ func FitFrontBuilds(
 			gripMiss := effectiveGrip.Sub(placedGrip)
 			if !isFinite(gripMiss.X()) || !isFinite(gripMiss.Y()) {
 				return Ranking{}, fmt.Errorf("build fit metric is not finite")
+			}
+			buildObj, err := rear.seated.AttachFront(spacers, stem.Part, front.Handlebar)
+			if err != nil {
+				return Ranking{}, err
 			}
 			candidate := newBuild(rear, status, buildObj.Place(bounds.Dynamic), effectiveGrip, gripMiss, gripR)
 			candidate.stem = stem

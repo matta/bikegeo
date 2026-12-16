@@ -341,7 +341,7 @@ func EvaluateSubmitted(
 			if err != nil {
 				return SubmittedFit{}, err
 			}
-			gripReached := oval.Contains(ev.GripTarget(), ev.Placement().Handlebar.HandGrip.Origin())
+			gripReached := insideOval(ev.GripR())
 			return newSubmittedFit(
 				submittedStatusFromBuild(ev.Status()),
 				true, targetBRP, brpReached, pose.Vector{}, fittedRear.rearMiss, ev.RearLimitedBy(),
@@ -355,8 +355,10 @@ func EvaluateSubmitted(
 		), nil
 	}
 
-	// Otherwise evaluate directly from build's precomputed Dynamic landmarks
-	// without re-assembling the front cockpit or invoking FitRear at a custom pitch.
+	// Otherwise evaluate directly from build's precomputed Dynamic saddle
+	// without invoking FitRear at a custom pitch. HandGrip comes from the
+	// frameset's HandGripLine, the one definition every grip figure uses, so
+	// this build's grip figures match those of the same cockpit fitted above.
 	submittedBRP := subSeated.DynamicSaddle().BRP.Origin()
 	var (
 		hasBRP     bool
@@ -386,13 +388,20 @@ func EvaluateSubmitted(
 		hasGrip = true
 		enteredGrip = targetGrip
 		gripTarget = target.Hands().GripTarget(submittedBRP)
-		placedGrip := build.DynamicHandlebar().HandGrip.Origin()
+		line, err := subSeated.Frameset().HandGripLine(build.Stem(), build.Handlebar())
+		if err != nil {
+			return SubmittedFit{}, err
+		}
+		placedGrip, err := line.HandGrip(build.Bounds().StemSpacers.Value)
+		if err != nil {
+			return SubmittedFit{}, err
+		}
 		gripMiss = gripTarget.Sub(placedGrip)
 		gripR = oval.NormalizedRadius(gripTarget, placedGrip)
 		if !isFinite(gripR) || !isFinite(gripMiss.X()) || !isFinite(gripMiss.Y()) {
 			return SubmittedFit{}, fmt.Errorf("submitted grip fit metric is not finite")
 		}
-		gripReached = oval.Contains(gripTarget, placedGrip)
+		gripReached = insideOval(gripR)
 	}
 
 	var status SubmittedStatus

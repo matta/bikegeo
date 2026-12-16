@@ -313,23 +313,49 @@ func (s *SeatedFrameset) AttachFront(spacersMm float64, stem parts.Stem, bar par
 	if !bar.Valid() {
 		panic("assembly: invalid Handlebar")
 	}
-	clampedStem, err := parts.MountStem(s.frameset.Steerer(), spacersMm, stem)
+	front, err := mountFront(s.frameset.Steerer(), s.dynFrameset.FrameToWorld, spacersMm, stem, bar)
 	if err != nil {
 		return nil, err
 	}
-	stemDyn := clampedStem.Place(s.dynFrameset.FrameToWorld)
+	return &Build{
+		seated:       s,
+		stem:         front.stem,
+		handlebar:    front.handlebar,
+		dynStem:      front.dynStem,
+		dynHandlebar: front.dynHandlebar,
+	}, nil
+}
+
+// mountedFront is the stem and handlebar clamped onto a steerer, with their
+// DynamicWorld placements.
+type mountedFront struct {
+	stem         parts.ClampedStem
+	handlebar    parts.ClampedHandlebar
+	dynStem      parts.StemPlacement
+	dynHandlebar parts.HandlebarPlacement
+}
+
+// mountFront mounts spacers and stem on steerer and clamps bar to the stem,
+// turned so the bar keeps its riding orientation in DynamicWorld.
+// dynFrameToWorld maps FrameLocal into DynamicWorld. Both AttachFront and
+// Frameset.HandGripLine place the cockpit through it, so they share one
+// definition of where the bar sits.
+func mountFront(steerer parts.SteererPort, dynFrameToWorld pose.Transform, spacersMm float64, stem parts.Stem, bar parts.Handlebar) (mountedFront, error) {
+	clampedStem, err := parts.MountStem(steerer, spacersMm, stem)
+	if err != nil {
+		return mountedFront{}, err
+	}
+	stemDyn := clampedStem.Place(dynFrameToWorld)
 	clampTurn := parts.BarTurnForWorldHorizontal(stemDyn.BarClampInWorld.HeadingInDst())
 	clampedBar, err := parts.MountHandlebar(clampedStem.BarClampInFrame(), bar, clampTurn)
 	if err != nil {
-		return nil, err
+		return mountedFront{}, err
 	}
-	barDyn := clampedBar.Place(stemDyn.BarClampInWorld)
-	return &Build{
-		seated:       s,
+	return mountedFront{
 		stem:         clampedStem,
 		handlebar:    clampedBar,
 		dynStem:      stemDyn,
-		dynHandlebar: barDyn,
+		dynHandlebar: clampedBar.Place(stemDyn.BarClampInWorld),
 	}, nil
 }
 
