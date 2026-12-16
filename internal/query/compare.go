@@ -50,10 +50,6 @@ type CompareResult struct {
 	Rows   []CompareRow `json:"rows"`
 }
 
-// CompareEntryURL is the /compare URL web entry links open: the starting
-// compare query.
-func CompareEntryURL() string { return "/compare?" + document.Flatten(StartCompare()).Encode() }
-
 // ResolveCompare decodes a compare query document and resolves it. Every
 // rejected field is reported, by its dotted path, in one document.Errors.
 func ResolveCompare(tree map[string]any) (ResolvedCompare, error) {

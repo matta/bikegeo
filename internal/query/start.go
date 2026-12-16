@@ -1,5 +1,5 @@
-// The starting queries: complete /bike and /compare queries, kept as data
-// files, that entry links open.
+// The starting queries: complete bike and compare queries, kept as data
+// files.
 
 package query
 
@@ -40,9 +40,6 @@ func StartCoverage() Coverage {
 		Limit:    compare.Limit,
 	}
 }
-
-// BikeEntryURL is the /bike URL web entry links open: the starting bike query.
-func BikeEntryURL() string { return "/bike?" + document.Flatten(StartBike()).Encode() }
 
 // mustReadStart decodes an embedded starting query. The file ships with the
 // program, so a file that does not decode is a bug.

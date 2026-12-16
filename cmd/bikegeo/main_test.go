@@ -1256,18 +1256,14 @@ func TestRunRejectsMissingSag(t *testing.T) {
 }
 
 // TestRunBikeReadsEveryDocumentForm runs the starting bike query as a file,
-// on stdin, and as the dotted query its entry link encodes, and gets the same
-// readout from each.
+// on stdin, and as a dotted query, and gets the same readout from each.
 func TestRunBikeReadsEveryDocumentForm(t *testing.T) {
 	path := filepath.Join("..", "..", "data", query.StartBikeFile)
 	content, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry, err := url.Parse(query.BikeEntryURL())
-	if err != nil {
-		t.Fatal(err)
-	}
+	dotted := document.Flatten(query.StartBike()).Encode()
 	outputs := map[string]string{}
 	for name, tc := range map[string]struct {
 		arg   string
@@ -1275,7 +1271,7 @@ func TestRunBikeReadsEveryDocumentForm(t *testing.T) {
 	}{
 		"file":  {path, nil},
 		"stdin": {"-", bytes.NewReader(content)},
-		"query": {entry.RawQuery, nil},
+		"query": {dotted, nil},
 	} {
 		var stdout, stderr bytes.Buffer
 		if code := runWith(krampusXLFox34, []string{"bike", tc.arg}, tc.stdin, &stdout, &stderr); code != 0 || stderr.Len() != 0 {

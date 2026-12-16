@@ -769,27 +769,3 @@ func TestParseCompareOpenForkChoice(t *testing.T) {
 		t.Errorf("catalog frames carry %d fork variants, want %d", forks, wantForks)
 	}
 }
-
-func decodeCompareValues(t *testing.T, values url.Values) query.Compare {
-	t.Helper()
-	tree, err := document.Unflatten(values)
-	if err != nil {
-		t.Fatalf("Unflatten(%s): %v", values.Encode(), err)
-	}
-	var c query.Compare
-	if err := document.Decode(tree, &c); err != nil {
-		t.Fatalf("Decode(%s): %v", values.Encode(), err)
-	}
-	return c
-}
-
-// The entry URL is the entry query, encoded.
-func TestCompareEntryURLRoundTrips(t *testing.T) {
-	u, err := url.Parse(query.CompareEntryURL())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := decodeCompareValues(t, u.Query()); !reflect.DeepEqual(got, query.StartCompare()) {
-		t.Errorf("entry URL decodes to %+v, want %+v", got, query.StartCompare())
-	}
-}

@@ -1,4 +1,4 @@
-// The bikegeo entry point dispatches catalog queries and starts the local web app.
+// The bikegeo entry point dispatches catalog queries.
 
 package main
 
@@ -9,26 +9,18 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net"
-	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
-	"runtime"
-	"strconv"
 	"strings"
 
-	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/cliout"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/diagram"
 	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/query"
-	"github.com/matta/bikegeo/internal/web"
 )
 
 const usage = `Usage:
-  bikegeo serve [--port N] [--open]
   bikegeo compare [query | file | -]
   bikegeo coverage [query | file | -]
   bikegeo bike [--svg <file>] [--view bike|seat|stem] [query | file | -]
@@ -59,8 +51,6 @@ func dispatch(compareFrames func() []compare.Frame, args []string, stdin io.Read
 		return 0
 	}
 	switch args[0] {
-	case "serve":
-		return runServe(args[1:], stdout, stderr)
 	case "compare":
 		return runCompare(compareFrames, args[1:], stdin, stdout, stderr)
 	case "coverage":
@@ -220,55 +210,4 @@ func runBike(args []string, stdin io.Reader, stdout, stderr *cliout.Writer) int 
 		return 1
 	}
 	return 0
-}
-
-func runServe(args []string, stdout, stderr *cliout.Writer) int {
-	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	fs.SetOutput(stderr)
-	port := fs.Int("port", 8080, "TCP port to listen on (0 picks a free port)")
-	open := fs.Bool("open", false, "Open the default browser once the server is listening")
-	if err := fs.Parse(args); err != nil {
-		if errors.Is(err, flag.ErrHelp) {
-			return 0
-		}
-		return 2
-	}
-	if *port < 0 || *port > 65535 {
-		stderr.Printf("Error: invalid port %d\n", *port)
-		return 2
-	}
-	if err := catalog.Check(); err != nil {
-		stderr.Printf("Error: %v\n", err)
-		return 1
-	}
-
-	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(*port)))
-	if err != nil {
-		stderr.Printf("Error: %v\n", err)
-		return 1
-	}
-	url := "http://" + ln.Addr().String() + query.CompareEntryURL()
-	stdout.Printf("bikegeo serving on %s (Ctrl-C to stop)\n", url)
-	if *open {
-		if err := openBrowser(url); err != nil {
-			stderr.Printf("Warning: could not open browser: %v\n", err)
-		}
-	}
-
-	if err := http.Serve(ln, web.NewHandler()); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		stderr.Printf("Error: %v\n", err)
-		return 1
-	}
-	return 0
-}
-
-func openBrowser(url string) error {
-	switch runtime.GOOS {
-	case "darwin":
-		return exec.Command("open", url).Start()
-	case "windows":
-		return exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
-	default:
-		return exec.Command("xdg-open", url).Start()
-	}
 }

@@ -1,4 +1,4 @@
-.PHONY: all fix fmt vet generate generated lint lint-install boundary unsafe-entry deadcode md-links test check v2-fmt v2-check pre-commit bench profile build serve watch clean
+.PHONY: all fix fmt vet generate generated lint lint-install boundary unsafe-entry deadcode md-links test check v2-fmt v2-check pre-commit bench profile build watch clean
 
 export PATH := $(HOME)/go/bin:$(PATH)
 
@@ -118,8 +118,8 @@ watch:
 # Benchmarks are not part of `check`. `make bench` runs every benchmark;
 # `make profile` runs one benchmark (BENCH, a -bench pattern) with CPU and
 # memory profiles under tmp/profile/ (gitignored) for `go tool pprof`.
-BENCH ?= BenchmarkComparePage/^start$$
-PROFILE_PKG ?= ./internal/web
+BENCH ?= BenchmarkSelectCompareSetups
+PROFILE_PKG ?= ./internal/query
 PROFILE_DIR := tmp/profile
 
 bench:
@@ -135,9 +135,6 @@ profile:
 
 build:
 	go build -o bin/bikegeo ./cmd/bikegeo
-
-serve: build
-	./bin/bikegeo serve --port 8080 --open
 
 clean:
 	rm -rf bin/

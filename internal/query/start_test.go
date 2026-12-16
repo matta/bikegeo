@@ -2,7 +2,6 @@ package query_test
 
 import (
 	"math"
-	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,38 +12,6 @@ import (
 	"github.com/matta/bikegeo/internal/pose"
 	"github.com/matta/bikegeo/internal/query"
 )
-
-func TestEntryURLsDecodeToStartingQueries(t *testing.T) {
-	bikeURL, err := url.Parse(query.BikeEntryURL())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var bike query.Bike
-	if err := document.Decode(mustUnflatten(t, bikeURL.Query()), &bike); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(bike, query.StartBike()) {
-		t.Errorf("bike entry URL decodes to %+v, want the starting query %+v", bike, query.StartBike())
-	}
-	if _, err := bike.Resolve(); err != nil {
-		t.Errorf("bike entry URL: %v", err)
-	}
-
-	compareURL, err := url.Parse(query.CompareEntryURL())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var compare query.Compare
-	if err := document.Decode(mustUnflatten(t, compareURL.Query()), &compare); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(compare, query.StartCompare()) {
-		t.Errorf("compare entry URL decodes to %+v, want the starting query %+v", compare, query.StartCompare())
-	}
-	if _, err := compare.Resolve(); err != nil {
-		t.Errorf("compare entry URL: %v", err)
-	}
-}
 
 // TestStartingCompareQueryHasEverySag checks that the starting compare query
 // gives a sag for every suspension fork, which compare requires.

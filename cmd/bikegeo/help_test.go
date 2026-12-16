@@ -33,9 +33,9 @@ func TestCommandHelpPrintsUsage(t *testing.T) {
 }
 
 // TestUsageListsCommands checks that bare bikegeo and bikegeo --help succeed
-// and list every query command and serve.
+// and list every query command.
 func TestUsageListsCommands(t *testing.T) {
-	names := []string{"serve"}
+	var names []string
 	for _, command := range queryCommands {
 		names = append(names, command.name)
 	}
