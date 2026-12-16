@@ -388,6 +388,9 @@ func TestCoverageAnchorOverlapOrderAndCaps(t *testing.T) {
 			anchorOverlap(q)
 			q.Scenarios = document.Some("uncertainty")
 		}, split, []compare.CoverageRow{more, fewer}},
+		// The coverage order lists the frontier first, even a frontier build with
+		// fewer nominal fits than a beaten one.
+		{"&scenarios=uncertainty", func(q *query.Coverage) { q.Scenarios = document.Some("uncertainty") }, split, []compare.CoverageRow{fewer, more}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			parsed := querytest.MustResolveCoverage(t, coverageWith(func(q *query.Coverage) {
