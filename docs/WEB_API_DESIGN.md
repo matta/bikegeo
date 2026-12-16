@@ -1,6 +1,6 @@
 # Web API and React Workbench Design
 
-**Status:** Adopted 2026-12-16. Nothing here is built yet.
+**Status:** Adopted 2026-12-16. Step 1 is done; the API and React app arrive in step 3.
 
 `bikegeo` moves from server-rendered pages with forms and dotted URL queries to a Go server that answers JSON and SVG requests, with a separate React app as its browser UI. The reasoning and measurements are in the chat thread that ends at commit `fc9f3c4a` (`docs/chat/turn01.md` to `turn06.md`).
 
@@ -30,9 +30,9 @@ Today's pages must encode every query in a flat URL and a form. Phase 6a's filte
 
 ## Order of work
 
-1. **Delete the pages,** before the rest of phase 6a slice 1. Remove `/bike`, `/compare`, `bikegeo serve`, their templates and tests, and `goquery`. There is no browser UI until step 3.
+1. **(DONE) Delete the pages,** before the rest of phase 6a slice 1. Remove `/bike`, `/compare`, `bikegeo serve`, their templates and tests, and `goquery`. There is no browser UI until step 3.
    - Move the diagram into its own package first, and add `bikegeo bike --svg`. The CLI keeps all three views: whole bike, seat, and stem.
-   - Record below the last commit that has the pages.
+   - Last commit with the pages: `df17bee7`.
    - Move the benchmark for phase 6a's 100 ms target into `internal/query`.
    - Update what mentions the pages: `README.md`, `Makefile`, root `AGENTS.md`, `docs/TESTING.md`, the ingest skills, `.claude/launch.json`, and the starting query files.
 2. **Drop the dotted format and read JSON,** also before the rest of slice 1.
@@ -46,7 +46,7 @@ Today's pages must encode every query in a flat URL and a form. Phase 6a's filte
 
 ## Facts only today's pages show
 
-The app needs these from a readout. The code is in `internal/web` until step 1 deletes it.
+The app needs these from a readout. The last commit whose `internal/web` still holds the code is `df17bee7`.
 
 - The comparison with the published chart: head tube angle, wheelbase, and the change in pitch from the charted bike.
 - The note for frames with sliding dropouts.

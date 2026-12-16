@@ -106,11 +106,11 @@ Set `basis_fork` and `basis_lower_cup` in the TOML entry. Give each assumed dime
 
 Some tests across `internal` pin the catalog's contents on purpose (frame and size counts, ID lists, fork-list placement counts, allowance lists), so a dropped frame can't go unnoticed. Others derive their row and fork counts from the catalog and need no update. Adding a frame breaks them. Run `go test ./internal/...` and let the failures show you where the pins are. Update a pin only after checking the change is exactly what the new frame adds: its sizes, its forks, its allowance. Any other failure is a real problem; fix it or report it, and don't adjust the test. Keep test names that carry an old count (for example `…All19Frames`).
 
-The `/compare` page's labels count the catalog on their own (Q124). Don't edit DESIGN.md's history to match. Q-rulings record the catalog as it was when they were ruled.
+Don't edit DESIGN.md's history to match. Q-rulings record the catalog as it was when they were ruled.
 
 ### 6. Verify
 
 - `go test ./internal/catalog` passes, including `TestEveryChartIsConsistent` and `TestFrameStructure`.
 - `make pre-commit` passes.
 - The record's Catalog values section matches the TOML entry, value for value and label for label.
-- In the `bikegeo` preview, `/bike?frame=<id>` and `/bike?frame=<id>&fork=basis` (each with the required setting keys the site's "Bike Inspector" link carries) render, and the Chart Basis Fork readout's wheelbase is close to the published one. The new frame appears on `/compare`.
+- Spot-check the new frame with `bikegeo bike` (including `--svg` when visual inspection helps) and `bikegeo compare`.

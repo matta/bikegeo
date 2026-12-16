@@ -350,7 +350,8 @@ Each slice that touches the engine runs a benchmark per target and reports the t
      - **(DONE)** `/compare` and `bikegeo compare` switched to the pipeline, and `compare.Rank`, its worker pool, and the limits on `compare.Request` deleted. The limits now travel beside the request as `query.CompareLimits`. The starting query's page takes about 0.30 s on one thread, against 0.05 s on eight (measured, `BenchmarkComparePage`, Apple M3);
      - **(DONE)** the architecture review and its fixes;
      - **(DONE)** the clauses of a comparison resolved into one `clause.Query`, in place of `query.CompareLimits` beside an order fixed in code, and the setup columns in one list that a name looks up;
-     - the pages and the dotted format deleted, as steps 1 and 2 of [WEB_API_DESIGN.md](WEB_API_DESIGN.md) plan;
+     - **(DONE)** the pages, `bikegeo serve`, and `goquery` deleted, with `internal/diagram` and `bikegeo bike --svg` added, as step 1 of [WEB_API_DESIGN.md](WEB_API_DESIGN.md) plans;
+     - the dotted format deleted, as step 2 of [WEB_API_DESIGN.md](WEB_API_DESIGN.md) plans;
      - the `order` key on `query.Compare` and in `data/start_compare.toml`, deleting the order list in Go.
    - **The restructure.** Build the per-setup enumeration, the figures its order needs, the column list holding them, and the streaming pipeline with order and the existing limits, on one thread. Today's order becomes a list of order keys in Go, for this commit only, with a test of each hardware tie-break key on rows that tie on every key before it. Add the brute-force test, and a differential test against the old `compare.Rank` on all five seatposts. Delete `compare.Rank` and its worker pool once it passes, and the differential test with it.
    - **Review (DONE):** review-architecture ran here, because every later slice repeats this pattern.

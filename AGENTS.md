@@ -86,12 +86,12 @@ Subdirectory `AGENTS.md` files do not auto-load in every harness when working fr
 
 ## Architecture
 
-- **Strict dependency boundary:** `make boundary` enforces zero external runtime dependencies in `./cmd/bikegeo`, with one allowlisted pure-Go TOML parser once TOML data lands (`goquery` is test-only).
+- **Strict dependency boundary:** `make boundary` enforces zero external runtime dependencies in `./cmd/bikegeo`, with one allowlisted pure-Go TOML parser.
 - **Physical core vs. analysis:** the physical calculation core computes facts and never chooses; any preference, tolerance, default pick, filter, or sort order is an explicit user-visible setting in the analysis layer.
 - **References are not choices:** a fixed orientation or datum that defines how a part's dimensions are given, such as a handlebar's clamp-to-grip offset measured with the bar as ridden, is part of the physical model. Make a value a setting only when riders vary it and its values have a source: a measurement, a catalog, or a scenario.
 - **No mutable global state in the calculation core:** core geometry, parts, assembly, and analysis packages hold no package state that changes after initialization. Register coordinate systems only in package-level `var` declarations.
 - **Planar geometry goes through `internal/pose`:** use its operations instead of raw trig or angle arithmetic (`forbidigo` enforces it). Its package doc explains how.
-- **CLI vs. web:** the web is for people and the CLI is for agents. CLI query and result paths never go through `internal/web`.
+- **CLI vs. web:** the web is for people and the CLI is for agents. CLI query and result paths never go through HTTP handlers.
 - **Data and provenance:** core calculation structs hold only physical facts without provenance wrappers; externalized TOML catalog, survey, and scenario files carry source citations and assumption notes out of band.
 - **Terminology:** "catalog" names only the catalog data layer, and "option" names a discrete part choice offered to fitting.
 - **BRP height:** say "BRP height" for the BB-to-BRP distance. In the bicycle industry, "saddle height" usually means BB to the saddle top along the seat tube, a different length.
@@ -101,7 +101,7 @@ Subdirectory `AGENTS.md` files do not auto-load in every harness when working fr
 
 ## Web UI
 
-The browser UI is a separate React app over a Go JSON and SVG API, per [docs/WEB_API_DESIGN.md](docs/WEB_API_DESIGN.md). The server-rendered pages in `internal/web` are slated for deletion: add no features to them.
+The browser UI is a separate React app over a Go JSON and SVG API, per [docs/WEB_API_DESIGN.md](docs/WEB_API_DESIGN.md).
 
 - **Zero domain logic in TypeScript:** never compute geometry, tolerances, warnings, or compatibility in the browser, and never filter or sort rows there. Every derived figure comes from the API.
 - **Thin handlers:** HTTP handlers only decode a request, call library code, and encode the result.

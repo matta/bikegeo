@@ -24,9 +24,9 @@ A relationship that must hold for any correct program survives data changes and 
 - Moving a placement from StaticWorld to DynamicWorld and back gives the original coordinates, and clamped parts keep their lengths and relative angles in both worlds (the handlebar's clamp-to-grip length, for example).
 - When fitting reports a target as reached, applying its settings leaves a miss of 0.0 mm.
 - The coupled HandGrip target is the entered target moved by exactly the saddle's BRP miss.
-- A `/compare` row opened through its `/bike` link reproduces the exact placement and fit outcome the row reported.
+- A `compare` row converted to a `bike` query reproduces the exact placement and fit outcome the row reported.
 - Ranked rows are ordered by fit status, then by physical miss and hardware tie-breaks; every frame in the request produces at least one row.
-- What a page or the CLI shows equals the formatted value from `internal/query`, not a literal typed into the test.
+- What the CLI or a diagram shows equals the computed or formatted value from `internal/query`, not a literal typed into the test.
 
 A fixed count or position ("row 3 is Salsa Cutthroat", "1355 rows") is a number that changes whenever the catalog does. Assert the relationship the count stands for instead.
 
@@ -34,17 +34,17 @@ A fixed count or position ("row 3 is Salsa Cutthroat", "1355 rows") is a number 
 
 Most of the cost of a data change comes from tests that use the catalog defaults as their input without meaning to. Separate tests by what they are about:
 
-- **Mechanics tests** (fitting, ranking, rendering, URL round trips) pass their own inputs: explicit `target.brp.*`/`target.grip.*` coordinates, trimmed frames (`trimFrames`), and the landmark fixtures in `internal/parts/export_test.go`. A change to the starting queries, default handlebar or catalog must not break them.
-- **Starting-query tests** are few, and derive their expectations: "the starting query's BRP target is `Fenrir2026_11_30().Fit.BRP` rounded to 0.1 mm", "an entry link encodes the starting query in full". Never restate a starting value as a literal in a second place.
+- **Mechanics tests** (fitting, ranking, rendering, query round trips) pass their own inputs: explicit `target.brp.*`/`target.grip.*` coordinates, trimmed frames (`trimFrames`), and the landmark fixtures in `internal/parts/export_test.go`. A change to the starting queries, default handlebar or catalog must not break them.
+- **Starting-query tests** are few, and derive their expectations: "the starting query's BRP target is `Fenrir2026_11_30().Fit.BRP` rounded to 0.1 mm", "the starting query's `--example` decodes back to it". Never restate a starting value as a literal in a second place.
 - **Catalog data tests** belong to `internal/catalog` and the ingest-frame skill: chart consistency, fork placement, seatpost bounds, catalog size.
 
 ## Scope each assertion
 
 - **Assert only what the test is about.** A test of an invalid query checks the `bounds.InputError` field, not the full message text.
-- **Test a rejection rule where it is enforced.** The package that enforces the rule tests each invalid value. A CLI command or web page tests only how it reports a rejection, with one case per kind of behavior (exit code, error output, invalid control), not one per invalid value.
-- **Give each test one reason to fail.** If you can name several unrelated changes that would break it, split it or assert less. A page test may check many cells when every check is about rendering (the cell exists, is formatted, links correctly), not about the physics behind the number.
+- **Test a rejection rule where it is enforced.** The package that enforces the rule tests each invalid value. A CLI command tests only how it reports a rejection, with one case per kind of behavior (exit code, error output), not one per invalid value.
+- **Give each test one reason to fail.** If you can name several unrelated changes that would break it, split it or assert less. A rendering test may check many elements when every check is about rendering (the element exists, is styled or formatted), not about the physics behind the number.
 - **Tolerances carry meaning.** Use a tolerance that matches what the value means: about 0.05 mm for lengths shown at 0.1 mm, the survey's printed precision for survey values, exact equality for values the code only copies. A tolerance chosen because it makes the test pass is a pin in disguise.
-- **Test behavior, not structure.** Assert what a function returns or a page shows, not which helpers ran.
+- **Test behavior, not structure.** Assert what a function returns or what a command or diagram emits, not which helpers ran.
 
 ## When exact pinning is right
 
@@ -75,7 +75,7 @@ Pins added before a refactor to show that behavior didn't change are temporary s
 
 ## Mechanics
 
-- **Build scenario queries as structs:** a scenario test assigns fields on a query struct and resolves it with `querytest`; only a test of the text boundary (the dotted-key codec, form field names, the CLI argument surface) writes a dotted string.
-- **Web tests are browserless:** serve each request through `web.New().ServeHTTP` with `httptest`, and read the HTML with `goquery` selectors.
+- **Build scenario queries as structs:** a scenario test assigns fields on a query struct and resolves it with `querytest`; only a test of the text boundary (the dotted-key codec, the CLI argument surface) writes a dotted string.
+- **Diagram tests use stdlib XML:** parse rendered SVGs with `encoding/xml` instead of adding HTML/CSS parser dependencies.
 - **CLI tests read JSON:** assert on the JSON the subcommands print, not on its formatting.
 - **One-off questions:** use a scratch test, as AGENTS.md "One-off investigations" describes.

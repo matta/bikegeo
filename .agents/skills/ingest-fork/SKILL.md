@@ -20,5 +20,5 @@ Forks live in `data/forks.toml`. Keep the evidence in source records under `inte
 
 1. **Gather and write the record.** Collect every A2C and offset the drawing prints, by travel and wheel size, and the steerer, axle and tire clearance. Record them all, including combinations the catalog doesn't carry, then add a section mapping catalog IDs to the rows they use. `fork_fox_34.md` is a model for a published fork; `fork_rockshox_sid.md` shows a measured specimen.
 2. **Add the fork.** Declare it in the `data/forks.toml` model list in catalog order, with rigid forks by class and suspension forks by travel. A rigid fork needs `rigid_class` and a suspension fork needs nonzero `travel_mm`. Use `static_a2c_mm` and `rake_mm` for published variants. Keep variants strictly ascending. Adding a variant to an existing model changes its `VariantID`s from bare `ID` to `<ID>-<A2C>x<Rake>`; search for the old ID.
-3. **Update the pins.** The fork count is pinned in `TestForks` and the web tests. Change them to the new count.
+3. **Update the pins.** The fork count is pinned in `TestForks`. Change it to the new count.
 4. **Check the effect on frames.** Every frame whose steerer, travel or rigid class and `ForkLimits` admit the fork now offers it, so rankings can change. Run `make pre-commit` and explain any changed expected output before accepting it.
