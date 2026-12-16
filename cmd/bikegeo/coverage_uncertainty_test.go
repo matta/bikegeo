@@ -20,6 +20,14 @@ func uncertaintyFrames() []compare.Frame {
 	return coverageFenrirFrames(coverageRigidFork, coverageSuspension, coverageFenrirSID, coverageLithicFront)
 }
 
+// uncertaintyFewFrames keeps two builds on the frontier and two beaten ones, the
+// fewest that show both kinds in order. Tests that check how builds are sorted
+// or written rather than their fit counts use it, because covering a build at
+// all 49 targets is slow.
+func uncertaintyFewFrames() []compare.Frame {
+	return coverageFenrirFrames(coverageRigidFork, coverageFenrirSID)
+}
+
 // uncertaintyQuery returns coverageFit covered across the measurement
 // uncertainty.
 func uncertaintyQuery() query.Coverage {
@@ -182,7 +190,7 @@ func TestRunCoverageUncertaintyLeavesNominalFigures(t *testing.T) {
 }
 
 func TestRunCoverageUncertaintyOrderAndCaps(t *testing.T) {
-	all := runCoverageWithFrames(t, uncertaintyQuery(), uncertaintyFrames)
+	all := runCoverageWithFrames(t, uncertaintyQuery(), uncertaintyFewFrames)
 	var frontier []string
 	for i, b := range all.Builds {
 		status := decodeFrontier(t, b).Status
@@ -201,12 +209,14 @@ func TestRunCoverageUncertaintyOrderAndCaps(t *testing.T) {
 	}
 	cappedQuery := uncertaintyQuery()
 	cappedQuery.Limit.Rows = document.Some(1)
-	capped := runCoverageWithFrames(t, cappedQuery, uncertaintyFrames)
+	capped := runCoverageWithFrames(t, cappedQuery, uncertaintyFewFrames)
 	if got := buildKeys(capped.Builds); !slices.Equal(got, frontier) {
 		t.Errorf("limit.rows=1 builds = %v, want the frontier %v", got, frontier)
 	}
 
-	anchored := withAnchor(coverageFit(), uncertaintyAnchor())
+	// The L covers fits at the given target, so builds share different numbers of
+	// fits with it and anchor_overlap has an order to check.
+	anchored := withAnchor(coverageFit(), coverageAnchorOf("L", coverageRigidFork))
 	anchored.Order = document.Some("anchor_overlap")
 	for _, caps := range []struct {
 		label string
@@ -220,8 +230,11 @@ func TestRunCoverageUncertaintyOrderAndCaps(t *testing.T) {
 		caps.edit(&nominalQuery)
 		uncertainQuery := nominalQuery
 		uncertainQuery.Scenarios = document.Some("uncertainty")
-		nominal := runCoverageWithFrames(t, nominalQuery, uncertaintyFrames)
-		uncertain := runCoverageWithFrames(t, uncertainQuery, uncertaintyFrames)
+		nominal := runCoverageWithFrames(t, nominalQuery, uncertaintyFewFrames)
+		uncertain := runCoverageWithFrames(t, uncertainQuery, uncertaintyFewFrames)
+		if slices.Equal(buildKeys(nominal.Builds), buildKeys(all.Builds[:len(nominal.Builds)])) {
+			t.Fatalf("anchor_overlap%s lists builds in coverage order; need an anchor that reorders them", caps.label)
+		}
 		if got, want := buildKeys(uncertain.Builds), buildKeys(nominal.Builds); !slices.Equal(got, want) {
 			t.Errorf("anchor_overlap%s builds = %v, want the nominal order %v", caps.label, got, want)
 		}
@@ -268,7 +281,7 @@ func TestRunCoverageUncertaintyJSONShape(t *testing.T) {
 	}
 	decode := func(raw string) wire {
 		var w wire
-		if err := json.Unmarshal(coverageJSON(t, raw, uncertaintyFrames), &w); err != nil {
+		if err := json.Unmarshal(coverageJSON(t, raw, uncertaintyFewFrames), &w); err != nil {
 			t.Fatal(err)
 		}
 		return w
