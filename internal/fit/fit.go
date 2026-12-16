@@ -833,10 +833,12 @@ func (l SpacerLadder) Count() int {
 }
 
 // At returns the index-th spacer stack in millimeters for 0 <= index < l.Count().
+// Fit coverage calls it for every stem it tries, so its panic messages are
+// constants: formatting one makes At too big for the compiler to inline.
 func (l SpacerLadder) At(index int) float64 {
 	l.requireValid()
 	if index < 0 || index > l.last {
-		panic(fmt.Sprintf("fit: spacer ladder index %d out of [0, %d]", index, l.last))
+		panic("fit: spacer ladder index out of range")
 	}
 	return min(float64(index)*l.stepMm, l.maxMm)
 }
