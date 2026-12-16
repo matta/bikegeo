@@ -134,7 +134,7 @@ func selectRow(t *testing.T, q query.Compare, row bikeRow) (query.ResolvedCompar
 	t.Helper()
 	c := querytest.MustResolveCompare(t, q)
 	c.Request.Frames = trimFrames(t, row.frame, row.size, row.fork)
-	c.Request.TopPerFrame = 0
+	c.Limits.PerFrame = 0
 	result := mustSelectAndResolve(t, c)
 	for _, r := range result.Rows {
 		if r.Setup.SagPercent == row.sagPct {
@@ -260,8 +260,8 @@ func TestResolveCompareEntry(t *testing.T) {
 		if c.GripTarget != dynPt(453.8, 743.0) {
 			t.Errorf("%q: GripTarget = %+v", raw, c.GripTarget)
 		}
-		if c.Request.TopPerFrame != 1 || c.Request.Top != 0 {
-			t.Errorf("%q: TopPerFrame = %d, Top = %d; want 1, 0", raw, c.Request.TopPerFrame, c.Request.Top)
+		if c.Limits != (query.CompareLimits{PerFrame: 1}) {
+			t.Errorf("%q: Limits = %+v; want 1 per frame and no overall limit", raw, c.Limits)
 		}
 		_, rowsPerFrameSet := c.Query.Limit.RowsPerFrame.Get()
 		_, rowsSet := c.Query.Limit.Rows.Get()
@@ -292,15 +292,15 @@ func TestResolveCompareLimits(t *testing.T) {
 		q.Limit.Rows = document.Some(5)
 	})
 	c := querytest.MustResolveCompare(t, limits)
-	if c.Request.TopPerFrame != 2 || c.Request.Top != 5 {
-		t.Errorf("TopPerFrame %d, Top %d; want 2, 5", c.Request.TopPerFrame, c.Request.Top)
+	if c.Limits != (query.CompareLimits{PerFrame: 2, Total: 5}) {
+		t.Errorf("Limits = %+v; want 2 per frame and 5 overall", c.Limits)
 	}
 	noRowsPerFrame := compareWith(func(q *query.Compare) { q.Limit.RowsPerFrame = document.Some(0) })
 	c = querytest.MustResolveCompare(t, noRowsPerFrame)
 	rowsPerFrame, rowsPerFrameSet := c.Query.Limit.RowsPerFrame.Get()
 	_, rowsSet := c.Query.Limit.Rows.Get()
-	if c.Request.TopPerFrame != 0 || rowsPerFrame != 0 || !rowsPerFrameSet || rowsSet {
-		t.Errorf("limit.rows_per_frame=0: TopPerFrame = %d, set %v, limit.rows set %v; want 0, true, false", c.Request.TopPerFrame, rowsPerFrameSet, rowsSet)
+	if c.Limits.PerFrame != 0 || rowsPerFrame != 0 || !rowsPerFrameSet || rowsSet {
+		t.Errorf("limit.rows_per_frame=0: Limits.PerFrame = %d, set %v, limit.rows set %v; want 0, true, false", c.Limits.PerFrame, rowsPerFrameSet, rowsSet)
 	}
 }
 
@@ -405,7 +405,7 @@ func TestResolveCompareReportsEveryDecodeError(t *testing.T) {
 
 func mustSelectAndResolve(t *testing.T, c query.ResolvedCompare) query.CompareResult {
 	t.Helper()
-	placed, err := query.SelectCompareSetups(c.Request)
+	placed, err := query.SelectCompareSetups(c.Request, c.Limits)
 	if err != nil {
 		t.Fatalf("SelectCompareSetups: %v", err)
 	}

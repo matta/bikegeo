@@ -1,19 +1,14 @@
 // Package compare compares bikes across frames. It expands frame, size, and
-// fork rows (each fork at its requested sag) and either orders each row's winning
-// build, fitted with fit.FitFrontBuilds, or counts each row's fit coverage
-// around a set of target scenarios and shortlists the rows no other row
-// dominates. It never imports catalog: callers pass frames, parts, and targets
-// as arguments.
+// fork rows (each fork at its requested sag) and either visits every setup of
+// every row, leaving ordering and limiting to the caller, or counts each row's
+// fit coverage around a set of target scenarios and shortlists the rows no other
+// row dominates. It never imports catalog: callers pass frames, parts, and
+// targets as arguments.
 package compare
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
-	"runtime"
-	"slices"
-	"sync"
-	"sync/atomic"
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/fit"
@@ -46,8 +41,8 @@ type Fork struct {
 	Build func(sagPct float64) (parts.PhysicalFork, error)
 }
 
-// Request is one comparison. Rank evaluates every size and fork of every frame,
-// each suspension fork at its seated sag (0% for a rigid fork).
+// Request is one comparison. VisitSetups covers every size and fork of every
+// frame, each suspension fork at its seated sag (0% for a rigid fork).
 type Request struct {
 	Frames []Frame
 	// ForkSagPct is the seated sag of each suspension fork, by Fork.ID. Every
@@ -67,38 +62,14 @@ type Request struct {
 	Handlebar         parts.Handlebar
 	GripOval          fit.GripOval       // HandGrip acceptance region around the target
 	Target            assembly.FitTarget // requires both BRP and HandGrip, with Hands
-	TopPerFrame       int                // most rows kept per frame; 0 keeps all
-	Top               int                // most rows kept overall; 0 keeps all
-}
-
-// Row is one distinct (frame, size, fork) at the fork's requested sag, and its
-// winning build.
-type Row struct {
-	LowerCup  parts.LowerCupSetup
-	FrameID   string
-	Size      string
-	ForkID    string
-	SagPct    float64
-	Build     fit.Build
-	Evaluated int // combinations FitFrontBuilds placed for this row
-
-	sizeIndex int // position of Size in Frame.Sizes for deterministic tie-breaking
-	forkIndex int // position of ForkID in Frame.Forks for deterministic tie-breaking
-}
-
-// Ranking is the result of Rank.
-type Ranking struct {
-	Rows      []Row // best first, after pruning
-	RowCount  int   // distinct rows ranked before pruning
-	Evaluated int   // combinations placed across every row
 }
 
 type expandedRow struct {
 	frameID   string
 	size      Size
-	sizeIndex int
+	sizeIndex int // position of size in its frame's Sizes
 	fork      Fork
-	forkIndex int
+	forkIndex int // position of fork in its frame's Forks
 	sagPct    float64
 	hasSag    bool // whether the request gave this fork a sag
 }
@@ -157,121 +128,6 @@ func expandRows(frames []Frame, sagPct map[string]float64) []expandedRow {
 	return expanded
 }
 
-func rankExpandedRow(req Request, frontOpts fit.FrontOptions, item expandedRow) (Row, error) {
-	fs, err := item.mate(req.Wheels, req.UpperStackMm, req.MaxSpacersMm)
-	if err != nil {
-		return Row{}, err
-	}
-	targetBRP, _ := req.Target.BRP() // validate guarantees a BRP target
-	rearDoF, err := assembly.OpenRearCockpit(fs, req.Seatpost, req.Saddle, req.SaddleTopPitchDeg)
-	if err != nil {
-		return Row{}, item.wrap(err)
-	}
-	rear, err := fit.FitRear(rearDoF, targetBRP)
-	if err != nil {
-		return Row{}, item.wrap(err)
-	}
-	ranking, err := fit.FitFrontBuilds(rear, req.Target.Hands(), req.GripOval, frontOpts, 1)
-	if err != nil {
-		return Row{}, item.wrap(err)
-	}
-	return Row{
-		LowerCup:  fs.LowerCup(),
-		FrameID:   item.frameID,
-		Size:      item.size.Name,
-		ForkID:    item.fork.ID,
-		SagPct:    item.sagPct,
-		Build:     ranking.Builds[0],
-		Evaluated: ranking.Evaluated,
-		sizeIndex: item.sizeIndex,
-		forkIndex: item.forkIndex,
-	}, nil
-}
-
-// Rank expands the requested rows, fits each row's winning build with
-// fit.FitFrontBuilds, orders the rows best first, and prunes them.
-func Rank(req Request) (Ranking, error) {
-	if err := req.validate(); err != nil {
-		return Ranking{}, err
-	}
-
-	frontOpts := fit.FrontOptions{
-		Stems:        req.Stems,
-		SpacerStepMm: req.SpacerStepMm,
-		Handlebar:    req.Handlebar,
-	}
-
-	expanded := expandRows(req.Frames, req.ForkSagPct)
-
-	rows := make([]Row, len(expanded))
-	workers := min(runtime.GOMAXPROCS(0), len(expanded))
-	if workers <= 1 {
-		for i, item := range expanded {
-			row, err := rankExpandedRow(req, frontOpts, item)
-			if err != nil {
-				return Ranking{}, err
-			}
-			rows[i] = row
-		}
-	} else {
-		errs := make([]error, len(expanded))
-		var next atomic.Int64
-		var failed atomic.Bool
-		var wg sync.WaitGroup
-		wg.Add(workers)
-		for range workers {
-			go func() {
-				defer wg.Done()
-				for !failed.Load() {
-					i := int(next.Add(1) - 1)
-					if i >= len(expanded) {
-						return
-					}
-					row, err := rankExpandedRow(req, frontOpts, expanded[i])
-					if err != nil {
-						errs[i] = err
-						failed.Store(true)
-						return
-					}
-					rows[i] = row
-				}
-			}()
-		}
-		wg.Wait()
-		for _, err := range errs {
-			if err != nil {
-				return Ranking{}, err
-			}
-		}
-	}
-
-	totalEvaluated := 0
-	for _, row := range rows {
-		totalEvaluated += row.Evaluated
-	}
-
-	slices.SortFunc(rows, compareRows)
-
-	kept := make([]Row, 0, len(rows))
-	perFrame := make(map[string]int, len(req.Frames))
-	for _, row := range rows {
-		if req.TopPerFrame > 0 && perFrame[row.FrameID] >= req.TopPerFrame {
-			continue
-		}
-		kept = append(kept, row)
-		perFrame[row.FrameID]++
-		if req.Top > 0 && len(kept) >= req.Top {
-			break
-		}
-	}
-
-	return Ranking{
-		Rows:      kept,
-		RowCount:  len(rows),
-		Evaluated: totalEvaluated,
-	}, nil
-}
-
 func (r Request) validate() error {
 	if err := validateFrames(r.Frames); err != nil {
 		return err
@@ -290,16 +146,6 @@ func (r Request) validate() error {
 	}
 	if _, ok := r.Target.HandGrip(); !ok {
 		return fmt.Errorf("compare needs a HandGrip target")
-	}
-	return validatePruning(r.TopPerFrame, r.Top)
-}
-
-func validatePruning(topPerFrame, top int) error {
-	if topPerFrame < 0 {
-		return fmt.Errorf("top per frame must be 0 or more, got %d", topPerFrame)
-	}
-	if top < 0 {
-		return fmt.Errorf("top must be 0 or more, got %d", top)
 	}
 	return nil
 }
@@ -356,17 +202,4 @@ func validateFrames(frames []Frame) error {
 	}
 
 	return nil
-}
-
-// compareRows orders rows best first: by fit.CompareBuilds on the winning
-// builds, then cross-row tie-breaks (frame ID, declared size order, then
-// declared fork order). Each fork has one row at its requested sag, so sag
-// needs no tie-break.
-func compareRows(a, b Row) int {
-	return cmp.Or(
-		fit.CompareBuilds(a.Build, b.Build),
-		cmp.Compare(a.FrameID, b.FrameID),
-		cmp.Compare(a.sizeIndex, b.sizeIndex),
-		cmp.Compare(a.forkIndex, b.forkIndex),
-	)
 }

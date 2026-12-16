@@ -126,7 +126,7 @@ Known gaps after phase 5a and findings from the phase 5, 5b and 5c reviews that 
 
 ### From phase 5b (rejection tests)
 
-- **`runCompare` exit code (low, confirmed, older than 5b):** no test covers `runCompare` turning a `compare.Rank` error into exit 2. It matters only if `Rank` can reject user input.
+- **`runCompare` exit code (low, confirmed, older than 5b):** no test covers `runCompare` turning a `query.SelectCompareSetups` error into exit 2. It matters only if that function can reject user input.
 - **When a rejection happens (low):** `bikeErrors` and `bikeRejections` in `internal/query` overlap and could merge. Merging would lose `bikeErrors`'s check that a rejection happens while resolving rather than while evaluating, and it is not settled whether that timing is a contract.
 - **Q# test name (nit, older than 5b):** `TestCompareErrorPagesAndRecoveryQ76` in `internal/web` cites a Q#, which AGENTS.md bans.
 

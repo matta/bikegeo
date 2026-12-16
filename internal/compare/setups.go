@@ -77,15 +77,11 @@ func (s *Setup) Place() (fit.Build, error) {
 
 // VisitSetups fits each frame, size, and fork of req once, then calls visit
 // once for every spacer stack and stem on that fit. It runs on one thread, in
-// no order a caller may rely on. It ignores req's limits, which cut a ranking
-// and not a visit of every setup. visit receives the same *Setup every time
+// no order a caller may rely on. visit receives the same *Setup every time
 // with its fields rewritten, so it must copy anything it keeps. An error from
 // any row stops the visit and names that row's frame, size, and fork.
 func VisitSetups(req Request, visit func(*Setup)) error {
-	// The limits are neither applied nor checked here.
-	checked := req
-	checked.TopPerFrame, checked.Top = 0, 0
-	if err := checked.validate(); err != nil {
+	if err := req.validate(); err != nil {
 		return err
 	}
 	front := fit.FrontOptions{

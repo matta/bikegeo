@@ -19,7 +19,7 @@ import (
 // limits, and returns the rows it keeps, best first.
 func selectSetups(t *testing.T, topPerFrame, top int, setups ...compare.Setup) []compare.Setup {
 	t.Helper()
-	selection, err := newCompareSetupSelection(topPerFrame, top)
+	selection, err := newCompareSetupSelection(CompareLimits{PerFrame: topPerFrame, Total: top})
 	if err != nil {
 		t.Fatalf("newCompareSetupSelection(%d, %d): %v", topPerFrame, top, err)
 	}
@@ -285,7 +285,7 @@ func TestCompareSetupLimits(t *testing.T) {
 		{"negative overall limit", 0, -1, clause.Limit},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := newCompareSetupSelection(tc.topPerFrame, tc.top)
+			_, err := newCompareSetupSelection(CompareLimits{PerFrame: tc.topPerFrame, Total: tc.top})
 			if negative, ok := errors.AsType[*clause.NegativeLimitError](err); !ok || negative.Clause != tc.clause {
 				t.Errorf("error = %v, want a *clause.NegativeLimitError for the %s", err, tc.clause)
 			}

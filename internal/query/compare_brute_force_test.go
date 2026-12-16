@@ -220,9 +220,7 @@ func TestBruteForceSelectCompareSetups(t *testing.T) {
 		}
 		for _, limit := range limits {
 			t.Run(fmt.Sprintf("%s/%d per frame/%d overall", tc.Name, limit.topPerFrame, limit.top), func(t *testing.T) {
-				req := tc.Request
-				req.TopPerFrame, req.Top = limit.topPerFrame, limit.top
-				placed, err := SelectCompareSetups(req)
+				placed, err := SelectCompareSetups(tc.Request, CompareLimits{PerFrame: limit.topPerFrame, Total: limit.top})
 				if err != nil {
 					t.Fatalf("SelectCompareSetups: %v", err)
 				}
@@ -299,9 +297,9 @@ func tieRequest(t *testing.T, frames []compare.Frame, stems []fit.StemOption, ma
 
 // selectedIdentities runs SelectCompareSetups and returns its rows'
 // identities joined by spaces.
-func selectedIdentities(t *testing.T, req compare.Request) string {
+func selectedIdentities(t *testing.T, req compare.Request, limits CompareLimits) string {
 	t.Helper()
-	placed, err := SelectCompareSetups(req)
+	placed, err := SelectCompareSetups(req, limits)
 	if err != nil {
 		t.Fatalf("SelectCompareSetups: %v", err)
 	}
@@ -371,10 +369,9 @@ func TestBruteForceTiedComparison(t *testing.T) {
 				if len(valid) > 1 {
 					ambiguous++
 				}
-				req := tc.req
-				req.TopPerFrame, req.Top = limit.topPerFrame, limit.top
+				limits := CompareLimits{PerFrame: limit.topPerFrame, Total: limit.top}
 				for range tiedRuns / 4 {
-					if got := selectedIdentities(t, req); !valid[got] {
+					if got := selectedIdentities(t, tc.req, limits); !valid[got] {
 						t.Fatalf("got %s\nwant one of\n%s", got, strings.Join(sortedKeys(valid), "\n"))
 					}
 				}
@@ -403,7 +400,6 @@ func TestBruteForceTiedSizesOfOneFrame(t *testing.T) {
 		{ID: slackFrameID, Sizes: []compare.Size{mediumSize(t, mediumSizeName), mediumSize(t, mediumTwinSizeName)}, Forks: []compare.Fork{rigidFork}},
 		{ID: slackTwinFrameID, Sizes: []compare.Size{mediumSize(t, mediumSizeName)}, Forks: []compare.Fork{rigidFork}},
 	}, []fit.StemOption{mustBruteForceStem(t, shortStemID, 70, 6)}, 0)
-	req.TopPerFrame = 1
 	const (
 		slackMedium     = "slack/M/rigid-483@0%/0mm/stem-70-+6"
 		slackMediumTwin = "slack/M-twin/rigid-483@0%/0mm/stem-70-+6"
@@ -418,7 +414,7 @@ func TestBruteForceTiedSizesOfOneFrame(t *testing.T) {
 	})
 	seen := map[string]bool{}
 	for range tiedRuns {
-		got := selectedIdentities(t, req)
+		got := selectedIdentities(t, req, CompareLimits{PerFrame: 1})
 		if !valid[got] {
 			t.Fatalf("got %s\nwant one of\n%s", got, strings.Join(sortedKeys(valid), "\n"))
 		}

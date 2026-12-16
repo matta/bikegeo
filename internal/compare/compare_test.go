@@ -3,8 +3,6 @@ package compare_test
 import (
 	"fmt"
 	"math"
-	"reflect"
-	"slices"
 	"strings"
 	"testing"
 
@@ -184,8 +182,6 @@ func fixtureRequest() compare.Request {
 		Handlebar:    persuaderBar(),
 		GripOval:     standardOval(),
 		Target:       mustFitTarget(&brp, &grip, assembly.HandsCoupled),
-		TopPerFrame:  0,
-		Top:          0,
 	}
 }
 
@@ -201,211 +197,7 @@ const (
 	sidFork51ID    = "sid_100-506x51"
 )
 
-// near reports whether got is within tolerance of want. It is false when either
-// value is NaN, so a NaN result fails the check instead of slipping through.
-func near(got, want, tolerance float64) bool {
-	return math.Abs(got-want) <= tolerance
-}
-
-func assertNear(t *testing.T, label string, got, want, tolerance float64) {
-	t.Helper()
-	if !near(got, want, tolerance) {
-		t.Fatalf("%s = %.9f, want %.9f ± %g", label, got, want, tolerance)
-	}
-}
-
-func TestRankFullFixture(t *testing.T) {
-	ranking, err := compare.Rank(fixtureRequest())
-	if err != nil {
-		t.Fatalf("Rank: %v", err)
-	}
-	if ranking.RowCount != 14 {
-		t.Fatalf("RowCount = %d, want 14", ranking.RowCount)
-	}
-	if ranking.Evaluated != 980 {
-		t.Fatalf("Evaluated = %d, want 980", ranking.Evaluated)
-	}
-	if len(ranking.Rows) != 14 {
-		t.Fatalf("len(Rows) = %d, want 14", len(ranking.Rows))
-	}
-	for i, row := range ranking.Rows {
-		if row.Evaluated != 70 {
-			t.Fatalf("row %d Evaluated = %d, want 70", i, row.Evaluated)
-		}
-		// At BRP (-219, 713.1) with the 12 mm setback post, every row in this
-		// fixture hits a rear saddle bound, so every row is StatusRearLimit and
-		// rows are ordered monotonically by fit.CompareBuilds.
-		if row.Build.Status() != fit.StatusRearLimit {
-			t.Fatalf("row %d (%s %s %s) Status = %v, want %v", i, row.FrameID, row.Size, row.ForkID, row.Build.Status(), fit.StatusRearLimit)
-		}
-		if len(row.Build.RearLimitedBy()) == 0 {
-			t.Fatalf("row %d RearLimitedBy empty on StatusRearLimit", i)
-		}
-		if i > 0 && fit.CompareBuilds(ranking.Rows[i-1].Build, row.Build) > 0 {
-			t.Fatalf("rows %d and %d out of build order", i-1, i)
-		}
-	}
-	assertNear(t, "row 0 RailOffsetMm", ranking.Rows[0].Build.Placement().Settings.RailOffsetMm, -15, 1e-9)
-	// Smaller fork rake (44 mm vs 51 mm) and Krampus L's shorter head tube / lower
-	// stack pitch the frame furthest rearward under the 534 mm Fox 34, minimizing
-	// rearward BRP X miss while keeping BRP Y exact.
-	if ranking.Rows[0].FrameID != krampusFrameID || ranking.Rows[0].Size != "L" || ranking.Rows[0].ForkID != foxForkID {
-		t.Fatalf("row 0 = %s %s %s, want %s L %s", ranking.Rows[0].FrameID, ranking.Rows[0].Size, ranking.Rows[0].ForkID, krampusFrameID, foxForkID)
-	}
-}
-
-func TestRankAllThreeStatusesOrderCorrectly(t *testing.T) {
-	// Choose a BRP target (-205, 713.1) reachable on Krampus L and XL (73° STA)
-	// while still rearward of Fenrir's steeper 75.25° seat tube rail stop, and
-	// a forward HandGrip target (505, 726) reachable on Krampus XL's 470 mm
-	// reach but beyond Krampus L's 448 mm reach with the offered stems.
-	req := fixtureRequest()
-	brp := dynPt(-205, 713.1)
-	grip := dynPt(505, 726)
-	req.Target = mustFitTarget(&brp, &grip, assembly.HandsCoupled)
-
-	ranking, err := compare.Rank(req)
-	if err != nil {
-		t.Fatalf("Rank: %v", err)
-	}
-
-	seen := make(map[fit.Status]bool)
-	for i, row := range ranking.Rows {
-		seen[row.Build.Status()] = true
-		if i > 0 && fit.CompareBuilds(ranking.Rows[i-1].Build, row.Build) > 0 {
-			t.Fatalf("row %d (%v) ranked behind row %d (%v)", i, row.Build.Status(), i-1, ranking.Rows[i-1].Build.Status())
-		}
-		switch row.Build.Status() {
-		case fit.StatusReached:
-			if row.Build.GripR() > fit.MaxNormalizedRadius+1e-9 || len(row.Build.RearLimitedBy()) != 0 {
-				t.Errorf("row %d StatusReached has GripR=%v RearLimitedBy=%v", i, row.Build.GripR(), row.Build.RearLimitedBy())
-			}
-		case fit.StatusHandsOutOfRange:
-			if row.Build.GripR() <= fit.MaxNormalizedRadius+1e-9 || len(row.Build.RearLimitedBy()) != 0 {
-				t.Errorf("row %d StatusHandsOutOfRange has GripR=%v RearLimitedBy=%v", i, row.Build.GripR(), row.Build.RearLimitedBy())
-			}
-		case fit.StatusRearLimit, fit.StatusHeightOutOfRange:
-			if len(row.Build.RearLimitedBy()) == 0 {
-				t.Errorf("row %d %s has empty RearLimitedBy", i, row.Build.Status())
-			}
-		}
-	}
-	for _, wantStatus := range []fit.Status{fit.StatusReached, fit.StatusHandsOutOfRange, fit.StatusRearLimit} {
-		if !seen[wantStatus] {
-			t.Errorf("fixture did not exercise status %q (seen: %v)", wantStatus, seen)
-		}
-	}
-}
-
-func TestRankRowsMatchFitFrontBuilds(t *testing.T) {
-	req := fixtureRequest()
-	ranking, err := compare.Rank(req)
-	if err != nil {
-		t.Fatalf("Rank: %v", err)
-	}
-
-	frameByID := make(map[string]compare.Frame)
-	for _, f := range req.Frames {
-		frameByID[f.ID] = f
-	}
-	frontOpts := fit.FrontOptions{
-		Stems:        req.Stems,
-		SpacerStepMm: req.SpacerStepMm,
-		Handlebar:    req.Handlebar,
-	}
-	oval := standardOval()
-
-	for i, row := range ranking.Rows {
-		f := frameByID[row.FrameID]
-		var framePart parts.Frame
-		for _, sz := range f.Sizes {
-			if sz.Name == row.Size {
-				framePart = sz.Frame
-				break
-			}
-		}
-		var forkItem compare.Fork
-		for _, fk := range f.Forks {
-			if fk.ID == row.ForkID {
-				forkItem = fk
-				break
-			}
-		}
-
-		fk, err := forkItem.Build(row.SagPct)
-		if err != nil {
-			t.Fatalf("row %d Build: %v", i, err)
-		}
-		fs, err := assembly.MateFrameset(framePart, framePart.DefaultLowerCup(), req.UpperStackMm, fk, req.Wheels)
-		if err != nil {
-			t.Fatalf("row %d MateFrameset: %v", i, err)
-		}
-		rearDoF, err := assembly.OpenRearCockpit(fs, req.Seatpost, req.Saddle, req.SaddleTopPitchDeg)
-		if err != nil {
-			t.Fatalf("row %d OpenRearCockpit: %v", i, err)
-		}
-		targetBRP, _ := req.Target.BRP()
-		rear, err := fit.FitRear(rearDoF, targetBRP)
-		if err != nil {
-			t.Fatalf("row %d FitRear: %v", i, err)
-		}
-		want, err := fit.FitFrontBuilds(rear, req.Target.Hands(), oval, frontOpts, 1)
-		if err != nil {
-			t.Fatalf("row %d FitFrontBuilds: %v", i, err)
-		}
-		if !reflect.DeepEqual(row.Build, want.Builds[0]) {
-			t.Fatalf("row %d Build != FitFrontBuilds[0]", i)
-		}
-		if row.Evaluated != want.Evaluated {
-			t.Fatalf("row %d Evaluated = %d, want %d", i, row.Evaluated, want.Evaluated)
-		}
-	}
-}
-
-func TestRankPrunes(t *testing.T) {
-	fullReq := fixtureRequest()
-	fullRanking, err := compare.Rank(fullReq)
-	if err != nil {
-		t.Fatalf("full Rank: %v", err)
-	}
-	all := fullRanking.Rows
-	firstFenrir := slices.IndexFunc(all, func(r compare.Row) bool { return r.FrameID == fenrirFrameID })
-
-	cases := []struct {
-		name        string
-		topPerFrame int
-		top         int
-		want        []compare.Row
-	}{
-		{"top_per_frame=1, top=0", 1, 0, []compare.Row{all[0], all[firstFenrir]}},
-		{"top_per_frame=0, top=3", 0, 3, all[:3]},
-		{"top_per_frame=2, top=3", 2, 3, []compare.Row{all[0], all[1], all[firstFenrir]}},
-		{"top_per_frame=1, top=1", 1, 1, all[:1]},
-		{"top_per_frame=0, top=100", 0, 100, all},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			req := fixtureRequest()
-			req.TopPerFrame = tc.topPerFrame
-			req.Top = tc.top
-			ranking, err := compare.Rank(req)
-			if err != nil {
-				t.Fatalf("Rank: %v", err)
-			}
-			if ranking.RowCount != 14 {
-				t.Fatalf("RowCount = %d, want 14", ranking.RowCount)
-			}
-			if ranking.Evaluated != 980 {
-				t.Fatalf("Evaluated = %d, want 980", ranking.Evaluated)
-			}
-			if !reflect.DeepEqual(ranking.Rows, tc.want) {
-				t.Fatalf("pruned rows mismatch")
-			}
-		})
-	}
-}
-
-func TestRankRejectsInvalidRequests(t *testing.T) {
+func TestVisitSetupsRejectsInvalidRequests(t *testing.T) {
 	deepPost, err := parts.NewRigidPost(350, 300, 320, 12, 30)
 	if err != nil {
 		t.Fatal(err)
@@ -437,8 +229,6 @@ func TestRankRejectsInvalidRequests(t *testing.T) {
 			brp := dynPt(-205, 713.1)
 			r.Target = mustFitTarget(&brp, nil, assembly.HandsNone)
 		}, []string{"compare needs a HandGrip target"}},
-		{"negative top per frame", func(r *compare.Request) { r.TopPerFrame = -1 }, []string{"top per frame must be 0 or more, got -1"}},
-		{"negative top", func(r *compare.Request) { r.Top = -1 }, []string{"top must be 0 or more, got -1"}},
 		{"seatpost too deep for a size", func(r *compare.Request) {
 			r.Seatpost = deepPost
 		}, []string{`frame "otso-fenrir-stainless" size "L" fork "lithic_carbon_mountain-495x44" at 0% sag:`}},
@@ -448,7 +238,7 @@ func TestRankRejectsInvalidRequests(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			req := fixtureRequest()
 			tc.mutate(&req)
-			_, err := compare.Rank(req)
+			err := compare.VisitSetups(req, func(*compare.Setup) {})
 			if err == nil {
 				t.Fatal("expected error, got nil")
 			}
@@ -462,9 +252,9 @@ func TestRankRejectsInvalidRequests(t *testing.T) {
 	}
 }
 
-// TestRankRejectsInvalidForkLowerCups checks that MateFrameset's canonical SHIS
+// TestVisitSetupsRejectsInvalidForkLowerCups checks that MateFrameset's canonical SHIS
 // validation rejects every illegal per-fork lower headset cup.
-func TestRankRejectsInvalidForkLowerCups(t *testing.T) {
+func TestVisitSetupsRejectsInvalidForkLowerCups(t *testing.T) {
 	cup := func(std parts.LowerCupStandard, stack float64) parts.LowerCupSetup {
 		return parts.LowerCupSetup{Standard: std, StackMm: stack}
 	}
@@ -486,7 +276,7 @@ func TestRankRejectsInvalidForkLowerCups(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			req := fixtureRequest()
 			req.Frames[0].Forks[tc.forkIdx].LowerCup = tc.lowerCup
-			_, err := compare.Rank(req)
+			err := compare.VisitSetups(req, func(*compare.Setup) {})
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error = %v, want it to contain %q", err, tc.want)
 			}
@@ -494,23 +284,19 @@ func TestRankRejectsInvalidForkLowerCups(t *testing.T) {
 	}
 }
 
-func TestRankUsesForkSag(t *testing.T) {
+func TestVisitSetupsUsesForkSag(t *testing.T) {
 	req := fixtureRequest()
 	req.Frames = req.Frames[:1]
 	req.ForkSagPct[foxForkID] = 25
-	ranking, err := compare.Rank(req)
-	if err != nil {
-		t.Fatal(err)
-	}
 	seen := map[string]float64{}
-	for _, row := range ranking.Rows {
-		seen[row.ForkID] = row.SagPct
+	for _, setup := range visitedSetups(t, req) {
+		seen[setup.ForkID] = setup.SagPercent
 	}
 	if got := seen[foxForkID]; got != 25 {
-		t.Errorf("fork set to 25%% sag ranked at %v%%, want 25", got)
+		t.Errorf("fork set to 25%% sag visited at %v%%, want 25", got)
 	}
 	if got := seen[foxFork51ID]; got != 20 {
-		t.Errorf("fork set to 20%% sag ranked at %v%%, want 20", got)
+		t.Errorf("fork set to 20%% sag visited at %v%%, want 20", got)
 	}
 }
 
@@ -518,36 +304,15 @@ func TestRankUsesForkSag(t *testing.T) {
 func TestMissingForkSagIsRejected(t *testing.T) {
 	req := fixtureRequest()
 	delete(req.ForkSagPct, foxForkID)
-	_, err := compare.Rank(req)
+	err := compare.VisitSetups(req, func(*compare.Setup) {})
 	if err == nil || !strings.Contains(err.Error(), foxForkID) || !strings.Contains(err.Error(), "no seated sag") {
-		t.Errorf("Rank error = %v, want it to name %s as having no seated sag", err, foxForkID)
+		t.Errorf("VisitSetups error = %v, want it to name %s as having no seated sag", err, foxForkID)
 	}
 	coverage := fixtureCoverageRequest(t)
 	delete(coverage.ForkSagPct, foxForkID)
 	_, err = compare.CompareCoverage(coverage)
 	if err == nil || !strings.Contains(err.Error(), foxForkID) || !strings.Contains(err.Error(), "no seated sag") {
 		t.Errorf("CompareCoverage error = %v, want it to name %s as having no seated sag", err, foxForkID)
-	}
-}
-
-func TestRankUsesForkLowerCup(t *testing.T) {
-	req := fixtureRequest()
-	req.Frames = req.Frames[:1]
-	req.Frames[0].Forks[0].LowerCup = parts.LowerCupSetup{Standard: parts.LowerCupZS44, StackMm: 4}
-	req.Frames[0].Forks[1].LowerCup = parts.LowerCupSetup{Standard: parts.LowerCupEC44, StackMm: 12}
-	ranking, err := compare.Rank(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	seen := map[string]float64{}
-	for _, row := range ranking.Rows {
-		seen[row.ForkID] = row.Build.Placement().Settings.LowerCupMm
-	}
-	if got := seen[krampusForkID]; got != 4 {
-		t.Errorf("straight fork cup stack = %v, want 4", got)
-	}
-	if got := seen[foxForkID]; got != 12 {
-		t.Errorf("tapered fork cup stack = %v, want 12", got)
 	}
 }
 

@@ -251,6 +251,16 @@ func (r CoverageRequest) validate() ([]polarCenter, error) {
 	return centers, validatePruning(r.TopPerFrame, r.Top)
 }
 
+func validatePruning(topPerFrame, top int) error {
+	if topPerFrame < 0 {
+		return fmt.Errorf("top per frame must be 0 or more, got %d", topPerFrame)
+	}
+	if top < 0 {
+		return fmt.Errorf("top must be 0 or more, got %d", top)
+	}
+	return nil
+}
+
 func coverExpandedRow(req CoverageRequest, item expandedRow, centers []polarCenter, nominalPasses fitPassSet) (CoverageRow, error) {
 	fs, err := item.mate(req.Wheels, req.UpperStackMm, req.MaxSpacersMm)
 	if err != nil {

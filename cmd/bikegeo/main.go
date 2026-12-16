@@ -94,7 +94,7 @@ func runCompare(compareFrames func() []compare.Frame, args []string, stdin io.Re
 		return 2
 	}
 	parsed.Request.Frames = compareFrames()
-	placed, err := query.SelectCompareSetups(parsed.Request)
+	placed, err := query.SelectCompareSetups(parsed.Request, parsed.Limits)
 	if err != nil {
 		stderr.Printf("Error: %v\n", err)
 		return 2

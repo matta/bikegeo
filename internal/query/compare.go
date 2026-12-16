@@ -38,6 +38,8 @@ type ResolvedCompare struct {
 	BrpTarget  pose.Point
 	GripTarget pose.Point
 	Request    compare.Request
+	// Limits cut the compared rows.
+	Limits CompareLimits
 }
 
 // CompareResult is a catalog-resolved comparison readout for CLI JSON output.
@@ -75,7 +77,7 @@ func (c Compare) Resolve() (ResolvedCompare, error) {
 	}
 	resolveSaddleTopPitch(c.Settings.SaddleTopPitchDeg, &errs)
 	sags := resolveSagPct(c.Settings.SagPct, SuspensionForks(), &errs)
-	topPerFrame, top := c.Limit.resolve(1, 0, &errs)
+	perFrame, total := c.Limit.resolve(1, 0, &errs)
 	brp, grip := c.Target.points()
 	target := resolveFitTarget(&brp, &grip, &c.Target.Hands, &errs)
 	if err := errs.Err(); err != nil {
@@ -88,8 +90,6 @@ func (c Compare) Resolve() (ResolvedCompare, error) {
 	request.SaddleTopPitchDeg = c.Settings.SaddleTopPitchDeg
 	request.Frames = CatalogFrames()
 	request.Target = target
-	request.TopPerFrame = topPerFrame
-	request.Top = top
 	return ResolvedCompare{
 		Query:      c,
 		Post:       post,
@@ -97,6 +97,7 @@ func (c Compare) Resolve() (ResolvedCompare, error) {
 		BrpTarget:  brp,
 		GripTarget: grip,
 		Request:    request,
+		Limits:     CompareLimits{PerFrame: perFrame, Total: total},
 	}, nil
 }
 

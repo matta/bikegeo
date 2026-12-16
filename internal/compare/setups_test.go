@@ -41,11 +41,9 @@ func setupRequests() map[string]compare.Request {
 		return req
 	}
 	return map[string]compare.Request{
-		"every row at a rear limit":   fixtureRequest(),
-		"reached and hands out":       withTarget(-205, 713.1, 505, 726),
-		"height out of range":         withTarget(-205, 1400, 505, 726),
-		"limits are ignored":          func() compare.Request { r := fixtureRequest(); r.TopPerFrame, r.Top = 1, 1; return r }(),
-		"negative limits are ignored": func() compare.Request { r := fixtureRequest(); r.TopPerFrame, r.Top = -1, -1; return r }(),
+		"every row at a rear limit": fixtureRequest(),
+		"reached and hands out":     withTarget(-205, 713.1, 505, 726),
+		"height out of range":       withTarget(-205, 1400, 505, 726),
 	}
 }
 

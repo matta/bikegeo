@@ -24,15 +24,23 @@ type PlacedSetup struct {
 	Build fit.Build
 }
 
+// CompareLimits cut a comparison's list of rows. Each limit of 0 means no
+// limit, and a negative limit is an error.
+type CompareLimits struct {
+	// PerFrame is the most rows kept for each frame.
+	PerFrame int
+	// Total is the most rows kept in the whole list.
+	Total int
+}
+
 // SelectCompareSetups returns the result of the comparison req describes,
 // best first. Each frame, size, and fork at its sag contributes its best
-// setup, and req's limits then cut the list: TopPerFrame caps the setups for
-// each frame and Top caps the whole list, where 0 means no limit. To find
-// them it visits every setup of every row on one thread and hands each to
-// internal/clause, which drops a setup as soon as it can no longer be in the
-// result. Only the setups left at the end are placed.
-func SelectCompareSetups(req compare.Request) ([]PlacedSetup, error) {
-	selection, err := newCompareSetupSelection(req.TopPerFrame, req.Top)
+// setup, and limits then cut the list. To find them it visits every setup of
+// every row on one thread and hands each to internal/clause, which drops a
+// setup as soon as it can no longer be in the result. Only the setups left at
+// the end are placed.
+func SelectCompareSetups(req compare.Request, limits CompareLimits) ([]PlacedSetup, error) {
+	selection, err := newCompareSetupSelection(limits)
 	if err != nil {
 		return nil, err
 	}
@@ -154,21 +162,20 @@ func compareSetupOrder(c compareSetupColumns) []clause.OrderKey[compare.Setup] {
 }
 
 // newCompareSetupSelection starts a selection of the comparison's rows: the
-// best setup of each frame, size, fork, and sag, at most topPerFrame of them
-// for each frame, and at most top overall. A limit of 0 means no limit.
-func newCompareSetupSelection(topPerFrame, top int) (*clause.Selection[compare.Setup], error) {
+// best setup of each frame, size, fork, and sag, cut by limits.
+func newCompareSetupSelection(limits CompareLimits) (*clause.Selection[compare.Setup], error) {
 	columns := newCompareSetupColumns()
 	q := clause.Query[compare.Setup]{
 		Order:    compareSetupOrder(columns),
 		Grouping: []clause.Column[compare.Setup]{columns.frameID, columns.sizeName, columns.forkID, columns.forkSagPercent},
 	}
-	// internal/clause keeps no rows for a limit of 0, but a request's limit of 0
-	// means no limit, so a 0 leaves the limit unset.
-	if topPerFrame != 0 {
-		q.PerGroup = &clause.GroupLimit[compare.Setup]{Columns: []clause.Column[compare.Setup]{columns.frameID}, Rows: topPerFrame}
+	// internal/clause keeps no rows for a limit of 0, but a comparison's limit
+	// of 0 means no limit, so a 0 leaves the limit unset.
+	if limits.PerFrame != 0 {
+		q.PerGroup = &clause.GroupLimit[compare.Setup]{Columns: []clause.Column[compare.Setup]{columns.frameID}, Rows: limits.PerFrame}
 	}
-	if top != 0 {
-		q.Limit = &top
+	if limits.Total != 0 {
+		q.Limit = &limits.Total
 	}
 	return newCompareSetupTable().Select(q)
 }
