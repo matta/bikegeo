@@ -75,14 +75,22 @@ func referenceForkBuilds(t *testing.T, b ResolvedBike, offered []BikeForkOption,
 func TestFitAcrossForksMatchesExhaustiveReference(t *testing.T) {
 	stems := catalog.StemOptions()
 	oval := standardOval()
+	// A rigid fork and two suspension forks at different sags.
+	mixedForks := []string{"lithic_carbon_mountain-495x44", "sid_d1_110", "fox34_120-534x44"}
 	for _, tc := range []struct {
-		name   string
-		forks  int // 0 offers every fork
-		stems  []fit.StemOption
-		limits []int
+		name         string
+		forkIDs      []string
+		stems        []fit.StemOption
+		spacerStepMm float64
+		limits       []int
+		everyBuild   bool // also keep all builds, all but one, and more than there are
 	}{
-		{"every fork, every stem", 0, stems, []int{1, 2, 3, 4, 5, 6, 7, 9, 25}},
-		{"three forks, a few stems, exhaustive", 3, stems[:12], []int{1, 5, 11, 84, 501, 504, 600}},
+		// One fork alone, since a build its search drops too early can otherwise
+		// go unnoticed behind better builds of other forks. The catalog's spacer
+		// step puts many builds nearly the same distance from the target.
+		{"one fork, every stem", []string{"fox36_sl_120"}, stems, catalog.SpacerStepMm, []int{1, 2, 3, 4, 5, 6, 7, 9, 25}, false},
+		{"mixed forks, every stem", mixedForks, stems, 4, []int{1, 2, 3, 4, 5, 6, 7, 9, 25}, false},
+		{"mixed forks, a few stems", mixedForks, stems[:12], 4, []int{1, 5, 11, 84}, true},
 	} {
 		for _, withBRP := range []bool{true, false} {
 			b := defaultBikeWithForkSags()
@@ -90,9 +98,11 @@ func TestFitAcrossForksMatchesExhaustiveReference(t *testing.T) {
 				b.BrpTarget = nil
 			}
 			target := b.FitTarget()
-			offered := b.ForkOptions()
-			if tc.forks > 0 {
-				offered = offered[:tc.forks]
+			offered := slices.DeleteFunc(b.ForkOptions(), func(o BikeForkOption) bool {
+				return !slices.Contains(tc.forkIDs, o.ForkOption.ID())
+			})
+			if len(offered) != len(tc.forkIDs) {
+				t.Fatalf("the frame offers %d of the forks %v", len(offered), tc.forkIDs)
 			}
 			offered = twinForkOptions(offered)
 			installed, err := b.Frame.InstalledFrame(b.Size)
@@ -101,7 +111,7 @@ func TestFitAcrossForksMatchesExhaustiveReference(t *testing.T) {
 			}
 			front := fit.FrontOptions{
 				Stems:        tc.stems,
-				SpacerStepMm: catalog.SpacerStepMm,
+				SpacerStepMm: tc.spacerStepMm,
 				Handlebar:    b.Bar.Part,
 			}
 			build, err := b.Assemble()
@@ -109,7 +119,11 @@ func TestFitAcrossForksMatchesExhaustiveReference(t *testing.T) {
 				t.Fatal(err)
 			}
 			all := referenceForkBuilds(t, b, offered, target, oval, front)
-			for _, limit := range tc.limits {
+			limits := tc.limits
+			if tc.everyBuild {
+				limits = append(slices.Clone(limits), len(all)-1, len(all), len(all)+1)
+			}
+			for _, limit := range limits {
 				got, err := b.fitAcrossForks(installed, offered, build.Saddle(), target, oval, front, limit)
 				if err != nil {
 					t.Fatal(err)
