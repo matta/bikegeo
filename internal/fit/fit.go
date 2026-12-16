@@ -840,8 +840,7 @@ func (l SpacerLadder) At(index int) float64 {
 	l.requireValid()
 	if index < 0 || index > l.last {
 		// The message leaves out the index and the limit because formatting them
-		// makes At too big to inline. Calling a separate function that formats them
-		// barely fits the compiler's limit, so a small edit could undo it unnoticed.
+		// makes At too big to inline, even through a call to a separate function.
 		panic("fit: spacer ladder index out of range")
 	}
 	return min(float64(index)*l.stepMm, l.maxMm)
