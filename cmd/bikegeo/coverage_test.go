@@ -4,16 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"maps"
 	"math"
-	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -75,9 +72,13 @@ func withAnchor(q query.Coverage, anchor document.Optional[query.CoverageAnchor]
 	return q
 }
 
-// coverageRaw returns q as the dotted query the CLI takes.
+// coverageRaw returns q as JSON that the CLI reads on stdin.
 func coverageRaw(q query.Coverage) string {
-	return document.Flatten(q).Encode()
+	b, err := document.MarshalJSON(q)
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
 }
 
 // coverageFrames keeps two Fenrir sizes with a rigid fork and a suspension
@@ -104,7 +105,7 @@ func coverageFenrirFrames(forkIDs ...string) []compare.Frame {
 func coverageJSON(t *testing.T, raw string, frames func() []compare.Frame) []byte {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	if code := runWith(frames, []string{"coverage", raw}, nil, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+	if code := runWith(frames, []string{"coverage", "-"}, strings.NewReader(raw), &stdout, &stderr); code != 0 || stderr.Len() != 0 {
 		t.Fatalf("coverage %q: exit %d, stderr %q", raw, code, stderr.String())
 	}
 	if !strings.HasPrefix(stdout.String(), "{\n  \"") {
@@ -508,7 +509,7 @@ func TestRunCoverageFiltersHookForksBeforeFitting(t *testing.T) {
 	q := coverageFit()
 	q.Filter.Fork = []string{"rigid"}
 	var stdout, stderr bytes.Buffer
-	if code := runWith(frames, []string{"coverage", coverageRaw(q)}, nil, &stdout, &stderr); code != 0 {
+	if code := runWith(frames, []string{"coverage", "-"}, strings.NewReader(coverageRaw(q)), &stdout, &stderr); code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, stderr.String())
 	}
 	var result coverageWireResult
@@ -672,7 +673,7 @@ func TestRunCoverageForkFilterCanMatchNoBuilds(t *testing.T) {
 func TestRunCoverageAnchorMissingFromRequestedFrames(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	q := withAnchor(coverageFit(), coverageAnchorOf("XL", coverageSuspension))
-	if code := runWith(coverageFrames, []string{"coverage", coverageRaw(q)}, nil, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "names no row") {
+	if code := runWith(coverageFrames, []string{"coverage", "-"}, strings.NewReader(coverageRaw(q)), &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "names no row") {
 		t.Errorf("missing anchor row: exit %d, stdout %q, stderr %q; want exit 1 with an anchor error", code, stdout.String(), stderr.String())
 	}
 }
@@ -680,7 +681,7 @@ func TestRunCoverageAnchorMissingFromRequestedFrames(t *testing.T) {
 func TestRunCoverageInternalFailure(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	noFrames := func() []compare.Frame { return nil }
-	if code := runWith(noFrames, withStartingQueryArgs([]string{"coverage"}), nil, &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "at least one frame") {
+	if code := runWith(noFrames, []string{"coverage", "-"}, strings.NewReader(coverageRaw(query.StartCoverage())), &stdout, &stderr); code != 1 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "at least one frame") {
 		t.Errorf("no frames: exit %d, stdout %q, stderr %q; want exit 1 with an error", code, stdout.String(), stderr.String())
 	}
 }
@@ -835,28 +836,7 @@ func TestRunCoverageTargetFitParityWithBike(t *testing.T) {
 	}
 }
 
-// coverageTOML writes values as a TOML document of dotted keys. A filter or
-// landmark key becomes an array, and text fields are quoted.
-func coverageTOML(values url.Values) string {
-	var doc strings.Builder
-	for _, key := range slices.Sorted(maps.Keys(values)) {
-		items := make([]string, len(values[key]))
-		for i, value := range values[key] {
-			if _, err := strconv.ParseFloat(value, 64); err != nil || strings.HasPrefix(key, "filter.") || strings.HasPrefix(key, "anchor.") {
-				value = strconv.Quote(value)
-			}
-			items[i] = value
-		}
-		value := items[0]
-		if strings.HasPrefix(key, "filter.") || strings.HasPrefix(key, "landmarks.") {
-			value = "[" + strings.Join(items, ", ") + "]"
-		}
-		fmt.Fprintf(&doc, "%s = %s\n", key, value)
-	}
-	return doc.String()
-}
-
-// A TOML file, the same TOML on stdin, and the dotted query all give the same
+// A TOML file, a JSON file, TOML on stdin, and JSON on stdin all give the same
 // readout.
 func TestRunCoverageReadsFileAndStdin(t *testing.T) {
 	q := withAnchor(coverageAnchorFit(), coverageSIDAnchor())
@@ -865,8 +845,25 @@ func TestRunCoverageReadsFileAndStdin(t *testing.T) {
 	q.Scenarios = document.Some("nominal")
 	q.Order = document.Some("anchor_overlap")
 	q.Limit.Rows = document.Some(3)
-	dotted := document.Flatten(q)
-	doc := coverageTOML(dotted)
+
+	var tomlBuf bytes.Buffer
+	if err := document.Write(&tomlBuf, q); err != nil {
+		t.Fatal(err)
+	}
+	jsonDoc, err := document.MarshalJSON(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dir := t.TempDir()
+	tomlPath := filepath.Join(dir, "coverage.toml")
+	jsonPath := filepath.Join(dir, "coverage.json")
+	if err := os.WriteFile(tomlPath, tomlBuf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(jsonPath, jsonDoc, 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	run := func(name string, args []string, stdin io.Reader) string {
 		t.Helper()
@@ -876,16 +873,15 @@ func TestRunCoverageReadsFileAndStdin(t *testing.T) {
 		}
 		return out.String()
 	}
-	want := run("dotted", []string{"coverage", dotted.Encode()}, nil)
-	path := filepath.Join(t.TempDir(), "coverage.toml")
-	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
-		t.Fatal(err)
+	want := run("toml file", []string{"coverage", tomlPath}, nil)
+	if got := run("json file", []string{"coverage", jsonPath}, nil); got != want {
+		t.Errorf("JSON file readout differs from TOML file's")
 	}
-	if got := run("file", []string{"coverage", path}, nil); got != want {
-		t.Errorf("file readout differs from the dotted query's")
+	if got := run("toml stdin", []string{"coverage", "-"}, bytes.NewReader(tomlBuf.Bytes())); got != want {
+		t.Errorf("TOML stdin readout differs from TOML file's")
 	}
-	if got := run("stdin", []string{"coverage", "-"}, strings.NewReader(doc)); got != want {
-		t.Errorf("stdin readout differs from the dotted query's")
+	if got := run("json stdin", []string{"coverage", "-"}, bytes.NewReader(jsonDoc)); got != want {
+		t.Errorf("JSON stdin readout differs from TOML file's")
 	}
 
 	var out, errOut bytes.Buffer
@@ -898,15 +894,6 @@ func TestRunCoverageReadsFileAndStdin(t *testing.T) {
 	if code != 2 || !strings.Contains(errOut.String(), "misplaced") {
 		t.Errorf("stdin misplaced section: exit %d, stderr %q; want 2 naming misplaced", code, errOut.String())
 	}
-}
-
-func mustUnflatten(t *testing.T, values url.Values) map[string]any {
-	t.Helper()
-	tree, err := document.Unflatten(values)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return tree
 }
 
 // TestRunCoverageUncertaintyJSONShape checks which fields only an uncertainty
@@ -928,9 +915,7 @@ func TestRunCoverageUncertaintyJSONShape(t *testing.T) {
 	anchoredNominal := withAnchor(coverageFit(), coverageAnchorOf("M", coverageRigidFork))
 	explicitNominal := anchoredNominal
 	explicitNominal.Scenarios = document.Some("nominal")
-	// A blank scenarios value reads as unset, which only the text form can say.
-	blankScenarios := coverageRaw(anchoredNominal) + "&scenarios="
-	for _, raw := range []string{coverageRaw(anchoredNominal), coverageRaw(explicitNominal), blankScenarios} {
+	for _, raw := range []string{coverageRaw(anchoredNominal), coverageRaw(explicitNominal)} {
 		w := decode(raw)
 		if len(w.Builds) == 0 || len(w.Anchor) == 0 {
 			t.Fatalf("%q: got %d builds and anchor %v, want both", raw, len(w.Builds), w.Anchor)

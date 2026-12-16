@@ -60,7 +60,7 @@ func (c queryCommand) handleFlag(args []string, stdout, stderr *cliout.Writer) (
 
 // usageLine is the command's syntax.
 func (c queryCommand) usageLine() string {
-	return "Usage: bikegeo " + c.name + " " + c.flagsUsage + "[query | file | -]"
+	return "Usage: bikegeo " + c.name + " " + c.flagsUsage + "<file | ->"
 }
 
 const helpWidth = 78
@@ -74,7 +74,7 @@ func (c queryCommand) help() string {
 	if c.flagsHelp != "" {
 		out.WriteString(c.flagsHelp + "\n\n")
 	}
-	out.WriteString(wrap("The query is a TOML file, \"-\" to read TOML from stdin, or a URL-encoded dotted query (any argument containing \"=\"; a leading \"?\" is ignored). A dotted key is a field's path below, and TOML tables nest the same paths. --example prints a complete query, with the fields it leaves unset as comments.", "") + "\n\n")
+	out.WriteString(wrap("The query is a TOML or JSON file, or \"-\" to read TOML or JSON from stdin. Each field path below names nested TOML tables or JSON objects. --example prints a complete TOML query, with the fields it leaves unset as comments.", "") + "\n\n")
 	out.WriteString("Fields:\n")
 	for _, field := range ref.Fields {
 		out.WriteString("\n" + fieldHeading(field) + "\n")
@@ -104,7 +104,7 @@ func fieldHeading(field query.FieldReference) string {
 	kind := string(field.Kind)
 	switch {
 	case field.Repeated:
-		kind = "list of " + kind + "s, repeat the key"
+		kind = "list of " + kind + "s"
 	case field.Keyed:
 		kind += " per key"
 	}

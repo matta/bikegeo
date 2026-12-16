@@ -18,15 +18,11 @@ func runCoverage(compareFrames func() []compare.Frame, args []string, stdin io.R
 	if handled, code := coverageCommand.handleFlag(args, stdout, stderr); handled {
 		return code
 	}
-	if len(args) > 1 {
+	if len(args) != 1 {
 		stderr.Println(coverageCommand.usageLine())
 		return 2
 	}
-	arg := ""
-	if len(args) == 1 {
-		arg = args[0]
-	}
-	tree, err := readDocument(arg, stdin)
+	tree, err := readDocument(args[0], stdin)
 	if err != nil {
 		stderr.Printf("Error: %v\n", err)
 		return 2

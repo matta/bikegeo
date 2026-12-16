@@ -7,11 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
-	"fmt"
 	"io"
-	"net/url"
 	"os"
-	"strings"
 
 	"github.com/matta/bikegeo/internal/cliout"
 	"github.com/matta/bikegeo/internal/compare"
@@ -21,9 +18,9 @@ import (
 )
 
 const usage = `Usage:
-  bikegeo compare [query | file | -]
-  bikegeo coverage [query | file | -]
-  bikegeo bike [--svg <file>] [--view bike|seat|stem] [query | file | -]
+  bikegeo compare <file | ->
+  bikegeo coverage <file | ->
+  bikegeo bike [--svg <file>] [--view bike|seat|stem] <file | ->
   bikegeo <compare | coverage | bike> --help     fields, with their meaning
   bikegeo <compare | coverage | bike> --example  a complete starting query
 `
@@ -67,15 +64,11 @@ func runCompare(compareFrames func() []compare.Frame, args []string, stdin io.Re
 	if handled, code := compareCommand.handleFlag(args, stdout, stderr); handled {
 		return code
 	}
-	if len(args) > 1 {
+	if len(args) != 1 {
 		stderr.Println(compareCommand.usageLine())
 		return 2
 	}
-	arg := ""
-	if len(args) == 1 {
-		arg = args[0]
-	}
-	tree, err := readDocument(arg, stdin)
+	tree, err := readDocument(args[0], stdin)
 	if err != nil {
 		stderr.Printf("Error: %v\n", err)
 		return 2
@@ -106,22 +99,13 @@ func runCompare(compareFrames func() []compare.Frame, args []string, stdin io.Re
 	return 0
 }
 
-// readDocument reads a query document's tree from the one argument a query
-// command takes: "-" reads TOML from stdin, an argument containing "=" (or
-// none) is a dotted URL query, and anything else names a TOML file.
+// readDocument reads a TOML or JSON query document from the one argument a
+// query command takes: "-" reads from stdin, and anything else names a file.
 func readDocument(arg string, stdin io.Reader) (map[string]any, error) {
-	switch {
-	case arg == "-":
+	if arg == "-" {
 		return document.Read(stdin)
-	case arg == "" || strings.Contains(arg, "="):
-		values, err := url.ParseQuery(strings.TrimPrefix(arg, "?"))
-		if err != nil {
-			return nil, fmt.Errorf("invalid query: %w", err)
-		}
-		return document.Unflatten(values)
-	default:
-		return document.ReadFile(arg)
 	}
+	return document.ReadFile(arg)
 }
 
 func runBike(args []string, stdin io.Reader, stdout, stderr *cliout.Writer) int {
@@ -167,15 +151,11 @@ func runBike(args []string, stdin io.Reader, stdout, stderr *cliout.Writer) int 
 		}
 	}
 	rest := fs.Args()
-	if len(rest) > 1 {
+	if len(rest) != 1 {
 		stderr.Println(bikeCommand.usageLine())
 		return 2
 	}
-	arg := ""
-	if len(rest) == 1 {
-		arg = rest[0]
-	}
-	tree, err := readDocument(arg, stdin)
+	tree, err := readDocument(rest[0], stdin)
 	if err != nil {
 		stderr.Printf("Error: %v\n", err)
 		return 2

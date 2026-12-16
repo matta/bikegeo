@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -159,15 +160,22 @@ func TestExampleRoundTrips(t *testing.T) {
 					commented = append(commented, strings.TrimPrefix(table+"."+match[1], "."))
 				}
 			}
-			// A leaf with no key in the flat form is an unset Optional, when it
-			// is not a list or a map, which may be empty.
-			set := document.Flatten(start)
+			// A leaf absent from the JSON encoding is an unset Optional, when
+			// it is not a list or a map, which may be empty.
+			rawJSON, err := document.MarshalJSON(start)
+			if err != nil {
+				t.Fatal(err)
+			}
+			jsonTree, err := document.ReadJSON(bytes.NewReader(rawJSON))
+			if err != nil {
+				t.Fatal(err)
+			}
 			var unset []string
 			for _, field := range document.Fields(start) {
 				if field.Kind == document.KindSection || field.Keyed || field.Repeated {
 					continue
 				}
-				if _, ok := set[field.Path]; !ok {
+				if !hasTreePath(jsonTree, field.Path) {
 					unset = append(unset, field.Path)
 				}
 			}
@@ -194,4 +202,18 @@ func TestReadmeShowsBikeExample(t *testing.T) {
 	if !strings.Contains(string(readme), "```toml\n"+example+"```") {
 		t.Error("README.md does not hold the output of bikegeo bike --example; paste it in")
 	}
+}
+
+func hasTreePath(tree map[string]any, path string) bool {
+	parts := strings.Split(path, ".")
+	cur := tree
+	for _, seg := range parts[:len(parts)-1] {
+		next, ok := cur[seg].(map[string]any)
+		if !ok {
+			return false
+		}
+		cur = next
+	}
+	_, ok := cur[parts[len(parts)-1]]
+	return ok
 }
