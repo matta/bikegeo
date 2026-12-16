@@ -77,7 +77,7 @@ deadcode:
 	if [ -n "$$out" ]; then echo "$$out"; echo "deadcode -test: unreachable functions found"; exit 1; fi
 
 test:
-	go test -v ./...
+	go test ./...
 
 # Reject machine-local file:// URIs in Markdown files; use relative paths.
 md-links:
