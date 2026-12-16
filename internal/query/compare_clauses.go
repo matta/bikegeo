@@ -51,9 +51,23 @@ func SelectCompareSetups(req compare.Request) ([]PlacedSetup, error) {
 	return placed, nil
 }
 
+// The name of each setup column. No query text, output, or page shows them.
+const (
+	frameIDColumn           = "frame.id"
+	sizeNameColumn          = "size.name"
+	forkIDColumn            = "fork.id"
+	forkSagPercentColumn    = "fork.sag_pct"
+	brpAngleMissSizeColumn  = "brp.angle_miss_size_deg"
+	brpHeightMissSizeColumn = "brp.height_miss_size_mm"
+	gripRadiusColumn        = "grip_r"
+	spacersColumn           = "spacers_mm"
+	stemLengthColumn        = "stem.length_mm"
+	stemAngleSizeColumn     = "stem.angle_size_deg"
+	stemAngleColumn         = "stem.angle_deg"
+)
+
 // compareSetupColumns are the columns the comparison's order and grouping
-// read from a setup. Their names are internal: no query text, output, or page
-// shows them.
+// read from a setup.
 type compareSetupColumns struct {
 	frameID, sizeName, forkID, forkSagPercent clause.Column[compare.Setup]
 	brpAngleMissSize, brpHeightMissSize       clause.Column[compare.Setup]
@@ -63,17 +77,17 @@ type compareSetupColumns struct {
 
 func newCompareSetupColumns() compareSetupColumns {
 	return compareSetupColumns{
-		frameID:  clause.NewTextColumn("frame.id", func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.FrameID) }),
-		sizeName: clause.NewTextColumn("size.name", func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.SizeName) }),
-		forkID:   clause.NewTextColumn("fork.id", func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.ForkID) }),
-		forkSagPercent: clause.NewNumberColumn("fork.sag_pct", func(s *compare.Setup) clause.Optional[float64] {
+		frameID:  clause.NewTextColumn(frameIDColumn, func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.FrameID) }),
+		sizeName: clause.NewTextColumn(sizeNameColumn, func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.SizeName) }),
+		forkID:   clause.NewTextColumn(forkIDColumn, func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.ForkID) }),
+		forkSagPercent: clause.NewNumberColumn(forkSagPercentColumn, func(s *compare.Setup) clause.Optional[float64] {
 			return clause.Present(s.SagPercent)
 		}),
 		// For the reached and hands-out-of-range outcomes the saddle reached
 		// the BRP target, so the angle miss is 0. When the height is out of
 		// range, no seatpost position reaches the target's height, so there is
 		// no angle to miss by, and the figure is missing rather than 0.
-		brpAngleMissSize: clause.NewNumberColumn("brp.angle_miss_size_deg", func(s *compare.Setup) clause.Optional[float64] {
+		brpAngleMissSize: clause.NewNumberColumn(brpAngleMissSizeColumn, func(s *compare.Setup) clause.Optional[float64] {
 			switch s.Status {
 			case fit.StatusReached, fit.StatusHandsOutOfRange:
 				return clause.Present(0.0)
@@ -86,7 +100,7 @@ func newCompareSetupColumns() compareSetupColumns {
 		}),
 		// A saddle held off the target's angle still sits at the target's
 		// height, so a rear limit has no height miss: 0.
-		brpHeightMissSize: clause.NewNumberColumn("brp.height_miss_size_mm", func(s *compare.Setup) clause.Optional[float64] {
+		brpHeightMissSize: clause.NewNumberColumn(brpHeightMissSizeColumn, func(s *compare.Setup) clause.Optional[float64] {
 			switch s.Status {
 			case fit.StatusReached, fit.StatusHandsOutOfRange, fit.StatusRearLimit:
 				return clause.Present(0.0)
@@ -95,13 +109,13 @@ func newCompareSetupColumns() compareSetupColumns {
 			}
 			panic(fmt.Sprintf("query: invalid fit status %q", s.Status))
 		}),
-		gripRadius: clause.NewNumberColumn("grip_r", func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.GripRadius) }),
-		spacers:    clause.NewNumberColumn("spacers_mm", func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.SpacersMm) }),
-		stemLength: clause.NewNumberColumn("stem.length_mm", func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.StemLengthMm) }),
-		stemAngleSize: clause.NewNumberColumn("stem.angle_size_deg", func(s *compare.Setup) clause.Optional[float64] {
+		gripRadius: clause.NewNumberColumn(gripRadiusColumn, func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.GripRadius) }),
+		spacers:    clause.NewNumberColumn(spacersColumn, func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.SpacersMm) }),
+		stemLength: clause.NewNumberColumn(stemLengthColumn, func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.StemLengthMm) }),
+		stemAngleSize: clause.NewNumberColumn(stemAngleSizeColumn, func(s *compare.Setup) clause.Optional[float64] {
 			return clause.Present(math.Abs(float64(s.StemAngleDeg)))
 		}),
-		stemAngle: clause.NewNumberColumn("stem.angle_deg", func(s *compare.Setup) clause.Optional[float64] {
+		stemAngle: clause.NewNumberColumn(stemAngleColumn, func(s *compare.Setup) clause.Optional[float64] {
 			return clause.Present(float64(s.StemAngleDeg))
 		}),
 	}
