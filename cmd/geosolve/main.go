@@ -35,9 +35,32 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return cliout.ExitCode(solve(args, out, errOut), out, errOut)
 }
 
-// solve parses args, solves the chosen survey, prints its report, and returns
-// the exit code.
+// solve solves the survey args ask for, prints its report, and returns the
+// exit code.
 func solve(args []string, stdout, stderr *cliout.Writer) int {
+	req, ok := readArguments(args, stderr)
+	if !ok {
+		return 2
+	}
+	solved, err := solveSurvey(req.frameMode, req.options)
+	if err != nil {
+		stderr.Printf("geosolve: reconcile error: %v\n", err)
+		return 2
+	}
+	return solved.print(req.format, req.showObservations, stdout, stderr)
+}
+
+// request is what the command line asks for.
+type request struct {
+	frameMode        fenrir.FrameMode
+	options          survey.SolveOptions
+	format           string // text, json, or toml
+	showObservations bool
+}
+
+// readArguments parses args and checks them and the catalog that every survey
+// draws on. When one is invalid it says why on stderr and returns false.
+func readArguments(args []string, stderr *cliout.Writer) (request, bool) {
 	fs := flag.NewFlagSet("geosolve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 
@@ -64,15 +87,15 @@ func solve(args []string, stdout, stderr *cliout.Writer) int {
 	}
 
 	if err := fs.Parse(flagArgs); err != nil {
-		return 2
+		return request{}, false
 	}
 	if *format != "text" && *format != "json" && *format != "toml" {
 		stderr.Printf("invalid --format %q (want text, json, or toml)\n", *format)
-		return 2
+		return request{}, false
 	}
 	if len(posArgs) > 1 {
 		stderr.Printf("usage: geosolve [fenrir|fenrir-catalog|fenrir-free] [flags]\n")
-		return 2
+		return request{}, false
 	}
 
 	target := "fenrir"
@@ -82,36 +105,63 @@ func solve(args []string, stdout, stderr *cliout.Writer) int {
 
 	if *format == "toml" && target != "fenrir" && target != "fenrir-fork" {
 		stderr.Println("geosolve: TOML export needs the coupled Fenrir survey")
-		return 2
+		return request{}, false
 	}
 	if err := catalog.Check(); err != nil {
 		stderr.Printf("geosolve: %v\n", err)
-		return 2
+		return request{}, false
 	}
 
-	var (
-		model *survey.Model
-		err   error
-	)
+	req := request{
+		options: survey.SolveOptions{
+			BlunderThreshold:   *blunderThreshold,
+			SuggestNext:        *suggestNext,
+			DisableAutoExclude: *noAutoExclude,
+		},
+		format:           *format,
+		showObservations: *showObs,
+	}
 	switch target {
 	case "fenrir", "fenrir-fork":
-		model = fenrir.BuildSurvey(fenrir.FrameForkCoupled)
+		req.frameMode = fenrir.FrameForkCoupled
 	case "fenrir-catalog":
-		model = fenrir.BuildSurvey(fenrir.FrameCatalog)
+		req.frameMode = fenrir.FrameCatalog
 	case "fenrir-free":
-		model = fenrir.BuildSurvey(fenrir.FrameFree)
+		req.frameMode = fenrir.FrameFree
 	default:
 		stderr.Printf("geosolve: unknown survey %q (want fenrir, fenrir-catalog, or fenrir-free)\n", target)
-		return 2
+		return request{}, false
 	}
+	return req, true
+}
 
-	rep := survey.Solve(model, survey.SolveOptions{
-		BlunderThreshold:   *blunderThreshold,
-		SuggestNext:        *suggestNext,
-		DisableAutoExclude: *noAutoExclude,
-	})
+// solvedSurvey is a survey's result, which can be printed in any format.
+type solvedSurvey struct {
+	report         *survey.Report
+	reconciliation *fenrir.ReconciliationReport // nil unless the survey converged
+}
 
-	if *format == "toml" {
+// solveSurvey solves the Fenrir survey for mode. It also reconciles a converged
+// report with the catalog, which adds flags to the report, so that printing the
+// result changes nothing.
+func solveSurvey(mode fenrir.FrameMode, options survey.SolveOptions) (solvedSurvey, error) {
+	rep := survey.Solve(fenrir.BuildSurvey(mode), options)
+	if rep.Status != survey.StatusConverged {
+		return solvedSurvey{report: rep}, nil
+	}
+	rec, err := fenrir.Reconcile(rep)
+	if err != nil {
+		return solvedSurvey{}, err
+	}
+	rec.FlagDisagreements(rep)
+	return solvedSurvey{report: rep, reconciliation: rec}, nil
+}
+
+// print writes the result in format and returns the exit code. showObs adds
+// every observation to the text format.
+func (s solvedSurvey) print(format string, showObs bool, stdout, stderr *cliout.Writer) int {
+	rep, rec := s.report, s.reconciliation
+	if format == "toml" {
 		if rep.Status != survey.StatusConverged {
 			stderr.Printf("geosolve: cannot export %s survey\n", rep.Status)
 			return rep.Status.ExitCode()
@@ -123,17 +173,7 @@ func solve(args []string, stdout, stderr *cliout.Writer) int {
 		return 0
 	}
 
-	var rec *fenrir.ReconciliationReport
-	if rep.Status == survey.StatusConverged {
-		rec, err = fenrir.Reconcile(rep)
-		if err != nil {
-			stderr.Printf("geosolve: reconcile error: %v\n", err)
-			return 2
-		}
-		rec.FlagDisagreements(rep)
-	}
-
-	if *format == "json" {
+	if format == "json" {
 		payload := combinedJSON{Report: rep, Legend: rep.Legend(true), Reconciliation: rec}
 		enc, mErr := json.MarshalIndent(payload, "", "  ")
 		if mErr != nil {
@@ -145,7 +185,7 @@ func solve(args []string, stdout, stderr *cliout.Writer) int {
 	}
 
 	stdout.Print(rep.FormatText())
-	if *showObs && len(rep.Observations) > 0 {
+	if showObs && len(rep.Observations) > 0 {
 		stdout.Println("\nAll Observations:")
 		for _, o := range rep.Observations {
 			stdout.Printf("  - %-16s [%-16s]: meas=%8.2f | pred=%8.2f | diff=%+7.2f (σ=%.2f, w=%+6.2fσ, red=%.2f) %s\n",
@@ -156,7 +196,7 @@ func solve(args []string, stdout, stderr *cliout.Writer) int {
 		stdout.Print(rec.FormatText())
 	}
 	stdout.Println("\nLegend")
-	legend := rep.Legend(*showObs)
+	legend := rep.Legend(showObs)
 	if len(legend) == 0 {
 		stdout.Println("  No measurement IDs in this report.")
 	} else {

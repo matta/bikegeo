@@ -4,62 +4,80 @@ import (
 	"bytes"
 	"encoding/json"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/BurntSushi/toml"
+	"github.com/matta/bikegeo/internal/cliout"
 	"github.com/matta/bikegeo/internal/measurements"
 	"github.com/matta/bikegeo/internal/survey"
+	"github.com/matta/bikegeo/internal/survey/fenrir"
 )
 
-func TestCLIBuiltinFenrirModes(t *testing.T) {
-	for _, mode := range []string{"fenrir", "fenrir-catalog", "fenrir-free"} {
-		t.Run(mode, func(t *testing.T) {
-			var out, errBuf bytes.Buffer
-			code := run([]string{mode, "--suggest-next"}, &out, &errBuf)
-			if code != 0 {
-				t.Fatalf("mode %s exited %d: stderr=%s out=%s", mode, code, errBuf.String(), out.String())
-			}
-			if !strings.Contains(out.String(), "Status: CONVERGED") {
-				t.Errorf("expected CONVERGED in text output, got:\n%s", out.String())
-			}
-		})
+// solvedWithSuggestions solves each survey as --suggest-next does. Solving takes
+// nearly all the time these tests need, so the tests share one solve per survey.
+var solvedWithSuggestions = map[string]func() (solvedSurvey, error){
+	"fenrir":         solveOnce(fenrir.FrameForkCoupled),
+	"fenrir-catalog": solveOnce(fenrir.FrameCatalog),
+	"fenrir-free":    solveOnce(fenrir.FrameFree),
+}
+
+func solveOnce(mode fenrir.FrameMode) func() (solvedSurvey, error) {
+	return sync.OnceValues(func() (solvedSurvey, error) {
+		return solveSurvey(mode, survey.SolveOptions{SuggestNext: true})
+	})
+}
+
+// printShared prints a shared solve with every observation.
+func printShared(t *testing.T, name, format string) string {
+	t.Helper()
+	solved, err := solvedWithSuggestions[name]()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out, errBuf bytes.Buffer
+	if code := solved.print(format, true, cliout.New(&out), cliout.New(&errBuf)); code != 0 {
+		t.Fatalf("%s as %s exited %d: %s", name, format, code, &errBuf)
+	}
+	return out.String()
+}
+
+// TestReadArguments checks which survey and options each command line chooses.
+func TestReadArguments(t *testing.T) {
+	defaults := survey.SolveOptions{BlunderThreshold: 3} // as geosolve -h states
+	changed := survey.SolveOptions{BlunderThreshold: 1, SuggestNext: true, DisableAutoExclude: true}
+	coupled := request{frameMode: fenrir.FrameForkCoupled, options: defaults, format: "text"}
+	for args, want := range map[string]request{
+		"":                             coupled,
+		"fenrir":                       coupled,
+		"fenrir-fork":                  coupled,
+		"fenrir-catalog --format json": {frameMode: fenrir.FrameCatalog, options: defaults, format: "json"},
+		"--blunder-threshold 1 --suggest-next --no-auto-exclude --observations fenrir-free": {
+			frameMode: fenrir.FrameFree, options: changed, format: "text", showObservations: true,
+		},
+	} {
+		var errBuf bytes.Buffer
+		if got, ok := readArguments(strings.Fields(args), cliout.New(&errBuf)); !ok || got != want {
+			t.Errorf("%q read as %+v, want %+v (stderr=%s)", args, got, want, &errBuf)
+		}
 	}
 }
 
-func TestCLIJSONOutputAndUnknownTarget(t *testing.T) {
+func TestUnknownTargetExits2(t *testing.T) {
 	var out, errBuf bytes.Buffer
-	code := run([]string{"fenrir-catalog", "--format", "json"}, &out, &errBuf)
-	if code != 0 {
-		t.Fatalf("expected exit 0, got %d (stderr=%s)", code, errBuf.String())
-	}
-	var parsed map[string]any
-	if err := json.Unmarshal(out.Bytes(), &parsed); err != nil {
-		t.Fatalf("invalid JSON output: %v\n%s", err, out.String())
-	}
-	if parsed["status"] != "converged" {
-		t.Fatalf("status = %v, want converged", parsed["status"])
-	}
-
-	out.Reset()
-	errBuf.Reset()
 	if code := run([]string{"nope"}, &out, &errBuf); code != 2 {
 		t.Fatalf("unknown target exited %d, want 2", code)
 	}
 }
 
 func TestMeasurementLegend(t *testing.T) {
-	for _, target := range []string{"", "fenrir-fork", "fenrir-catalog", "fenrir-free"} {
-		args := []string{"--suggest-next", "--observations"}
-		if target != "" {
-			args = append(args, target)
-		}
-		var out, diagnostic bytes.Buffer
-		if run(args, &out, &diagnostic) != 0 {
-			t.Fatal(diagnostic.String())
-		}
-		body, legend, ok := strings.Cut(out.String(), "\nLegend\n")
+	for target := range solvedWithSuggestions {
+		body, legend, ok := strings.Cut(printShared(t, target, "text"), "\nLegend\n")
 		if !ok || !strings.Contains(body, "Frame & Fork Agreement") {
 			t.Fatal("missing final legend")
+		}
+		if !strings.Contains(body, "Status: CONVERGED") {
+			t.Errorf("expected CONVERGED in text output, got:\n%s", body)
 		}
 		rows := strings.Split(strings.TrimSpace(legend), "\n")[1:]
 		last := ""
@@ -70,13 +88,12 @@ func TestMeasurementLegend(t *testing.T) {
 			}
 			last = fields[0]
 		}
-		out.Reset()
-		if run(append(args, "--format=json"), &out, &diagnostic) != 0 {
-			t.Fatal(diagnostic.String())
-		}
 		var payload combinedJSON
-		if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+		if err := json.Unmarshal([]byte(printShared(t, target, "json")), &payload); err != nil {
 			t.Fatal(err)
+		}
+		if payload.Status != survey.StatusConverged {
+			t.Errorf("status = %v, want converged", payload.Status)
 		}
 		check := func(id string) {
 			if payload.Legend[id] == "" || !strings.Contains(legend, "  "+id+" ") {
@@ -115,9 +132,11 @@ func TestMeasurementLegend(t *testing.T) {
 	}
 }
 
+// TestDefaultLegendOmitsHiddenObservations also covers the whole program, from
+// its arguments to its exit code.
 func TestDefaultLegendOmitsHiddenObservations(t *testing.T) {
 	var out, errors bytes.Buffer
-	if run(nil, &out, &errors) != 0 {
+	if run([]string{"fenrir", "--format", "text"}, &out, &errors) != 0 {
 		t.Fatal(errors.String())
 	}
 	_, legend, ok := strings.Cut(out.String(), "\nLegend\n")
@@ -126,48 +145,18 @@ func TestDefaultLegendOmitsHiddenObservations(t *testing.T) {
 	}
 }
 
-// TestShortfallReportedWithoutSuggestNext checks that a plain run, without
-// --suggest-next, lists outputs short of their need instead of saying the
-// precision goals are met. A low blunder threshold excludes enough readings
-// on the free-frame survey to leave some output short; which one depends on
-// the readings.
-func TestShortfallReportedWithoutSuggestNext(t *testing.T) {
-	for _, args := range [][]string{
-		{"fenrir-free", "--blunder-threshold", "1"},
-		{"fenrir-free", "--blunder-threshold", "1", "--suggest-next"},
-	} {
-		var out, errBuf bytes.Buffer
-		if code := run(args, &out, &errBuf); code != 0 {
-			t.Fatalf("%v exited %d: %s", args, code, errBuf.String())
-		}
-		text := out.String()
-		if strings.Contains(text, "You can stop measuring") || !strings.Contains(text, "Outputs Short of Needed Precision:\n  - ") {
-			t.Errorf("%v: shortfall not reported:\n%s", args, text)
-		}
-	}
-}
-
 func TestCLIExportsCoupledFenrirLandmarks(t *testing.T) {
-	var stdout, stderr bytes.Buffer
-	if code := run([]string{"fenrir", "--format", "toml"}, &stdout, &stderr); code != 0 {
-		t.Fatalf("geosolve export exited %d: %s", code, &stderr)
-	}
 	var exported struct {
 		RestingA2cMm float64                  `toml:"resting_fork_a2c_mm"`
 		BRP          measurements.Coordinates `toml:"static_brp_mm"`
 		Grip         measurements.Coordinates `toml:"static_grip_mm"`
 		ClampToGrip  measurements.Coordinates `toml:"static_clamp_to_grip_mm"`
 	}
-	if _, err := toml.Decode(stdout.String(), &exported); err != nil {
+	if _, err := toml.Decode(printShared(t, "fenrir", "toml"), &exported); err != nil {
 		t.Fatal(err)
 	}
-	stdout.Reset()
-	stderr.Reset()
-	if code := run([]string{"fenrir", "--format", "json"}, &stdout, &stderr); code != 0 {
-		t.Fatalf("geosolve JSON exited %d: %s", code, &stderr)
-	}
 	var solved survey.Report
-	if err := json.Unmarshal(stdout.Bytes(), &solved); err != nil {
+	if err := json.Unmarshal([]byte(printShared(t, "fenrir", "json")), &solved); err != nil {
 		t.Fatal(err)
 	}
 	for _, field := range []struct {

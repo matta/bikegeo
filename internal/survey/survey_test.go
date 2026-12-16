@@ -1,6 +1,8 @@
 package survey_test
 
 import (
+	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -176,8 +178,10 @@ func TestThreeDimensionalPlaneAndSteerRecovery(t *testing.T) {
 	m.OutputPointXY(survey.NewDefinition("hb", "center of the handlebar tube 80 mm in from the cut end, seen from the side with the steering straight"), hb)
 	m.OutputParam(survey.NewDefinition("glass_yaw", "Angle of the workshop window in plan view relative to a plane square to the bicycle."), "deg", glassYawDeg)
 	m.OutputParam(survey.NewDefinition("steer_right", "steer right"), "deg", steerRightDeg)
+	m.OutputParam(survey.NewDefinition("glass_bb", "Distance from the workshop window to the bottom bracket."), "mm", glassOffset)
+	m.NeedPrecision("glass_bb", 0.1, "test need")
 
-	rep := survey.Solve(m, survey.SolveOptions{})
+	rep := survey.Solve(m, survey.SolveOptions{SuggestNext: true, CandidateSigmaMm: 0.5})
 	if rep.Status != survey.StatusConverged {
 		t.Fatalf("solve failed: %s (%s)", rep.Status, rep.Message)
 	}
@@ -192,6 +196,11 @@ func TestThreeDimensionalPlaneAndSteerRecovery(t *testing.T) {
 	}
 	if !near(rep.Outputs["steer_right"].Value, 1.60, 0.01) {
 		t.Errorf("steer_right = %.3f, want 1.60", rep.Outputs["steer_right"].Value)
+	}
+
+	// BRP is the only touchable point not yet read from the glass.
+	if label := fmt.Sprintf("plane(glass -> brp) [~%.0f mm]", glassTrue.SignedDistance(brpTrue)); !strings.Contains(rep.FormatText(), label) {
+		t.Errorf("report lacks %q:\n%s", label, rep.FormatText())
 	}
 
 	jsonOut, err := rep.FormatJSON()
@@ -304,26 +313,30 @@ func TestSuggestedSigmaMatchesResolve(t *testing.T) {
 	check(cand, survey.Solve(m, survey.SolveOptions{}))
 }
 
-// TestIndirectSurfaceAndRuledOut checks that an untouchable center can be a
-// suggested endpoint, that a surface point sits at its declared offset, and
-// that ruled-out points and pairs never appear in suggestions or retakes.
-func TestIndirectSurfaceAndRuledOut(t *testing.T) {
-	m := survey.NewModel("indirect")
+// shortfallSurvey builds a survey with outputs short of their needed
+// precision, an indirect point, ruled-out readings, and two blunders.
+func shortfallSurvey() *survey.Model {
+	m := survey.NewModel("shortfall")
 	bb := survey.NewPointRef("bb", "center of the bottom bracket")
 	a := survey.NewPointRef("a", "point a")
 	b := survey.NewPointRef("b", "point b")
 	c := survey.NewPointRef("c", "point c")
 	d := survey.NewPointRef("d", "point d")
 	e := survey.NewPointRef("e", "point e, not yet read from bb")
+	f := survey.NewPointRef("f", "point f, level with bb and behind it")
 	aTop := survey.NewPointRef("a_top", "top edge of a")
+	// Not a tape endpoint, so a report names it only as a way to reach bb.
+	bbShell := survey.NewPointRef("bb_shell", "face of the bottom bracket shell")
 	m.AddFixedPoint(bb, 0, 0, 0, false)
 	m.AddCenterPoint(e, 150, 150, true)
 	m.AddCenterPoint(a, 400, 0, true)
 	m.AddCenterPoint(b, 200, 300, true)
 	m.AddCenterPoint(c, -300, 100, true)
 	m.AddCenterPoint(d, -100, 400, true)
+	m.AddCenterPoint(f, -200, 0, true)
+	m.AddFixedPoint(bbShell, 0, 0, 34, false)
 	m.AddSurfacePoint(aTop, a, survey.AxisY, 10)
-	m.MarkIndirect(bb, "read to both sides and combine")
+	m.MarkIndirect(bb, "read to both sides and combine", bbShell)
 	m.ObserveDist(survey.NewDefinition("m1", "bb to a"), bb, a, 400.0, 1.0, 0, "bb to a")
 	m.ObserveDist(survey.NewDefinition("m2", "bb to b"), bb, b, 360.6, 1.0, 0, "bb to b")
 	m.ObserveDist(survey.NewDefinition("m3", "a to b"), a, b, 360.6, 1.0, 0, "a to b")
@@ -334,20 +347,129 @@ func TestIndirectSurfaceAndRuledOut(t *testing.T) {
 	m.ObserveDelta(survey.NewDefinition("m8", "d height"), survey.AxisY, bb, d, 400, 2.0, 0, "d height")
 	m.ObserveDist(survey.NewDefinition("m9", "a to e"), a, e, 291.5, 1.0, 0, "a to e")
 	m.ObserveDist(survey.NewDefinition("m10", "b to e"), b, e, 158.1, 1.0, 0, "b to e")
+	m.ObserveDist(survey.NewDefinition("f_dist", "bb to f"), bb, f, 200, 1.0, 0, "bb to f")
+	m.ObserveDelta(survey.NewDefinition("f_height", "f height"), survey.AxisY, bb, f, 0, 1.0, 0, "f height")
+	m.ObserveDelta(survey.NewDefinition("f_level", "a to f height"), survey.AxisY, a, f, 0, 1.0, 0, "a to f height")
+	m.ObserveHeadingXY(survey.NewDefinition("f_heading", "heading from bb to f"), bb, f, -172, 0.5, "bb to f heading")
+	m.ObserveHeadingXY(survey.NewDefinition("top_heading", "heading from a_top to f"), aTop, f, 172, 0.5, "a_top to f heading")
 	m.OutputPointXY(survey.NewDefinition("b_pos", "position of b"), b)
 	m.OutputPointXY(survey.NewDefinition("d_pos", "position of d"), d)
 	m.OutputPointXY(survey.NewDefinition("e_pos", "position of e"), e)
+	m.OutputPointXY(survey.NewDefinition("f_pos", "position of f"), f)
 	m.NeedPrecision("b_pos.x", 0.5, "test need")
 	m.NeedPrecision("d_pos.x", 0.5, "test need")
 	m.NeedPrecision("e_pos.x", 0.5, "test need")
 	m.NeedPrecision("e_pos.y", 0.5, "test need")
+	m.NeedPrecision("f_pos.y", 0.5, "test need")
 	m.RuleOutPoint(c, "c removed")
 	m.RuleOutPair(b, d, "b to d blocked")
+	return m
+}
 
+// TestShortfallReported checks that a report with outputs short of their
+// needed precision lists them, with or without suggested readings, instead of
+// saying that measuring can stop.
+func TestShortfallReported(t *testing.T) {
+	const heading = "\nOutputs Short of Needed Precision:\n  - b_pos.x: σ "
+	plain := survey.Solve(shortfallSurvey(), survey.SolveOptions{}).FormatText()
+	suggesting := survey.Solve(shortfallSurvey(), survey.SolveOptions{SuggestNext: true}).FormatText()
+	for _, text := range []string{plain, suggesting} {
+		if !strings.Contains(text, heading) || strings.Contains(text, "You can stop measuring") {
+			t.Errorf("shortfall not reported:\n%s", text)
+		}
+	}
+	for _, want := range []string{
+		"retake(m2) [σ 1.00]: σ → ",
+		"retake(f_heading) [σ 0.50, excluded as a blunder]: σ → ",
+		"  - bb: read to both sides and combine\n      touchable nearby: bb_shell\n",
+	} {
+		if !strings.Contains(suggesting, want) {
+			t.Errorf("report lacks %q:\n%s", want, suggesting)
+		}
+	}
+}
+
+// TestExcludedHeadingsWrap checks that excluded heading readings near ±180° are
+// judged by the short way around.
+func TestExcludedHeadingsWrap(t *testing.T) {
+	blunders := survey.Solve(shortfallSurvey(), survey.SolveOptions{}).Blunders
+	if len(blunders) != 2 || blunders[0].ID != "top_heading" || blunders[1].ID != "f_heading" || !blunders[0].Excluded || !blunders[1].Excluded {
+		t.Fatalf("blunders = %+v, want top_heading and f_heading excluded", blunders)
+	}
+	// f is 600 mm behind a_top and 10 mm lower, a heading of -179.05°, which is
+	// 8.95° past the reading of 172°. From bb, f's heading of 180° is 8° short
+	// of the reading of -172°.
+	if !near(blunders[0].Residual, 8.95, 0.01) || !near(blunders[1].Residual, -8, 0.01) {
+		t.Errorf("residuals = %.3f° and %.3f°, want 8.95° and -8°", blunders[0].Residual, blunders[1].Residual)
+	}
+	// f's height comes from one reading with σ 1 mm and one through a with
+	// σ √2 mm, so its σ is √(2/3) mm. At 200 mm from bb that is 0.234° of
+	// heading, and the redundancy is 0.5²/(0.5² + 0.234²) = 0.820. The heading's
+	// jump from 180° to -180° at f must not count as uncertainty.
+	if !near(blunders[1].Redundancy, 0.820, 0.002) {
+		t.Errorf("f_heading redundancy = %.3f, want 0.820", blunders[1].Redundancy)
+	}
+}
+
+// TestLegendDefinesEachList checks that the legend defines exactly the IDs in
+// each of a report's lists when that list is the only one.
+func TestLegendDefinesEachList(t *testing.T) {
+	rep := survey.Solve(shortfallSurvey(), survey.SolveOptions{SuggestNext: true})
+	if len(rep.SuggestedNext) != 8 {
+		t.Errorf("%d new readings suggested, want the limit of 8", len(rep.SuggestedNext))
+	}
+	listedIDs := func(r *survey.Report) (ids []string) {
+		candidates := append(slices.Clone(r.SuggestedNext), r.Retakes...)
+		for _, g := range r.NeedGaps {
+			ids = append(ids, g.Output)
+			candidates = append(candidates, g.Helpers...)
+		}
+		for _, ruledOut := range r.RuledOut {
+			ids = append(ids, ruledOut.IDs...)
+		}
+		for _, c := range candidates {
+			ids = append(ids, c.A)
+			if c.B != "" {
+				ids = append(ids, c.B)
+			}
+			for _, e := range c.Effects {
+				ids = append(ids, e.Output)
+			}
+			if slices.Contains(c.Indirect, "bb") {
+				ids = append(ids, "bb_shell")
+			}
+		}
+		slices.Sort(ids)
+		return slices.Compact(ids)
+	}
+
+	empty := *rep
+	empty.Outputs, empty.Blunders, empty.LowRedundancy = nil, nil, nil
+	empty.SuggestedNext, empty.Retakes, empty.RuledOut, empty.NeedGaps = nil, nil, nil, nil
+	suggested, retakes, ruledOut, gaps := empty, empty, empty, empty
+	suggested.SuggestedNext, retakes.Retakes, ruledOut.RuledOut, gaps.NeedGaps = rep.SuggestedNext, rep.Retakes, rep.RuledOut, rep.NeedGaps
+	for name, only := range map[string]survey.Report{
+		"new readings": suggested, "retakes": retakes, "ruled out": ruledOut, "need gaps": gaps,
+	} {
+		legend := only.Legend(false)
+		maps.DeleteFunc(legend, func(_, description string) bool { return description == "" })
+		if got, want := slices.Sorted(maps.Keys(legend)), listedIDs(&only); len(got) == 0 || !slices.Equal(got, want) {
+			t.Errorf("%s: legend defines %q, want %q", name, got, want)
+		}
+	}
+}
+
+// TestIndirectSurfaceAndRuledOut checks that an untouchable center can be a
+// suggested endpoint, that a surface point sits at its declared offset, and
+// that ruled-out points and pairs never appear in suggestions or retakes.
+func TestIndirectSurfaceAndRuledOut(t *testing.T) {
+	m := shortfallSurvey()
 	rep := survey.Solve(m, survey.SolveOptions{SuggestNext: true})
 	if rep.Status != survey.StatusConverged {
 		t.Fatalf("status = %s (%s)", rep.Status, rep.Message)
 	}
+	aTop, _ := m.PointByName("a_top")
+	a, _ := m.PointByName("a")
 	top, center := rep.Scene.Point(aTop), rep.Scene.Point(a)
 	if !near(top.X(), center.X(), 1e-9) || !near(top.Y()-center.Y(), 10, 1e-9) {
 		t.Errorf("a_top = (%.3f, %.3f), want 10 mm above a (%.3f, %.3f)", top.X(), top.Y(), center.X(), center.Y())
