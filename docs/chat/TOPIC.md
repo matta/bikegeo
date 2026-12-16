@@ -6,3 +6,7 @@ assess the architectural complexity costs of maintaining the URI and web form co
 I am primarily interested in architectural cleanliness, reductions in accidental complexity, architectural maleability, avoiding wasted work.
 
 I'd love to eventually make the web UI a richer experience. The current form based stuff is klunky.
+
+I find cramming requests into URI args in the current design to be klunky and conceptually odd.
+
+I would love an option that allows for a seamless port of the core back to Rust...still waiting to find a reason to scratch that itch.
