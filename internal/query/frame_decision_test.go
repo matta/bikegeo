@@ -299,7 +299,9 @@ func realisticSag(sagPct float64) bool { return sagPct >= 15 && sagPct <= 25 }
 
 // frameSizeCoverage covers one frame size at question 1's fit with forks at
 // their entry sag and each sweep's fork at each of its sags. Rows are keyed by
-// fork ID, or by sweep label for swept forks.
+// fork ID, or by sweep label for swept forks. Callers read only each row's
+// geometry, saddle range, and whether it reaches the fit itself, none of which
+// the spacing of the fits sampled around it changes, so it samples few.
 func frameSizeCoverage(t *testing.T, brp pose.Point, frameID, size string, forkIDs []string, sweeps []sagSweep) map[string]compare.CoverageRow {
 	t.Helper()
 	q := query.StartCoverage()
@@ -340,6 +342,7 @@ func frameSizeCoverage(t *testing.T, brp pose.Point, frameID, size string, forkI
 	}
 	frame.Forks = forks
 	parsed.Request.Frames = []compare.Frame{frame}
+	parsed.Request.Neighborhood = mustNeighborhood(t, 1, 10)
 	result, err := compare.CompareCoverage(parsed.Request)
 	if err != nil {
 		t.Fatal(err)
@@ -367,9 +370,15 @@ func frameCockpits(t *testing.T, brp pose.Point, frameID, size, fork, sag string
 		}
 		sagPct = document.Some(pct)
 	}
-	result, err := querytest.MustResolveBike(t, frameCockpitsQuery(brp, frameID, size, fork, sagPct)).Evaluate(math.MaxInt32)
+	// Builds that reach the fit rank first. Keeping every build is slow, since
+	// each is inserted in rank order.
+	const limit = 1000
+	result, err := querytest.MustResolveBike(t, frameCockpitsQuery(brp, frameID, size, fork, sagPct)).Evaluate(limit)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if n := len(result.Builds.Builds); n == 0 || n == limit && result.Builds.Builds[n-1].Status() == fit.StatusReached {
+		t.Fatalf("%s %s, %s: the first %d builds may leave out some that reach the fit", frameID, size, fork, n)
 	}
 	cockpits := make(map[[2]float64][]float64)
 	for _, build := range result.Builds.Builds {
