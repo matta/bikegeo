@@ -1,0 +1,121 @@
+Do the next thing: land one small piece of the current phase, tell me about it,
+and stop. I'll review it by hand and we'll talk it over before I ask for the
+next one. Commits on main are authorized once I accept your offer below. Don't
+push. Anything I write alongside this prompt steers which piece you pick.
+
+**Check your model first, before reading anything else.** Planning needs a model
+in a tier above Opus, such as Fable. If you are Opus, Sonnet, Haiku, or anything
+else below that tier, or you can't tell which model you are, stop. Reply only
+with which model you are and that I should switch with `/model` and ask again.
+Don't plan, and don't hand the planning to a subagent. Go on only if I've said
+in this conversation that your model is fine for this.
+
+You are the planner. Spend yourself on choosing the piece, settling its design,
+and checking the result. Sonnet or Opus should write most of the code.
+
+## Find the next thing
+
+- The current phase is the first one in docs/TAKE_FROM_V2.md section 4 not
+  marked DONE. Its design doc's "Order of work" says what comes next. Check
+  `git log` and the code too, and believe them over the doc.
+- If the working tree has uncommitted changes, ask me about them first.
+- If the phase has no design doc, the next thing is to plan the phase with me,
+  with no code.
+- If a review the design calls for is due, that review and its fixes are the
+  next thing. Once a phase's last review is done, mark the phase DONE.
+
+## Choose a piece I can review
+
+- Take one to three commits that make sense together. Aim for a few hundred
+  changed lines that I have to read closely. Recorded test data, generated
+  files, and mechanical renames don't count, but put them in commits of their
+  own when they would bury the rest.
+- One commit is plenty when it has a lot in it to think about.
+- A commit in the design doc may be too big for this. Split it into steps that
+  each pass every check, such as: add the new code and its tests beside the
+  old, switch callers over, delete the old.
+- Look ahead as far as it helps you pick a good piece, up to about eight
+  commits. My review may change what follows, so keep the later ones to a line
+  each.
+
+## Ask or decide
+
+- **Ask before you make the offer** when this piece depends on something the
+  design leaves open and the choice would be expensive to undo, or when it names
+  a package, query key, or output field. Ask one question at a time, with your
+  recommendation. Leave questions that only affect later pieces for later.
+- **Decide the rest yourself,** and list in your report the choices I might
+  have made differently.
+- **Stop and tell me** when a pinned result or visible behavior changes in a
+  way the design doesn't list, when the design doesn't fit the code, or when
+  the piece is turning out much bigger than you said. Leave main at the last
+  good commit, and describe what is uncommitted.
+
+## Offer it to me
+
+In a few lines, say what you're taking, where you'll stop, and who should write
+it. Recommend one of these, with the reason, and wait for my reply:
+
+- **A Sonnet subagent** when your brief can settle every design choice, so what
+  remains is careful work with tests that show whether it's right.
+- **An Opus subagent** when the implementer will have to make real judgments
+  about structure, the geometry, or tricky tests.
+- **You, right away,** when a subagent isn't worth its overhead: the brief would
+  be about as long as the change, or you have already read nearly everything
+  the change needs.
+
+Reviews and open design questions stay with a model of your own tier.
+
+## Hand it over and check it
+
+- Use one subagent for the whole piece unless its commits have little in common.
+  Later commits reuse what it read for the first. Never run two in the same
+  working tree at once.
+- Set the subagent's model explicitly, because it otherwise inherits yours.
+- Plan only as deep as the brief needs. If you catch yourself reading every file
+  the change touches, you are doing the implementer's work.
+- In the brief, give the goal, the commits in order, the files and line ranges to
+  start from, the decisions already made and why, what must not change, and how
+  to tell it worked. Say that stopping early to report a surprise is a good
+  result. It loads AGENTS.md by itself.
+- Read the diff yourself before you report. Don't pass on the subagent's account
+  of its work unchecked. Send problems back to the same subagent, and fix small
+  ones yourself. Commits I haven't seen yet may be amended.
+- If a Sonnet subagent gets stuck, work out whether the brief or the model fell
+  short before you try again with a better brief or with Opus.
+- If you can't start subagents, give me the brief to paste into a new session.
+
+## Leave the plan ready for a fresh agent
+
+The next request may go to an agent that never saw this conversation. In the
+piece's last commit, update the design doc's "Order of work":
+
+- Mark what landed as DONE.
+- Under the slice in progress, list the commits you expect next, one line each,
+  labeled provisional. Replace the previous agent's list if you have a better
+  one.
+
+## Report, then stop
+
+Keep it short enough to read before the diff:
+
+- What works now that didn't before, in plain English.
+- Each commit, and the order to read the files in, as `file:line`. Point at the
+  parts that most deserve my attention, and say what I can skim.
+- The choices I might quibble with, each with its reason and the alternative,
+  including the ones the subagent made.
+- Who wrote it, and whether that was the right choice for work like this.
+- Anything you skipped, couldn't verify, or found along the way and left alone.
+- The next piece you would take, in a line or two.
+
+## While we talk it over
+
+- A question is only a question. Answer it, and change code only when I ask for
+  a change or agree to one.
+- If you think I'm wrong, say so and why before doing it my way.
+- Make small changes yourself. Send bigger ones to the subagent that wrote the
+  code, which still has the context.
+- Land changes as new commits, so I can see what my comments did.
+- When what we settle changes later work, update the design doc in the same
+  commit, including the provisional list.
+- Don't start the next piece until I ask for it.
