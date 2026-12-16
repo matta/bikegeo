@@ -529,9 +529,9 @@ func TestParseCompareRankAndResolve(t *testing.T) {
 	}
 }
 
-// TestParseCompareDefaultAllFrames ranks every catalog frame. It is the suite's
-// one full-catalog ranking: it checks that every catalog frame ranks, so every
-// other compare test ranks trimmed frames.
+// TestParseCompareDefaultAllFrames ranks every catalog frame and checks that
+// each one ranks. Only it and the temporary TestStartCompareOrderIsUnchanged
+// rank the full catalog; every other compare test ranks trimmed frames.
 func TestParseCompareDefaultAllFrames(t *testing.T) {
 	result := mustRankAndResolve(t, querytest.MustResolveCompare(t, query.StartCompare()))
 	// One row per size and concrete fork a frame accepts, and the best per frame.
