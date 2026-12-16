@@ -347,7 +347,7 @@ Each slice that touches the engine runs a benchmark per target and reports the t
 1. **One pipeline for `/compare`, preserving behavior.** Three commits, so a moved result has one possible cause.
    - **Expected next commits (provisional).** The restructure is too big to review at once, so it lands in steps, each passing every check:
      - **(DONE)** `internal/clause`: order keys, grouping, the per-group and overall limits, and the shuffle of tied rows, over any row type, tested on hand-built rows including each hardware tie-break key. Nothing calls it yet, so `make deadcode` lists it until `/compare` switches over;
-     - the enumeration of setups, the setup columns and outcome ranking today's order and grouping need (in `internal/query`), beside `compare.Rank`, with the differential test;
+     - **(DONE)** the enumeration of setups (`fit.VisitCockpits` and `compare.VisitSetups`), the setup columns and outcome ranking today's order and grouping need (in `internal/query`), beside `compare.Rank`, with the differential test. On the starting query it takes 0.33 s on one thread and allocates nothing per setup (measured, `BenchmarkSelectCompareSetups`, Apple M3);
      - the brute-force test and its small catalog;
      - `/compare` switched to the pipeline, and `compare.Rank` and its worker pool deleted;
      - the architecture review and its fixes, then the `order` key, then removing the counts.

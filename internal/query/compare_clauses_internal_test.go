@@ -1,0 +1,294 @@
+package query
+
+import (
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/matta/bikegeo/internal/clause"
+	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/fit"
+	"github.com/matta/bikegeo/internal/pose"
+)
+
+// These tests hold the setup columns, the outcome ranking, and the order
+// to hand-written setups: no geometry runs, so each one fails only for the
+// rule it names.
+
+// selectSetups offers setups in the order given to a selection with the
+// limits, and returns the rows it keeps, best first.
+func selectSetups(t *testing.T, topPerFrame, top int, setups ...compare.Setup) []compare.Setup {
+	t.Helper()
+	selection, err := newCompareSetupSelection(topPerFrame, top)
+	if err != nil {
+		t.Fatalf("newCompareSetupSelection(%d, %d): %v", topPerFrame, top, err)
+	}
+	for i := range setups {
+		selection.Add(&setups[i])
+	}
+	return selection.Finish()
+}
+
+// plainSetup is one setup of a single frame, size, and fork. Tests change the
+// fields they are about.
+func plainSetup(stemID string) compare.Setup {
+	return compare.Setup{
+		FrameID: "frame", SizeName: "M", ForkID: "fork", SagPercent: 10,
+		Status:       fit.StatusReached,
+		GripRadius:   0.5,
+		SpacersMm:    10,
+		StemID:       stemID,
+		StemLengthMm: 80,
+		StemAngleDeg: 6,
+	}
+}
+
+// assertBestOfPair checks that better is the only setup kept of the pair, which
+// share a frame, size, fork, and sag, whichever of them is offered first.
+// Every selection breaks a tie between peers at random, so a key that is
+// missing leaves each trial a coin flip; many trials make a missing key fail
+// the test every time in practice.
+func assertBestOfPair(t *testing.T, better, worse compare.Setup) {
+	t.Helper()
+	const trials = 32
+	for _, offered := range [][]compare.Setup{{better, worse}, {worse, better}} {
+		for range trials {
+			kept := selectSetups(t, 0, 0, offered...)
+			if len(kept) != 1 || kept[0].StemID != better.StemID {
+				ids := make([]string, len(kept))
+				for i, s := range kept {
+					ids[i] = s.StemID
+				}
+				t.Fatalf("offered %s then %s, kept %v, want only %s", offered[0].StemID, offered[1].StemID, ids, better.StemID)
+			}
+		}
+	}
+}
+
+// TestCompareSetupOrderKeys gives each key of the order two setups that
+// tie on every key before it, with the winner of that key worse on every key
+// after it. A key that is missing, reversed, signed where it ignores sign, or
+// out of place fails its case.
+func TestCompareSetupOrderKeys(t *testing.T) {
+	cases := []struct {
+		name string
+		// edit makes better win this key and worse lose it, and then worse
+		// win every later key.
+		edit func(better, worse *compare.Setup)
+	}{
+		{"BRP angle miss size ignores sign", func(better, worse *compare.Setup) {
+			better.Status, worse.Status = fit.StatusRearLimit, fit.StatusRearLimit
+			better.BRPAngleMissDeg, worse.BRPAngleMissDeg = 1, -2
+			worse.GripRadius, worse.SpacersMm, worse.StemLengthMm, worse.StemAngleDeg = 0.1, 0, 60, 0
+		}},
+		{"BRP height miss size ignores sign", func(better, worse *compare.Setup) {
+			better.Status, worse.Status = fit.StatusHeightOutOfRange, fit.StatusHeightOutOfRange
+			better.BRPHeightMissMm, worse.BRPHeightMissMm = 1, -3
+			worse.GripRadius, worse.SpacersMm, worse.StemLengthMm, worse.StemAngleDeg = 0.1, 0, 60, 0
+		}},
+		{"grip_r", func(better, worse *compare.Setup) {
+			better.GripRadius, worse.GripRadius = 0.2, 0.5
+			worse.SpacersMm, worse.StemLengthMm, worse.StemAngleDeg = 0, 60, 0
+		}},
+		{"spacers", func(better, worse *compare.Setup) {
+			better.SpacersMm, worse.SpacersMm = 0, 5
+			worse.StemLengthMm, worse.StemAngleDeg = 60, 0
+		}},
+		{"stem length", func(better, worse *compare.Setup) {
+			better.StemLengthMm, worse.StemLengthMm = 60, 80
+			worse.StemAngleDeg = 0
+		}},
+		{"stem angle size ignores sign", func(better, worse *compare.Setup) {
+			better.StemAngleDeg, worse.StemAngleDeg = -3, 6
+		}},
+		{"stem angle, positive first", func(better, worse *compare.Setup) {
+			better.StemAngleDeg, worse.StemAngleDeg = 6, -6
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			better, worse := plainSetup("better"), plainSetup("worse")
+			tc.edit(&better, &worse)
+			assertBestOfPair(t, better, worse)
+		})
+	}
+}
+
+func TestCompareSetupOutcomeSortsBeforeEveryKey(t *testing.T) {
+	// Each setup is better on every key than the one before it in outcome
+	// order, so only the outcome puts them in order.
+	statuses := []fit.Status{fit.StatusReached, fit.StatusHandsOutOfRange, fit.StatusRearLimit, fit.StatusHeightOutOfRange}
+	var offered []compare.Setup
+	for i, status := range statuses {
+		s := plainSetup(string(status))
+		s.ForkID = string(status) // each its own group, so every one is kept
+		s.Status = status
+		s.GripRadius = 0.9 - 0.2*float64(i)
+		s.SpacersMm = 20 - 5*float64(i)
+		s.StemLengthMm = 100 - 10*float64(i)
+		offered = append(offered, s)
+	}
+	for rotation := range offered {
+		rotated := slices.Concat(offered[rotation:], offered[:rotation])
+		kept := selectSetups(t, 0, 0, rotated...)
+		if len(kept) != len(statuses) {
+			t.Fatalf("kept %d setups, want %d", len(kept), len(statuses))
+		}
+		for i, s := range kept {
+			if s.Status != statuses[i] {
+				t.Errorf("offered from %s, row %d has outcome %s, want %s", offered[rotation].Status, i, s.Status, statuses[i])
+			}
+		}
+	}
+}
+
+func TestOutcomeRankCoversEveryStatusInOrder(t *testing.T) {
+	statuses := fit.AllStatuses()
+	if len(statuses) == 0 {
+		t.Fatal("no fit statuses")
+	}
+	for i, status := range statuses {
+		if got := outcomeRank(status); got != i {
+			t.Errorf("outcomeRank(%s) = %d, want %d", status, got, i)
+		}
+	}
+	defer func() {
+		if recover() == nil {
+			t.Error("outcomeRank accepted an invalid status")
+		}
+	}()
+	outcomeRank("nonsense")
+}
+
+// TestBRPMissColumnsFollowTheOutcome holds each miss column to the outcome
+// that gives it a value, whatever a hand-written setup stores in the miss
+// fields that outcome does not report.
+func TestBRPMissColumnsFollowTheOutcome(t *testing.T) {
+	t.Run("a height-out-of-range angle miss is missing, not 0", func(t *testing.T) {
+		// Grouping on the column puts missing and 0 in different groups.
+		columns := newCompareSetupColumns()
+		heightOut, reached := plainSetup("height out"), plainSetup("reached")
+		heightOut.Status = fit.StatusHeightOutOfRange
+		heightOut.BRPAngleMissDeg = 4 // not reported for this outcome
+		selection, err := clause.NewTable(func(a, b *compare.Setup) int { return 0 }).Select(clause.Query[compare.Setup]{
+			Grouping: []clause.Column[compare.Setup]{columns.brpAngleMissSize},
+		})
+		if err != nil {
+			t.Fatalf("Select: %v", err)
+		}
+		selection.Add(&heightOut)
+		selection.Add(&reached)
+		if got := len(selection.Finish()); got != 2 {
+			t.Fatalf("kept %d groups, want the missing angle miss apart from a miss of 0", got)
+		}
+	})
+	t.Run("a height-out-of-range angle miss is ignored in the order", func(t *testing.T) {
+		better, worse := plainSetup("better"), plainSetup("worse")
+		better.Status, worse.Status = fit.StatusHeightOutOfRange, fit.StatusHeightOutOfRange
+		better.BRPAngleMissDeg, worse.BRPAngleMissDeg = 9, 1
+		better.BRPHeightMissMm, worse.BRPHeightMissMm = 2, 5
+		assertBestOfPair(t, better, worse)
+	})
+	t.Run("a rear-limit height miss is 0", func(t *testing.T) {
+		better, worse := plainSetup("better"), plainSetup("worse")
+		better.Status, worse.Status = fit.StatusRearLimit, fit.StatusRearLimit
+		better.BRPAngleMissDeg, worse.BRPAngleMissDeg = 2, 2
+		better.BRPHeightMissMm, worse.BRPHeightMissMm = 50, 0 // not reported for this outcome
+		better.GripRadius, worse.GripRadius = 0.2, 0.5
+		assertBestOfPair(t, better, worse)
+	})
+	for _, status := range []fit.Status{fit.StatusReached, fit.StatusHandsOutOfRange} {
+		t.Run(string(status)+" has a miss of 0 on both keys", func(t *testing.T) {
+			better, worse := plainSetup("better"), plainSetup("worse")
+			better.Status, worse.Status = status, status
+			better.BRPAngleMissDeg, worse.BRPAngleMissDeg = pose.Deg(5), 0 // not reported for this outcome
+			better.BRPHeightMissMm, worse.BRPHeightMissMm = 7, 0
+			better.GripRadius, worse.GripRadius = 0.2, 0.5
+			assertBestOfPair(t, better, worse)
+		})
+	}
+}
+
+func TestCompareSetupGroupsAreFrameSizeForkAndSag(t *testing.T) {
+	base := plainSetup("base")
+	cases := []struct {
+		name string
+		edit func(*compare.Setup)
+	}{
+		{"frame", func(s *compare.Setup) { s.FrameID = "other frame" }},
+		{"size", func(s *compare.Setup) { s.SizeName = "L" }},
+		{"fork", func(s *compare.Setup) { s.ForkID = "other fork" }},
+		{"sag", func(s *compare.Setup) { s.SagPercent = 20 }},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name+" separates groups", func(t *testing.T) {
+			other := plainSetup("other")
+			tc.edit(&other)
+			if got := len(selectSetups(t, 0, 0, base, other)); got != 2 {
+				t.Errorf("setups differing only in %s kept %d rows, want 2", tc.name, got)
+			}
+		})
+	}
+	t.Run("stem and spacers do not", func(t *testing.T) {
+		other := plainSetup("other")
+		other.SpacersMm, other.StemLengthMm, other.GripRadius = 5, 60, 0.4
+		if got := len(selectSetups(t, 0, 0, base, other)); got != 1 {
+			t.Errorf("setups of one row kept %d rows, want 1", got)
+		}
+	})
+}
+
+func TestCompareSetupLimits(t *testing.T) {
+	// Frame a has two forks, one of them in two sizes, and frame b has one
+	// fork. The best of the four is a's fork 2, then b's fork, then a's
+	// fork 1 in size M, then a's fork 1 in size L.
+	build := func(frame, fork string, gripRadius float64) compare.Setup {
+		s := plainSetup(frame + "/" + fork)
+		s.FrameID, s.ForkID, s.GripRadius = frame, fork, gripRadius
+		return s
+	}
+	otherSize := build("a", "fork 1 size L", 0.95)
+	otherSize.ForkID, otherSize.SizeName = "fork 1", "L"
+	offered := []compare.Setup{build("a", "fork 1", 0.9), build("b", "fork", 0.5), build("a", "fork 2", 0.1), otherSize}
+	ids := func(setups []compare.Setup) []string {
+		var out []string
+		for _, s := range setups {
+			out = append(out, s.StemID)
+		}
+		return out
+	}
+	cases := []struct {
+		name             string
+		topPerFrame, top int
+		want             []string
+	}{
+		{"0 means no limit of either kind", 0, 0, []string{"a/fork 2", "b/fork", "a/fork 1", "a/fork 1 size L"}},
+		{"per frame", 1, 0, []string{"a/fork 2", "b/fork"}},
+		{"per frame above the count", 3, 0, []string{"a/fork 2", "b/fork", "a/fork 1", "a/fork 1 size L"}},
+		{"per frame counts every size and fork of the frame", 2, 0, []string{"a/fork 2", "b/fork", "a/fork 1"}},
+		{"overall", 0, 2, []string{"a/fork 2", "b/fork"}},
+		{"both", 2, 1, []string{"a/fork 2"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ids(selectSetups(t, tc.topPerFrame, tc.top, offered...)); !slices.Equal(got, tc.want) {
+				t.Errorf("limits (%d per frame, %d overall) kept %v, want %v", tc.topPerFrame, tc.top, got, tc.want)
+			}
+		})
+	}
+	for _, tc := range []struct {
+		name             string
+		topPerFrame, top int
+		clause           clause.Clause
+	}{
+		{"negative per-frame limit", -1, 0, clause.PerGroup},
+		{"negative overall limit", 0, -1, clause.Limit},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := newCompareSetupSelection(tc.topPerFrame, tc.top)
+			if negative, ok := errors.AsType[*clause.NegativeLimitError](err); !ok || negative.Clause != tc.clause {
+				t.Errorf("error = %v, want a *clause.NegativeLimitError for the %s", err, tc.clause)
+			}
+		})
+	}
+}
