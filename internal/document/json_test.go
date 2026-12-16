@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"math"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -298,5 +300,63 @@ func TestMarshalJSONRejectsUnrepresentableValues(t *testing.T) {
 				t.Errorf("MarshalJSON(%s) err = %v, want containing %q", tc.name, err, tc.want)
 			}
 		})
+	}
+}
+
+func TestReadAndReadFileHandleTOMLAndJSON(t *testing.T) {
+	want := complete()
+	jsonBytes, err := document.MarshalJSON(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tomlBuf bytes.Buffer
+	if err := document.Write(&tomlBuf, want); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	jsonPath := filepath.Join(dir, "query.json")
+	tomlPath := filepath.Join(dir, "query.toml")
+	extlessJSON := filepath.Join(dir, "query")
+	if err := os.WriteFile(jsonPath, jsonBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tomlPath, tomlBuf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(extlessJSON, append([]byte("  \n"), jsonBytes...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, load := range map[string]func() (map[string]any, error){
+		"Read JSON": func() (map[string]any, error) {
+			return document.Read(bytes.NewReader(append([]byte("\n\t"), jsonBytes...)))
+		},
+		"Read TOML":       func() (map[string]any, error) { return document.Read(bytes.NewReader(tomlBuf.Bytes())) },
+		"ReadFile .json":  func() (map[string]any, error) { return document.ReadFile(jsonPath) },
+		"ReadFile .toml":  func() (map[string]any, error) { return document.ReadFile(tomlPath) },
+		"ReadFile no ext": func() (map[string]any, error) { return document.ReadFile(extlessJSON) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			tree, err := load()
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got sample
+			if err := document.Decode(tree, &got); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("got %+v, want %+v", got, want)
+			}
+		})
+	}
+
+	// A .json file with non-object JSON gets a JSON error, not a TOML error.
+	badJSON := filepath.Join(dir, "bad.json")
+	if err := os.WriteFile(badJSON, []byte("[1, 2]"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := document.ReadFile(badJSON); err == nil || !strings.Contains(err.Error(), "root must be a JSON object") {
+		t.Errorf("ReadFile(bad.json) = %v, want JSON root error", err)
 	}
 }

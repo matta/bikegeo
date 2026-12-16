@@ -115,6 +115,7 @@ func coverageJSON(t *testing.T, raw string, frames func() []compare.Frame) []byt
 
 type coverageWireBuild struct {
 	query.CoverageBuild
+	BikeQuery json.RawMessage   `json:"bike_query"`
 	BRPReach  json.RawMessage   `json:"brp_reach"`
 	Landmarks []json.RawMessage `json:"landmarks"`
 	Frontier  json.RawMessage   `json:"frontier"`
@@ -277,16 +278,16 @@ func TestRunCoverageAnchorReportsReferenceBuild(t *testing.T) {
 		if build.FitCount != anchor.FitCount || build.Overlap == nil || *build.Overlap != (query.CoverageOverlap{Shared: anchor.FitCount}) {
 			t.Errorf("anchor build has %d fits and overlap %+v, want %d shared and zero exclusive", build.FitCount, build.Overlap, anchor.FitCount)
 		}
-		values, err := url.ParseQuery(build.BikeQuery)
+		tree, err := document.ReadJSON(bytes.NewReader(build.BikeQuery))
 		if err != nil {
 			t.Fatal(err)
 		}
-		bike, err := query.ResolveBike(mustUnflatten(t, values))
+		bike, err := query.ResolveBike(tree)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if bike.Frame.ID != anchor.FrameID || bike.Size.Name != anchor.Size || bike.ForkID != anchor.ForkID || bike.SagPct() != build.Fork.SagPct {
-			t.Errorf("bike_query %q did not rebuild the anchor at %v%% sag", build.BikeQuery, build.Fork.SagPct)
+			t.Errorf("bike_query %s did not rebuild the anchor at %v%% sag", build.BikeQuery, build.Fork.SagPct)
 		}
 	}
 	if anchorRows != 1 {
@@ -329,37 +330,38 @@ func TestRunCoverageBikeQueryRoundTrip(t *testing.T) {
 	if len(result.Builds) == 0 {
 		t.Fatal("coverage returned no builds")
 	}
-	keys := []string{
-		"build.fork", "build.seatpost", "build.spacers_mm", "build.stem", "frame",
-		"settings.fork_options", "settings.grip_oval.major_axis_heading_deg", "settings.grip_oval.semi_major_mm",
-		"settings.grip_oval.semi_minor_mm", "settings.saddle_top_pitch_deg", "size", "target.brp.x_mm", "target.brp.y_mm", "target.grip.x_mm", "target.grip.y_mm", "target.hands",
-	}
+	wantTop := []string{"build", "frame", "settings", "size", "target"}
 	for _, build := range result.Builds {
-		values, err := url.ParseQuery(build.BikeQuery)
+		tree, err := document.ReadJSON(bytes.NewReader(build.BikeQuery))
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("bike_query %s: %v", build.BikeQuery, err)
 		}
-		want := slices.Clone(keys)
-		if !build.Fork.Rigid {
-			want = slices.Sorted(slices.Values(append(want, "settings.sag_pct."+build.ForkID)))
+		if got := slices.Sorted(maps.Keys(tree)); !slices.Equal(got, wantTop) {
+			t.Errorf("bike_query top keys = %v, want %v", got, wantTop)
 		}
-		if got := slices.Sorted(maps.Keys(values)); !slices.Equal(got, want) {
-			t.Errorf("bike_query keys = %v, want %v", got, want)
+		settings, _ := tree["settings"].(map[string]any)
+		sags, hasSags := settings["sag_pct"].(map[string]any)
+		if build.Fork.Rigid {
+			if hasSags {
+				t.Errorf("rigid fork bike_query carried sag_pct = %v, want omitted", sags)
+			}
+		} else if len(sags) != 1 || sags[build.ForkID] == nil {
+			t.Errorf("suspension fork bike_query sag_pct = %v, want only %s", sags, build.ForkID)
 		}
-		bike, err := query.ResolveBike(mustUnflatten(t, values))
+		bike, err := query.ResolveBike(tree)
 		if err != nil {
-			t.Fatalf("bike_query %q: %v", build.BikeQuery, err)
+			t.Fatalf("bike_query %s: %v", build.BikeQuery, err)
 		}
 		if bike.Frame.ID != build.FrameID || bike.Size.Name != build.Size || bike.ForkID != build.ForkID || bike.SagPct() != build.Fork.SagPct {
-			t.Errorf("bike_query %q resolved to %s %s %s at %v%% sag, want %s %s %s at %v%% sag",
+			t.Errorf("bike_query %s resolved to %s %s %s at %v%% sag, want %s %s %s at %v%% sag",
 				build.BikeQuery, bike.Frame.ID, bike.Size.Name, bike.ForkID, bike.SagPct(), build.FrameID, build.Size, build.ForkID, build.Fork.SagPct)
 		}
 		if bike.Post.ID != "setback_25" || bike.AllForkOptions {
-			t.Errorf("bike_query %q should select setback_25 and only the reported fork", build.BikeQuery)
+			t.Errorf("bike_query %s should select setback_25 and only the reported fork", build.BikeQuery)
 		}
 		if bike.BrpTarget == nil || bike.GripTarget == nil || bike.BrpTarget.X() != -219.000123 || bike.BrpTarget.Y() != 713.1 ||
 			bike.GripTarget.X() != 481 || bike.GripTarget.Y() != 726 {
-			t.Errorf("bike_query %q did not preserve the requested target coordinates", build.BikeQuery)
+			t.Errorf("bike_query %s did not preserve the requested target coordinates", build.BikeQuery)
 		}
 	}
 }
@@ -375,11 +377,11 @@ func TestRunCoverageGeometryMatchesBike(t *testing.T) {
 	for _, build := range append(result.Builds, *result.Anchor) {
 		t.Run(build.Size+"/"+build.ForkID, func(t *testing.T) {
 			seen[build.ForkID] = true
-			values, err := url.ParseQuery(build.BikeQuery)
+			tree, err := document.ReadJSON(bytes.NewReader(build.BikeQuery))
 			if err != nil {
 				t.Fatal(err)
 			}
-			bike, err := query.ResolveBike(mustUnflatten(t, values))
+			bike, err := query.ResolveBike(tree)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -797,15 +799,15 @@ func TestRunCoverageTargetFitParityWithBike(t *testing.T) {
 			}
 
 			var stdout, stderr bytes.Buffer
-			if code := runWith(frames, []string{"bike", "?" + b.BikeQuery}, nil, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
-				t.Fatalf("bike %q: exit %d, stderr %q", b.BikeQuery, code, stderr.String())
+			if code := runWith(frames, []string{"bike", "-"}, bytes.NewReader(b.BikeQuery), &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+				t.Fatalf("bike %s: exit %d, stderr %q", b.BikeQuery, code, stderr.String())
 			}
 			var bikeOut bikeParityOut
 			if err := json.Unmarshal(stdout.Bytes(), &bikeOut); err != nil {
 				t.Fatalf("decode bike JSON for %+v: %v", key, err)
 			}
 			if bikeOut.Builds == nil || len(bikeOut.Builds.Builds) == 0 {
-				t.Fatalf("bike %q returned no ranked builds", b.BikeQuery)
+				t.Fatalf("bike %s returned no ranked builds", b.BikeQuery)
 			}
 			top := bikeOut.Builds.Builds[0]
 			seenStatus[top.Status] = true

@@ -187,15 +187,6 @@ func (c ResolvedCompare) BikeForRow(row PlacedSetup) (Bike, error) {
 	return withSettings(q, row.Build.Placement().Settings)
 }
 
-// RowBikeURL returns the /bike URL that inspects one row of the comparison.
-func (c ResolvedCompare) RowBikeURL(row PlacedSetup) (string, error) {
-	b, err := c.BikeForRow(row)
-	if err != nil {
-		return "", err
-	}
-	return "/bike?" + document.Flatten(b).Encode(), nil
-}
-
 // ResolveResult builds the CLI JSON comparison result.
 func (c ResolvedCompare) ResolveResult(placed []PlacedSetup) (CompareResult, error) {
 	rows := make([]CompareRow, len(placed))

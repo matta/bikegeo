@@ -50,6 +50,10 @@ type Bike struct {
 	Settings BikeSettings `json:"settings"`
 }
 
+// MarshalJSON encodes b as null-free JSON through internal/document so unset
+// Optional fields and empty collections are omitted and -0 becomes 0.
+func (b Bike) MarshalJSON() ([]byte, error) { return document.MarshalJSON(b) }
+
 // BikeSetup holds the parts of the build and how they are adjusted. The part
 // choices are required; each adjustment may be unset, taking the value the
 // part choices give it.

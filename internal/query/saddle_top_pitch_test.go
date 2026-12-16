@@ -15,23 +15,38 @@ import (
 const saddleTopPitchPath = "settings.saddle_top_pitch_deg"
 
 func TestSaddleTopPitchIsRequiredByEveryQuery(t *testing.T) {
-	_, err := resolveCompareQuery(t, saddleTopPitchPath+"=")
+	compareTree := queryTree(t, query.StartCompare())
+	deletePath(compareTree, saddleTopPitchPath)
+	_, err := query.ResolveCompare(compareTree)
 	assertFieldError(t, err, saddleTopPitchPath, "required")
-	_, err = resolveCoverageQuery(t, saddleTopPitchPath+"=")
+
+	coverageTree := queryTree(t, query.StartCoverage())
+	deletePath(coverageTree, saddleTopPitchPath)
+	_, err = query.ResolveCoverage(coverageTree)
 	assertFieldError(t, err, saddleTopPitchPath, "required")
-	if errs := bikeErrors(t, saddleTopPitchPath+"="); !errs.Paths()[saddleTopPitchPath] {
+
+	bikeTree := queryTree(t, querytest.BikeWithEntrySags(query.StartBike()))
+	deletePath(bikeTree, saddleTopPitchPath)
+	if errs := bikeTreeErrors(t, bikeTree); !errs.Paths()[saddleTopPitchPath] {
 		t.Errorf("bike errors = %v, want one for %s", errs, saddleTopPitchPath)
 	}
 }
 
 func TestSaddleTopPitchRejectsNonFiniteValues(t *testing.T) {
-	for _, value := range []string{"NaN", "Inf", "-Inf"} {
-		if errs := bikeErrors(t, saddleTopPitchPath+"="+value); !errs.Paths()[saddleTopPitchPath] {
-			t.Errorf("bike %s: errors = %v, want one for %s", value, errs, saddleTopPitchPath)
+	for _, value := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
+		bikeTree := queryTree(t, querytest.BikeWithEntrySags(query.StartBike()))
+		setPath(bikeTree, saddleTopPitchPath, value)
+		if errs := bikeTreeErrors(t, bikeTree); !errs.Paths()[saddleTopPitchPath] {
+			t.Errorf("bike %v: errors = %v, want one for %s", value, errs, saddleTopPitchPath)
 		}
-		_, err := resolveCompareQuery(t, saddleTopPitchPath+"="+value)
+		compareTree := queryTree(t, query.StartCompare())
+		setPath(compareTree, saddleTopPitchPath, value)
+		_, err := query.ResolveCompare(compareTree)
 		assertFieldError(t, err, saddleTopPitchPath, "finite")
-		_, err = resolveCoverageQuery(t, saddleTopPitchPath+"="+value)
+
+		coverageTree := queryTree(t, query.StartCoverage())
+		setPath(coverageTree, saddleTopPitchPath, value)
+		_, err = query.ResolveCoverage(coverageTree)
 		assertFieldError(t, err, saddleTopPitchPath, "finite")
 	}
 }

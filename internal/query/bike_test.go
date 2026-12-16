@@ -3,7 +3,6 @@ package query_test
 import (
 	"errors"
 	"math"
-	"net/url"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/bounds"
@@ -36,36 +35,13 @@ func bikeWithoutTargets() query.Bike {
 	return q
 }
 
-// resolveBikeText resolves the starting bike query, with its entry sags, after
-// raw's dotted keys replace its values. A blank value leaves its key absent.
-func resolveBikeText(t *testing.T, raw string) (query.ResolvedBike, error) {
+// bikeTreeErrors resolves tree as a bike query and returns its rejections.
+func bikeTreeErrors(t *testing.T, tree map[string]any) document.Errors {
 	t.Helper()
-	tree, err := document.Unflatten(overlayValues(document.Flatten(querytest.BikeWithEntrySags(query.StartBike())), mustParseQuery(t, raw)))
-	if err != nil {
-		return query.ResolvedBike{}, err
-	}
-	return query.ResolveBike(tree)
-}
-
-// mustParseBike resolves the starting bike query with raw's dotted keys
-// replacing its values.
-func mustParseBike(t *testing.T, raw string) query.ResolvedBike {
-	t.Helper()
-	b, err := resolveBikeText(t, raw)
-	if err != nil {
-		t.Fatalf("ResolveBike(%q): %v", raw, err)
-	}
-	return b
-}
-
-// bikeErrors resolves the starting bike query with raw's dotted keys
-// replacing its values, and returns its rejections.
-func bikeErrors(t *testing.T, raw string) document.Errors {
-	t.Helper()
-	_, err := resolveBikeText(t, raw)
+	_, err := query.ResolveBike(tree)
 	errs, ok := errors.AsType[document.Errors](err)
 	if !ok {
-		t.Fatalf("ResolveBike(%q) error = %v, want document.Errors", raw, err)
+		t.Fatalf("ResolveBike(%v) error = %v, want document.Errors", tree, err)
 	}
 	return errs
 }
@@ -201,11 +177,17 @@ func TestUnsetFieldsFollowThePartChoices(t *testing.T) {
 			if tc.name == "post" && b.Params.PostInsertMm == start.Params.PostInsertMm {
 				t.Errorf("post switch kept insertion %v", b.Params.PostInsertMm)
 			}
-			flat := document.Flatten(b.Query)
-			for _, path := range []string{"build.fork_a2c_mm", "build.lower_cup_mm", "build.post_insert_mm", "build.rail_offset_mm", "build.rail_pitch_deg"} {
-				if flat.Has(path) {
-					t.Errorf("query carries %s=%s, want it unset", path, flat.Get(path))
-				}
+			if _, set := b.Query.Build.ForkA2cMm.Get(); set {
+				t.Errorf("query carries build.fork_a2c_mm, want it unset")
+			}
+			if _, set := b.Query.Build.LowerCupMm.Get(); set {
+				t.Errorf("query carries build.lower_cup_mm, want it unset")
+			}
+			if _, set := b.Query.Build.PostInsertMm.Get(); set {
+				t.Errorf("query carries build.post_insert_mm, want it unset")
+			}
+			if _, set := b.Query.Build.RailOffsetMm.Get(); set {
+				t.Errorf("query carries build.rail_offset_mm, want it unset")
 			}
 		})
 	}
@@ -235,8 +217,15 @@ func TestEnteredAdjustmentsSurviveSwitches(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b := querytest.MustResolveBike(t, tc.bike)
-			if got := document.Flatten(b.Query).Get(tc.path); got != query.FormatFloat(tc.value) {
-				t.Errorf("%s = %q, want %v as entered", tc.path, got, tc.value)
+			var gotVal float64
+			var set bool
+			if tc.path == "build.post_insert_mm" {
+				gotVal, set = b.Query.Build.PostInsertMm.Get()
+			} else {
+				gotVal, set = b.Query.Build.RailOffsetMm.Get()
+			}
+			if !set || gotVal != tc.value {
+				t.Errorf("%s = (%v, %t), want (%v, true) as entered", tc.path, gotVal, set, tc.value)
 			}
 			_, err := b.Evaluate(1)
 			errs, ok := errors.AsType[document.Errors](err)
@@ -262,12 +251,11 @@ func bikeRejection(t *testing.T, q query.Bike) error {
 	return err
 }
 
-// textBikeRejection resolves the starting bike query with raw's dotted keys
-// replacing its values and, when it resolves, evaluates it, returning the
-// error of whichever step fails.
-func textBikeRejection(t *testing.T, raw string) error {
+// treeBikeRejection resolves tree and, when it resolves, evaluates it,
+// returning the error of whichever step fails.
+func treeBikeRejection(t *testing.T, tree map[string]any) error {
 	t.Helper()
-	b, err := resolveBikeText(t, raw)
+	b, err := query.ResolveBike(tree)
 	if err != nil {
 		return err
 	}
@@ -340,33 +328,40 @@ func TestBikeRejectionsNameTheirPath(t *testing.T) {
 	}
 }
 
-// TestBikeTextRejectionsNameTheirPath is the rejections of
-// TestBikeRejectionsNameTheirPath whose input is text no valid bike query
-// encodes: a blank that unsets a required field or an entry sag, which a query
-// struct reads as the zero value, and a key or value the decoder rejects.
-func TestBikeTextRejectionsNameTheirPath(t *testing.T) {
+// TestBikeDecodeRejectionsNameTheirPath is the rejections whose input no valid
+// bike query struct encodes: missing required fields, unknown keys, and values
+// of the wrong type.
+func TestBikeDecodeRejectionsNameTheirPath(t *testing.T) {
 	for _, tc := range []struct {
-		name, raw, path, want string
+		name string
+		edit func(map[string]any)
+		path string
+		want string
 	}{
-		{"missing frame", "frame=", "frame", "required"},
-		{"missing size", "size=", "size", "required"},
-		{"missing fork", "build.fork=", "build.fork", "required"},
-		{"missing seatpost", "build.seatpost=", "build.seatpost", "required"},
-		{"missing stem", "build.stem=", "build.stem", "required"},
-		{"missing spacers", "build.spacers_mm=", "build.spacers_mm", "required"},
-		{"missing grip oval setting", "settings.grip_oval.semi_minor_mm=", "settings.grip_oval.semi_minor_mm", "required"},
-		{"missing fork options setting", "settings.fork_options=", "settings.fork_options", "required"},
-		{"unknown key", "build.bar=persuader", "build.bar", "unknown key"},
-		{"removed key", "fork_a2c=495", "fork_a2c", "unknown key"},
-		{"type mismatch", "build.spacers_mm=x", "build.spacers_mm", "want a finite number"},
-		{"optional type mismatch", "build.post_insert_mm=abc", "build.post_insert_mm", "want a finite number"},
-		{"repeated key", "build.spacers_mm=10&build.spacers_mm=20", "build.spacers_mm", "takes one value"},
-		{"half a target", "target.brp.y_mm=", "target.brp.y_mm", "required"},
-		{"missing sag", "build.fork=sid_d1_110&settings.sag_pct.sid_d1_110=", "settings.sag_pct.sid_d1_110", "needs a seated sag"},
-		{"map key with a dot", "settings.sag_pct.sid.d1=20", "settings.sag_pct.sid", "takes one value"},
+		{"missing frame", func(m map[string]any) { deletePath(m, "frame") }, "frame", "required"},
+		{"missing size", func(m map[string]any) { deletePath(m, "size") }, "size", "required"},
+		{"missing fork", func(m map[string]any) { deletePath(m, "build.fork") }, "build.fork", "required"},
+		{"missing seatpost", func(m map[string]any) { deletePath(m, "build.seatpost") }, "build.seatpost", "required"},
+		{"missing stem", func(m map[string]any) { deletePath(m, "build.stem") }, "build.stem", "required"},
+		{"missing spacers", func(m map[string]any) { deletePath(m, "build.spacers_mm") }, "build.spacers_mm", "required"},
+		{"missing grip oval setting", func(m map[string]any) { deletePath(m, "settings.grip_oval.semi_minor_mm") }, "settings.grip_oval.semi_minor_mm", "required"},
+		{"missing fork options setting", func(m map[string]any) { deletePath(m, "settings.fork_options") }, "settings.fork_options", "required"},
+		{"unknown key", func(m map[string]any) { setPath(m, "build.bar", "persuader") }, "build.bar", "unknown key"},
+		{"removed key", func(m map[string]any) { setPath(m, "fork_a2c", 495.0) }, "fork_a2c", "unknown key"},
+		{"type mismatch", func(m map[string]any) { setPath(m, "build.spacers_mm", "x") }, "build.spacers_mm", "want a number"},
+		{"optional type mismatch", func(m map[string]any) { setPath(m, "build.post_insert_mm", "abc") }, "build.post_insert_mm", "want a number"},
+		{"list for single value", func(m map[string]any) { setPath(m, "build.spacers_mm", []any{10.0, 20.0}) }, "build.spacers_mm", "takes one value"},
+		{"half a target", func(m map[string]any) { deletePath(m, "target.brp.y_mm") }, "target.brp.y_mm", "required"},
+		{"missing sag", func(m map[string]any) {
+			setPath(m, "build.fork", "sid_d1_110")
+			deletePath(m, "settings.sag_pct.sid_d1_110")
+		}, "settings.sag_pct.sid_d1_110", "needs a seated sag"},
+		{"null optional field", func(m map[string]any) { setPath(m, "build.post_insert_mm", nil) }, "build.post_insert_mm", "must not be null"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			assertFieldError(t, textBikeRejection(t, tc.raw), tc.path, tc.want)
+			tree := queryTree(t, querytest.BikeWithEntrySags(query.StartBike()))
+			tc.edit(tree)
+			assertFieldError(t, treeBikeRejection(t, tree), tc.path, tc.want)
 		})
 	}
 }
@@ -389,21 +384,12 @@ func TestUnusedSagIsNotAnError(t *testing.T) {
 	}
 }
 
-func mustUnflatten(t *testing.T, values url.Values) map[string]any {
-	t.Helper()
-	tree, err := document.Unflatten(values)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return tree
-}
-
 func TestBikeEvaluate(t *testing.T) {
 	eval := func(q query.Bike) query.BikeResult {
 		t.Helper()
 		r, err := querytest.MustResolveBike(t, q).Evaluate(query.RankedBuildLimit)
 		if err != nil {
-			t.Fatalf("Evaluate(%s): %v", document.Flatten(q).Encode(), err)
+			t.Fatalf("Evaluate(%s): %v", formatQueryJSON(q), err)
 		}
 		return r
 	}
@@ -589,7 +575,7 @@ func TestBikeReportsOnlySelectedGeometryAssumptions(t *testing.T) {
 			q := bikeWithoutTargets()
 			test.edit(&q)
 			bike := querytest.MustResolveBike(t, q)
-			roundTrip, err := query.ResolveBike(mustUnflatten(t, document.Flatten(bike.Query)))
+			roundTrip, err := query.ResolveBike(queryTree(t, bike.Query))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -634,7 +620,7 @@ func TestSubmittedPlacementOmitsUnusedSeatpost(t *testing.T) {
 		}
 		for _, input := range inputs {
 			if input.PartID == surveyedPost {
-				t.Errorf("%s: readout cites the survey's unused seatpost: %+v", document.Flatten(q).Encode(), input)
+				t.Errorf("%s: readout cites the survey's unused seatpost: %+v", formatQueryJSON(q), input)
 			}
 		}
 	}

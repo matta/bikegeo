@@ -1,6 +1,7 @@
 package query
 
 import (
+	"bytes"
 	"slices"
 	"strings"
 	"testing"
@@ -52,28 +53,51 @@ func TestAllowedValuesNameRealFields(t *testing.T) {
 func TestStartingQueryValuesAreAllowed(t *testing.T) {
 	starts := map[string]any{"bike": StartBike(), "compare": StartCompare(), "coverage": StartCoverage()}
 	for name, start := range starts {
-		flat := document.Flatten(start)
+		raw, err := document.MarshalJSON(start)
+		if err != nil {
+			t.Fatalf("%s: MarshalJSON: %v", name, err)
+		}
+		tree, err := document.ReadJSON(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("%s: ReadJSON: %v", name, err)
+		}
 		checked := 0
 		for _, field := range ReferenceOf(start).Fields {
 			if len(field.Allowed) == 0 {
 				continue
 			}
 			if field.Keyed {
-				prefix := strings.TrimSuffix(field.Path, document.KeyPlaceholder)
-				for key := range flat {
-					if id, ok := strings.CutPrefix(key, prefix); ok {
-						checked++
-						if !slices.Contains(field.Allowed, id) {
-							t.Errorf("%s: key %s is not among the allowed %s keys", name, id, field.Path)
-						}
+				mapPath := strings.TrimSuffix(field.Path, "."+document.KeyPlaceholder)
+				rawMap, ok := lookupTreePath(tree, mapPath)
+				if !ok {
+					continue
+				}
+				entries, _ := rawMap.(map[string]any)
+				for id := range entries {
+					checked++
+					if !slices.Contains(field.Allowed, id) {
+						t.Errorf("%s: key %s is not among the allowed %s keys", name, id, field.Path)
 					}
 				}
 				continue
 			}
-			for _, value := range flat[field.Path] {
+			rawVal, ok := lookupTreePath(tree, field.Path)
+			if !ok {
+				continue
+			}
+			switch v := rawVal.(type) {
+			case string:
 				checked++
-				if !slices.Contains(field.Allowed, value) {
-					t.Errorf("%s: %s = %q is not among the allowed values", name, field.Path, value)
+				if !slices.Contains(field.Allowed, v) {
+					t.Errorf("%s: %s = %q is not among the allowed values", name, field.Path, v)
+				}
+			case []any:
+				for _, item := range v {
+					s, _ := item.(string)
+					checked++
+					if !slices.Contains(field.Allowed, s) {
+						t.Errorf("%s: %s = %q is not among the allowed values", name, field.Path, s)
+					}
 				}
 			}
 		}
@@ -81,6 +105,20 @@ func TestStartingQueryValuesAreAllowed(t *testing.T) {
 			t.Errorf("%s: starting query has no field with allowed values", name)
 		}
 	}
+}
+
+func lookupTreePath(tree map[string]any, path string) (any, bool) {
+	parts := strings.Split(path, ".")
+	cur := tree
+	for _, seg := range parts[:len(parts)-1] {
+		next, ok := cur[seg].(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		cur = next
+	}
+	v, ok := cur[parts[len(parts)-1]]
+	return v, ok
 }
 
 // TestFieldUnitsFollowNameSuffix checks the unit a number is reported in.

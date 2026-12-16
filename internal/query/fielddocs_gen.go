@@ -64,7 +64,7 @@ var fieldDocs = map[string]string{
 	"CoverageAnchor.size":                        "size is a size name on that frame.",
 	"CoverageBuild":                              "CoverageBuild is the coverage of one frame, size, and fork. Its figures hold at\nthe nominal target, except those only an uncertainty query reports: the embedded\nfit range and Frontier span every covered target.",
 	"CoverageBuild.assumed_inputs":               "",
-	"CoverageBuild.bike_query":                   "bike_query is the dotted query that rebuilds the build in bikegeo bike.",
+	"CoverageBuild.bike_query":                   "bike_query is the bike query that rebuilds the build in bikegeo bike.",
 	"CoverageBuild.brp_reach":                    "brp_reach is how far the saddle can move along the circle about BB at the\ntarget's BRP height. In range, it gives front_delta_deg and rear_delta_deg,\nangles from the target's BRP angle measured as brp_angle_deg is, so the front\nend is the larger, plus the hands_short stretches sampled at each tenth of a\ndegree and both exact ends; height_miss gives brp_height_miss_mm, the target\nminus the nearest reachable height.",
 	"CoverageBuild.fit_count":                    "fit_count is the number of sampled fits the build reaches.",
 	"CoverageBuild.fork":                         "fork is the fork at its seated sag. Its axle-to-crown is dynamic.",

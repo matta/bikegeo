@@ -45,10 +45,10 @@ func rankedBuilds(t *testing.T, q query.Bike) []query.BikeBuild {
 	t.Helper()
 	r, err := querytest.MustResolveBike(t, q).Evaluate(query.RankedBuildLimit)
 	if err != nil {
-		t.Fatalf("Evaluate(%s): %v", document.Flatten(q).Encode(), err)
+		t.Fatalf("Evaluate(%s): %v", formatQueryJSON(q), err)
 	}
 	if r.Builds == nil || len(r.Builds.Builds) == 0 {
-		t.Fatalf("Evaluate(%s): no ranked builds", document.Flatten(q).Encode())
+		t.Fatalf("Evaluate(%s): no ranked builds", formatQueryJSON(q))
 	}
 	return r.Builds.Builds
 }
@@ -146,7 +146,7 @@ func TestRankedBuildsOmitStaticForkA2c(t *testing.T) {
 func TestAllForkOptionsEvaluatesEachForkAtItsOwnSag(t *testing.T) {
 	checkMixedSags := func(t *testing.T, q query.Bike, sid110SagPct float64) {
 		t.Helper()
-		raw := document.Flatten(q).Encode()
+		raw := formatQueryJSON(q)
 		b := querytest.MustResolveBike(t, q)
 		r, err := b.Evaluate(50)
 		if err != nil {

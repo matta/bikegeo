@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"math"
-	"net/url"
 	"reflect"
 	"slices"
 	"strings"
@@ -20,48 +19,6 @@ import (
 	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/querytest"
 )
-
-// overlayValues returns base with each key overrides sets replacing its
-// values.
-func overlayValues(base, overrides url.Values) url.Values {
-	for key, values := range overrides {
-		base[key] = slices.Clone(values)
-	}
-	return base
-}
-
-func mustParseQuery(t *testing.T, raw string) url.Values {
-	t.Helper()
-	q, err := url.ParseQuery(raw)
-	if err != nil {
-		t.Fatalf("url.ParseQuery(%q): %v", raw, err)
-	}
-	return q
-}
-
-// resolveCompareQuery resolves the compare entry query with each dotted key in
-// raw replacing the entry's values.
-func resolveCompareQuery(t *testing.T, raw string) (query.ResolvedCompare, error) {
-	t.Helper()
-	overrides, err := url.ParseQuery(raw)
-	if err != nil {
-		t.Fatalf("url.ParseQuery(%q): %v", raw, err)
-	}
-	tree, err := document.Unflatten(overlayValues(document.Flatten(query.StartCompare()), overrides))
-	if err != nil {
-		return query.ResolvedCompare{}, err
-	}
-	return query.ResolveCompare(tree)
-}
-
-func mustParseCompare(t *testing.T, raw string) query.ResolvedCompare {
-	t.Helper()
-	c, err := resolveCompareQuery(t, raw)
-	if err != nil {
-		t.Fatalf("ResolveCompare(%q): %v", raw, err)
-	}
-	return c
-}
 
 // compareWith returns the starting compare query after edit changes it. Its
 // sags are a copy, so edit may set one without changing the starting query.
@@ -141,7 +98,7 @@ func selectRow(t *testing.T, q query.Compare, row bikeRow) (query.ResolvedCompar
 			return c, result, r.PlacedSetup
 		}
 	}
-	t.Fatalf("%s: no %v%% sag row for %+v", document.Flatten(q).Encode(), row.sagPct, row)
+	t.Fatalf("%s: no %v%% sag row for %+v", formatQueryJSON(q), row.sagPct, row)
 	return c, result, query.PlacedSetup{}
 }
 
@@ -239,15 +196,9 @@ func TestCatalogFrames(t *testing.T) {
 // TestResolveCompareEntry checks the entry query and the catalog compare
 // hardware.
 func TestResolveCompareEntry(t *testing.T) {
-	for _, entry := range []struct {
-		name     string
-		resolved query.ResolvedCompare
-	}{
-		{"starting query", querytest.MustResolveCompare(t, query.StartCompare())},
-		// A blank limit means unset, so this text form is the entry query.
-		{"blank limits", mustParseCompare(t, "limit.rows_per_frame=&limit.rows=")},
-	} {
-		raw, c := entry.name, entry.resolved
+	c := querytest.MustResolveCompare(t, query.StartCompare())
+	raw := "starting query"
+	{
 		if c.Post.ID != "redshift_shockstop_pro" {
 			t.Errorf("%q: Post.ID = %q", raw, c.Post.ID)
 		}
@@ -363,58 +314,59 @@ func TestResolveCompareLimits(t *testing.T) {
 
 func TestResolveCompareRejectsInvalidQueries(t *testing.T) {
 	const rigid = "lithic_carbon_mountain-495x44"
-	// Text no query struct encodes: unknown and retired keys, repeated keys,
-	// values that are not numbers or integers, and blank required fields.
-	textCases := []struct {
-		raw     string
+	// Inputs no query struct encodes: unknown and retired keys, lists for
+	// single-valued fields, wrong types, and missing required fields.
+	decodeCases := []struct {
+		name    string
+		edit    func(map[string]any)
 		path    string
 		wantErr string
 	}{
 		// Unknown keys, including every key of the old compare query
-		{"bar_option=all", "bar_option", "unknown key"},
-		{"build.stem=x", "build.stem", "unknown key"},
-		{"target.hands.x_mm=1", "target.hands.x_mm", "both a value and a section"},
-		{"top_per_frame=0", "top_per_frame", "unknown key"},
-		{"top=0", "top", "unknown key"},
-		{"post=setback_0", "post", "unknown key"},
-		{"brp_x=-219", "brp_x", "unknown key"},
-		{"grip=off", "grip", "unknown key"},
-		{"grip_oval_minor=10", "grip_oval_minor", "unknown key"},
-		{"sag=sid_d1_100:20", "sag", "unknown key"},
-		{"frame=surly-krampus", "frame", "unknown key"},
-		{"rail_pitch=-2", "rail_pitch", "unknown key"},
+		{"bar_option", func(m map[string]any) { setPath(m, "bar_option", "all") }, "bar_option", "unknown key"},
+		{"build.stem", func(m map[string]any) { setPath(m, "build.stem", "x") }, "build.stem", "unknown key"},
+		{"target.hands section", func(m map[string]any) { setPath(m, "target.hands", map[string]any{"x_mm": 1.0}) }, "target.hands", "takes one value"},
+		{"top_per_frame", func(m map[string]any) { setPath(m, "top_per_frame", int64(0)) }, "top_per_frame", "unknown key"},
+		{"top", func(m map[string]any) { setPath(m, "top", int64(0)) }, "top", "unknown key"},
+		{"post", func(m map[string]any) { setPath(m, "post", "setback_0") }, "post", "unknown key"},
+		{"brp_x", func(m map[string]any) { setPath(m, "brp_x", -219.0) }, "brp_x", "unknown key"},
+		{"grip", func(m map[string]any) { setPath(m, "grip", "off") }, "grip", "unknown key"},
+		{"grip_oval_minor", func(m map[string]any) { setPath(m, "grip_oval_minor", 10.0) }, "grip_oval_minor", "unknown key"},
+		{"sag", func(m map[string]any) { setPath(m, "sag", "sid_d1_100:20") }, "sag", "unknown key"},
+		{"frame", func(m map[string]any) { setPath(m, "frame", "surly-krampus") }, "frame", "unknown key"},
+		{"rail_pitch", func(m map[string]any) { setPath(m, "rail_pitch", -2.0) }, "rail_pitch", "unknown key"},
 
-		// Repeated single-valued keys
-		{"limit.rows=1&limit.rows=2", "limit.rows", "takes one value"},
-		{"build.seatpost=setback_0&build.seatpost=setback_15", "build.seatpost", "takes one value"},
-		{"settings.sag_pct.sid_d1_100=15&settings.sag_pct.sid_d1_100=20", "settings.sag_pct.sid_d1_100", "takes one value"},
+		// List for single-valued keys
+		{"limit.rows list", func(m map[string]any) { setPath(m, "limit.rows", []any{int64(1), int64(2)}) }, "limit.rows", "takes one value"},
+		{"build.seatpost list", func(m map[string]any) { setPath(m, "build.seatpost", []any{"setback_0", "setback_15"}) }, "build.seatpost", "takes one value"},
+		{"sag list", func(m map[string]any) { setPath(m, "settings.sag_pct.sid_d1_100", []any{15.0, 20.0}) }, "settings.sag_pct.sid_d1_100", "takes one value"},
 
 		// Type mismatches
-		{"limit.rows_per_frame=1.5", "limit.rows_per_frame", "want an integer"},
-		{"limit.rows=abc", "limit.rows", "want an integer"},
-		{"target.brp.x_mm=abc", "target.brp.x_mm", "finite number"},
-		{"target.brp.y_mm=NaN", "target.brp.y_mm", "finite number"},
-		{"target.grip.x_mm=Inf", "target.grip.x_mm", "finite number"},
-		{"target.brp=5", "target.brp.x_mm", "both a value and a section"},
-		{"frame=", "frame", "unknown key"},
-		{"target..x_mm=", "target..x_mm", "empty path segment"},
-		{"settings.sag_pct.sid_d1_100=abc", "settings.sag_pct.sid_d1_100", "finite number"},
+		{"limit.rows_per_frame float", func(m map[string]any) { setPath(m, "limit.rows_per_frame", 1.5) }, "limit.rows_per_frame", "want an integer"},
+		{"limit.rows text", func(m map[string]any) { setPath(m, "limit.rows", "abc") }, "limit.rows", "want an integer"},
+		{"target.brp.x_mm text", func(m map[string]any) { setPath(m, "target.brp.x_mm", "abc") }, "target.brp.x_mm", "want a number"},
+		{"target.brp.y_mm NaN", func(m map[string]any) { setPath(m, "target.brp.y_mm", math.NaN()) }, "target.brp.y_mm", "finite number"},
+		{"target.grip.x_mm Inf", func(m map[string]any) { setPath(m, "target.grip.x_mm", math.Inf(1)) }, "target.grip.x_mm", "finite number"},
+		{"target.brp scalar", func(m map[string]any) { setPath(m, "target.brp", int64(5)) }, "target.brp", "want a section"},
+		{"sag text", func(m map[string]any) { setPath(m, "settings.sag_pct.sid_d1_100", "abc") }, "settings.sag_pct.sid_d1_100", "want a number"},
 
 		// Missing required fields
-		{"build.seatpost=", "build.seatpost", "required"},
-		{"target.brp.x_mm=", "target.brp.x_mm", "required"},
-		{"target.grip.y_mm=", "target.grip.y_mm", "required"},
-		{"target.hands=", "target.hands", "required"},
-		{"settings.grip_oval.semi_minor_mm=", "settings.grip_oval.semi_minor_mm", "required"},
-		{"settings.grip_oval.major_axis_heading_deg=", "settings.grip_oval.major_axis_heading_deg", "required"},
-		{"settings.sag_pct.sid_d1_100=", "settings.sag_pct.sid_d1_100", `required: suspension fork "sid_d1_100" needs a seated sag`},
+		{"missing build.seatpost", func(m map[string]any) { deletePath(m, "build.seatpost") }, "build.seatpost", "required"},
+		{"missing target.brp.x_mm", func(m map[string]any) { deletePath(m, "target.brp.x_mm") }, "target.brp.x_mm", "required"},
+		{"missing target.grip.y_mm", func(m map[string]any) { deletePath(m, "target.grip.y_mm") }, "target.grip.y_mm", "required"},
+		{"missing target.hands", func(m map[string]any) { deletePath(m, "target.hands") }, "target.hands", "required"},
+		{"missing semi_minor_mm", func(m map[string]any) { deletePath(m, "settings.grip_oval.semi_minor_mm") }, "settings.grip_oval.semi_minor_mm", "required"},
+		{"missing major_axis_heading_deg", func(m map[string]any) { deletePath(m, "settings.grip_oval.major_axis_heading_deg") }, "settings.grip_oval.major_axis_heading_deg", "required"},
+		{"missing sid_d1_100 sag", func(m map[string]any) { deletePath(m, "settings.sag_pct.sid_d1_100") }, "settings.sag_pct.sid_d1_100", `required: suspension fork "sid_d1_100" needs a seated sag`},
 
-		{"settings.grip_oval.major_axis_heading_deg=up", "settings.grip_oval.major_axis_heading_deg", "finite number"},
+		{"major_axis_heading_deg text", func(m map[string]any) { setPath(m, "settings.grip_oval.major_axis_heading_deg", "up") }, "settings.grip_oval.major_axis_heading_deg", "want a number"},
 	}
-	for _, tc := range textCases {
-		_, err := resolveCompareQuery(t, tc.raw)
+	for _, tc := range decodeCases {
+		tree := queryTree(t, query.StartCompare())
+		tc.edit(tree)
+		_, err := query.ResolveCompare(tree)
 		if err == nil {
-			t.Errorf("%q: ResolveCompare succeeded, want error", tc.raw)
+			t.Errorf("%q: ResolveCompare succeeded, want error", tc.name)
 			continue
 		}
 		assertFieldError(t, err, tc.path, tc.wantErr)
@@ -444,7 +396,7 @@ func TestResolveCompareRejectsInvalidQueries(t *testing.T) {
 		q := compareWith(tc.edit)
 		_, err := q.Resolve()
 		if err == nil {
-			t.Errorf("%s: Resolve succeeded, want error", document.Flatten(q).Encode())
+			t.Errorf("%s: Resolve succeeded, want error", formatQueryJSON(q))
 			continue
 		}
 		assertFieldError(t, err, tc.path, tc.wantErr)
@@ -453,7 +405,12 @@ func TestResolveCompareRejectsInvalidQueries(t *testing.T) {
 
 // One pass reports every field Decode rejects.
 func TestResolveCompareReportsEveryDecodeError(t *testing.T) {
-	_, err := resolveCompareQuery(t, "z_bad=1&a_bad=2&build.seatpost=&limit.rows=abc")
+	tree := queryTree(t, query.StartCompare())
+	setPath(tree, "z_bad", int64(1))
+	setPath(tree, "a_bad", int64(2))
+	deletePath(tree, "build.seatpost")
+	setPath(tree, "limit.rows", "abc")
+	_, err := query.ResolveCompare(tree)
 	assertFieldError(t, err, "a_bad", "unknown key")
 	assertFieldError(t, err, "z_bad", "unknown key")
 	assertFieldError(t, err, "build.seatpost", "required")
@@ -618,12 +575,7 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 	}
 }
 
-func TestCompareRowBikeURLRoundTrip(t *testing.T) {
-	requiredKeys := []string{
-		"frame", "size", "build.fork", "build.seatpost", "build.stem", "build.spacers_mm",
-		"target.brp.x_mm", "target.brp.y_mm", "target.grip.x_mm", "target.grip.y_mm",
-		"settings.fork_options",
-	}
+func TestCompareBikeForRowJSONRoundTrip(t *testing.T) {
 	cases := []struct {
 		name          string
 		query         query.Compare
@@ -654,39 +606,29 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(fmt.Sprintf("%s/%+v", tc.name, tc.row), func(t *testing.T) {
 			c, _, row := selectRow(t, tc.query, tc.row)
-			u, err := c.RowBikeURL(row)
+			rowBike, err := c.BikeForRow(row)
 			if err != nil {
-				t.Fatalf("RowBikeURL: %v", err)
+				t.Fatalf("BikeForRow: %v", err)
 			}
-			parsedURL, err := url.Parse(u)
+			_, hasSag := rowBike.Settings.SagPct[tc.row.fork]
+			if rigid := tc.row.sagPct == 0; hasSag == rigid {
+				t.Errorf("BikeForRow sag for %s present=%v for a row at %v%% sag", tc.row.fork, hasSag, tc.row.sagPct)
+			}
+			if rowBike.Settings.ForkOptions != query.ForkOptionsSelected {
+				t.Errorf("settings.fork_options = %q, want %q", rowBike.Settings.ForkOptions, query.ForkOptionsSelected)
+			}
+			if rowBike.Build.Stem != row.Build.StemID() {
+				t.Errorf("row query stem = %q, want the stem ID %q", rowBike.Build.Stem, row.Build.StemID())
+			}
+			if _, set := rowBike.Build.LowerCupMm.Get(); set {
+				t.Errorf("BikeForRow converted modeled lower cup into a numeric override")
+			}
+			b, err := query.ResolveBike(queryTree(t, rowBike))
 			if err != nil {
-				t.Fatalf("url.Parse(%q): %v", u, err)
-			}
-			q := parsedURL.Query()
-			for _, key := range requiredKeys {
-				if !q.Has(key) {
-					t.Errorf("RowBikeURL missing key %q in %q", key, u)
-				}
-			}
-			sagPath := "settings.sag_pct." + tc.row.fork
-			if rigid := tc.row.sagPct == 0; q.Has(sagPath) == rigid {
-				t.Errorf("RowBikeURL %s = %q for a row at %v%% sag", sagPath, q.Get(sagPath), tc.row.sagPct)
-			}
-			if got := q.Get("settings.fork_options"); got != query.ForkOptionsSelected {
-				t.Errorf("settings.fork_options = %q, want %q", got, query.ForkOptionsSelected)
-			}
-			if got := q.Get("build.stem"); got != row.Build.StemID() {
-				t.Errorf("row query stem = %q, want the stem ID %q", got, row.Build.StemID())
-			}
-			b, err := query.ResolveBike(mustUnflatten(t, q))
-			if err != nil {
-				t.Fatalf("ResolveBike(%q): %v", u, err)
+				t.Fatalf("ResolveBike(%s): %v", formatQueryJSON(rowBike), err)
 			}
 			if b.BrpTarget == nil || *b.BrpTarget != c.BrpTarget {
-				t.Errorf("RowBikeURL did not reproduce the BRP target: %s", u)
-			}
-			if q.Has("build.lower_cup_mm") || q.Has("build.rail_pitch_deg") {
-				t.Errorf("RowBikeURL converted modeled cup or saddle pitch into a numeric override: %s", u)
+				t.Errorf("BikeForRow did not reproduce the BRP target")
 			}
 			if tc.wantChainstay != 0 {
 				fr, err := b.FramePart()
@@ -734,9 +676,6 @@ func TestCompareRowBikeURLRoundTrip(t *testing.T) {
 		for _, tc := range badRows {
 			if _, err := c.BikeForRow(tc.row); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Errorf("BikeForRow(%+v) err = %v, want containing %q", tc.row, err, tc.wantErr)
-			}
-			if _, err := c.RowBikeURL(tc.row); err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-				t.Errorf("RowBikeURL(%+v) err = %v, want containing %q", tc.row, err, tc.wantErr)
 			}
 		}
 	})

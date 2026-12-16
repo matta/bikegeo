@@ -51,36 +51,10 @@ func TestStartingCompareTargetsAreFenrirFit(t *testing.T) {
 	}
 }
 
-// TestBikeQueryRoundTrips encodes the starting bike query as a dotted query
-// and decodes it back unchanged.
-func TestBikeQueryRoundTrips(t *testing.T) {
-	want := query.StartBike()
-	var got query.Bike
-	if err := document.Decode(mustUnflatten(t, document.Flatten(want)), &got); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("struct -> dotted -> struct = %+v, want %+v", got, want)
-	}
-}
-
-// TestCoverageStartingQueryRoundTrips encodes the starting coverage query as a
-// dotted query and decodes it back unchanged.
-func TestCoverageStartingQueryRoundTrips(t *testing.T) {
-	want := query.StartCoverage()
-	var got query.Coverage
-	if err := document.Decode(mustUnflatten(t, document.Flatten(want)), &got); err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("struct -> dotted -> struct = %+v, want %+v", got, want)
-	}
-}
-
 // TestStartingQueryFilesRoundTrip reads each starting query file, encodes it
-// as a dotted query, and decodes it back unchanged.
+// as TOML and JSON, and decodes it back unchanged.
 func TestStartingQueryFilesRoundTrip(t *testing.T) {
-	check := func(name string, want any, decoded any) {
+	check := func(name string, want, fromTOML, fromJSON any) {
 		t.Helper()
 		tree, err := document.ReadFile(filepath.Join("..", "..", "data", name))
 		if err != nil {
@@ -89,18 +63,40 @@ func TestStartingQueryFilesRoundTrip(t *testing.T) {
 		if err := document.Decode(tree, want); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if err := document.Decode(mustUnflatten(t, document.Flatten(want)), decoded); err != nil {
-			t.Fatalf("%s: %v", name, err)
+		var tomlBuf bytes.Buffer
+		if err := document.Write(&tomlBuf, want); err != nil {
+			t.Fatalf("%s: Write TOML: %v", name, err)
 		}
-		if !reflect.DeepEqual(decoded, want) {
-			t.Errorf("%s: file -> struct -> dotted -> struct = %+v, want %+v", name, decoded, want)
+		tomlTree, err := document.Read(&tomlBuf)
+		if err != nil {
+			t.Fatalf("%s: Read TOML: %v", name, err)
+		}
+		if err := document.Decode(tomlTree, fromTOML); err != nil {
+			t.Fatalf("%s: Decode TOML: %v", name, err)
+		}
+		if !reflect.DeepEqual(fromTOML, want) {
+			t.Errorf("%s: file -> struct -> TOML -> struct = %+v, want %+v", name, fromTOML, want)
+		}
+		var jsonBuf bytes.Buffer
+		if err := document.WriteJSON(&jsonBuf, want); err != nil {
+			t.Fatalf("%s: WriteJSON: %v", name, err)
+		}
+		jsonTree, err := document.ReadJSON(&jsonBuf)
+		if err != nil {
+			t.Fatalf("%s: ReadJSON: %v", name, err)
+		}
+		if err := document.Decode(jsonTree, fromJSON); err != nil {
+			t.Fatalf("%s: Decode JSON: %v", name, err)
+		}
+		if !reflect.DeepEqual(fromJSON, want) {
+			t.Errorf("%s: file -> struct -> JSON -> struct = %+v, want %+v", name, fromJSON, want)
 		}
 	}
 	if _, err := os.Stat(filepath.Join("..", "..", "data", query.StartBikeFile)); err != nil {
 		t.Fatal(err)
 	}
-	check(query.StartBikeFile, &query.Bike{}, &query.Bike{})
-	check(query.StartCompareFile, &query.Compare{}, &query.Compare{})
+	check(query.StartBikeFile, &query.Bike{}, &query.Bike{}, &query.Bike{})
+	check(query.StartCompareFile, &query.Compare{}, &query.Compare{}, &query.Compare{})
 }
 
 // TestStartingQueriesRoundTripJSON writes each starting query struct as JSON

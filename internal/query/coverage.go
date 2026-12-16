@@ -191,8 +191,8 @@ type CoverageBuild struct {
 	// builds that (frame_id, size, fork_id), in frontier order, even if the
 	// limit cuts them.
 	Frontier Frontier `json:"frontier,omitempty"`
-	// BikeQuery is the dotted query that rebuilds the build in bikegeo bike.
-	BikeQuery string `json:"bike_query"`
+	// BikeQuery is the bike query that rebuilds the build in bikegeo bike.
+	BikeQuery Bike `json:"bike_query"`
 	// Overlap is reported with an anchor: anchor_only, build_only and shared
 	// are the fits only the anchor, only the build, or both reach.
 	Overlap *CoverageOverlap `json:"overlap,omitempty"`
@@ -550,7 +550,7 @@ func (c ResolvedCoverage) ResolveResult(result compare.CoverageResult) CoverageR
 			BRPReach:  coverageBRPReach(row.BRPReach),
 			Landmarks: coverageLandmarks(row.BRPReach.InRange, row.Landmarks),
 			FitCount:  row.ScenarioPassed[0],
-			BikeQuery: document.Flatten(q).Encode(),
+			BikeQuery: q,
 		}
 	}
 

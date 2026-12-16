@@ -47,37 +47,42 @@ func BikeWithEntrySags(q query.Bike) query.Bike {
 }
 
 // MustResolveBike resolves BikeWithEntrySags(q), failing t with the resolved
-// query's dotted form, to paste into the browser or CLI, when it is rejected.
+// query as JSON when it is rejected.
 func MustResolveBike(t testing.TB, q query.Bike) query.ResolvedBike {
 	t.Helper()
 	q = BikeWithEntrySags(q)
 	b, err := q.Resolve()
 	if err != nil {
-		t.Fatalf("resolve bike query %s: %v", document.Flatten(q).Encode(), err)
+		t.Fatalf("resolve bike query %s: %v", formatQuery(q), err)
 	}
 	return b
 }
 
-// MustResolveCompare resolves q, failing t with its dotted form, to paste into
-// the browser or CLI, when it is rejected. A compare query evaluates every
-// suspension fork, so it needs no sag rule.
+// MustResolveCompare resolves q, failing t with its JSON when it is rejected.
+// A compare query evaluates every suspension fork, so it needs no sag rule.
 func MustResolveCompare(t testing.TB, q query.Compare) query.ResolvedCompare {
 	t.Helper()
 	c, err := q.Resolve()
 	if err != nil {
-		t.Fatalf("resolve compare query %s: %v", document.Flatten(q).Encode(), err)
+		t.Fatalf("resolve compare query %s: %v", formatQuery(q), err)
 	}
 	return c
 }
 
-// MustResolveCoverage resolves q, failing t with
-// the resolved query's dotted form, to paste into the browser or CLI, when it
-// is rejected.
+// MustResolveCoverage resolves q, failing t with its JSON when it is rejected.
 func MustResolveCoverage(t testing.TB, q query.Coverage) query.ResolvedCoverage {
 	t.Helper()
 	c, err := q.Resolve()
 	if err != nil {
-		t.Fatalf("resolve coverage query %s: %v", document.Flatten(q).Encode(), err)
+		t.Fatalf("resolve coverage query %s: %v", formatQuery(q), err)
 	}
 	return c
+}
+
+func formatQuery(q any) string {
+	b, err := document.MarshalJSON(q)
+	if err != nil {
+		return "<unmarshalable query>"
+	}
+	return string(b)
 }

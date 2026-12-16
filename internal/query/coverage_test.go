@@ -3,7 +3,7 @@ package query_test
 import (
 	"encoding/json"
 	"maps"
-	"net/url"
+	"math"
 	"reflect"
 	"slices"
 	"testing"
@@ -19,34 +19,6 @@ import (
 	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/querytest"
 )
-
-// resolveCoverageQuery resolves the coverage entry query with each dotted key
-// in raw replacing the entry's values.
-func resolveCoverageQuery(t *testing.T, raw string) (query.ResolvedCoverage, error) {
-	t.Helper()
-	overrides, err := url.ParseQuery(raw)
-	if err != nil {
-		t.Fatalf("url.ParseQuery(%q): %v", raw, err)
-	}
-	tree, err := document.Unflatten(overlayValues(document.Flatten(query.StartCoverage()), overrides))
-	if err != nil {
-		return query.ResolvedCoverage{}, err
-	}
-	var q query.Coverage
-	if err := document.Decode(tree, &q); err != nil {
-		return query.ResolvedCoverage{}, err
-	}
-	return q.Resolve()
-}
-
-func mustParseCoverage(t *testing.T, raw string) query.ResolvedCoverage {
-	t.Helper()
-	parsed, err := resolveCoverageQuery(t, raw)
-	if err != nil {
-		t.Fatalf("ResolveCoverage(%q): %v", raw, err)
-	}
-	return parsed
-}
 
 // coverageWith returns the coverage entry query after edit changes it. Its
 // sags are a copy, so edit may set one without changing the entry query.
@@ -140,22 +112,6 @@ func TestParseCoverageScenarios(t *testing.T) {
 				}
 			})
 		}
-		// A blank scenarios value means unset, which only the dotted form can say.
-		t.Run(target.name+"&scenarios=", func(t *testing.T) {
-			values := document.Flatten(target.base)
-			values.Set("scenarios", "")
-			tree, err := document.Unflatten(values)
-			if err != nil {
-				t.Fatal(err)
-			}
-			parsed, err := query.ResolveCoverage(tree)
-			if err != nil {
-				t.Fatalf("ResolveCoverage(%s): %v", values.Encode(), err)
-			}
-			if got := parsed.Request.Scenarios; !reflect.DeepEqual(got, []assembly.FitTarget{target.nominal}) {
-				t.Errorf("got %d scenarios, want just nominal", len(got))
-			}
-		})
 	}
 }
 
@@ -181,9 +137,21 @@ func TestParseCoverageBRPAngleDeltas(t *testing.T) {
 
 func TestParseCoverageRejectsBRPAngleDeltas(t *testing.T) {
 	const path = "landmarks.brp_angle_delta_deg"
-	for _, marks := range []string{"rearward", "NaN", "Inf", "-Inf", "2&" + path + "=2.0", "0&" + path + "=-0"} {
-		t.Run(marks, func(t *testing.T) {
-			_, err := resolveCoverageQuery(t, path+"="+marks)
+	for _, tc := range []struct {
+		name  string
+		value any
+	}{
+		{"text", []any{"rearward"}},
+		{"NaN", []any{math.NaN()}},
+		{"+Inf", []any{math.Inf(1)}},
+		{"-Inf", []any{math.Inf(-1)}},
+		{"duplicate", []any{2.0, 2.0}},
+		{"zero and neg zero", []any{0.0, math.Copysign(0, -1)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tree := queryTree(t, query.StartCoverage())
+			setPath(tree, path, tc.value)
+			_, err := query.ResolveCoverage(tree)
 			assertFieldError(t, err, path, "")
 		})
 	}
@@ -421,12 +389,12 @@ func TestCoverageAnchorOverlapOrderAndCaps(t *testing.T) {
 				t.Errorf("anchor.Overlap = %+v, want nil", result.Anchor.Overlap)
 			}
 			if result.Anchor.FrameID != anchor.frame || result.Anchor.Size != anchor.size || result.Anchor.ForkID != anchor.fork ||
-				result.Anchor.Fork.SagPct != 0 || !result.Anchor.Fork.Rigid || result.Anchor.FitCount != 80 || result.Anchor.BikeQuery == "" {
+				result.Anchor.Fork.SagPct != 0 || !result.Anchor.Fork.Rigid || result.Anchor.FitCount != 80 || result.Anchor.BikeQuery.Frame == "" {
 				t.Errorf("anchor = %+v, want full anchor build fields", result.Anchor)
 			}
-			bike, err := query.ResolveBike(mustUnflatten(t, mustParseQuery(t, result.Anchor.BikeQuery)))
+			bike, err := query.ResolveBike(queryTree(t, result.Anchor.BikeQuery))
 			if err != nil {
-				t.Fatalf("anchor bike_query %q: %v", result.Anchor.BikeQuery, err)
+				t.Fatalf("anchor bike_query %s: %v", formatQueryJSON(result.Anchor.BikeQuery), err)
 			}
 			if bike.Frame.ID != anchor.frame || bike.Size.Name != anchor.size || bike.ForkID != anchor.fork {
 				t.Errorf("anchor bike_query resolved to %s %s %s, want %s %s %s",
@@ -520,42 +488,59 @@ func TestParseCoverageRejectsInvalidQueries(t *testing.T) {
 			assertFieldError(t, coverageError(coverageWith(test.edit)), test.path, "")
 		})
 	}
-	// A partial anchor is half-filled input, so it stays text: the decoder
-	// must reject it as missing a required field before any catalog lookup.
-	frameKey, sizeKey, forkKey := "anchor.frame="+anchor.frame, "anchor.size="+anchor.size, "anchor.fork="+anchor.fork
-	for _, test := range []struct{ raw, path string }{
-		{frameKey, "anchor.size"},
-		{sizeKey, "anchor.frame"},
-		{forkKey, "anchor.frame"},
-		{sizeKey + "&" + forkKey, "anchor.frame"},
-		{frameKey + "&" + forkKey, "anchor.size"},
-		{frameKey + "&" + sizeKey, "anchor.fork"},
+	// A partial anchor is half-filled input: the decoder must reject it as
+	// missing a required field before any catalog lookup.
+	for _, test := range []struct {
+		name   string
+		anchor map[string]any
+		path   string
+	}{
+		{"frame only", map[string]any{"frame": anchor.frame}, "anchor.size"},
+		{"size only", map[string]any{"size": anchor.size}, "anchor.frame"},
+		{"fork only", map[string]any{"fork": anchor.fork}, "anchor.frame"},
+		{"size and fork", map[string]any{"size": anchor.size, "fork": anchor.fork}, "anchor.frame"},
+		{"frame and fork", map[string]any{"frame": anchor.frame, "fork": anchor.fork}, "anchor.size"},
+		{"frame and size", map[string]any{"frame": anchor.frame, "size": anchor.size}, "anchor.fork"},
 	} {
-		t.Run(test.raw, func(t *testing.T) {
-			_, err := resolveCoverageQuery(t, test.raw)
+		t.Run(test.name, func(t *testing.T) {
+			tree := queryTree(t, query.StartCoverage())
+			tree["anchor"] = test.anchor
+			_, err := query.ResolveCoverage(tree)
 			assertFieldError(t, err, test.path, "required")
 		})
 	}
-	// The rest are text: repeated keys, malformed values, and keys coverage lacks.
-	for _, test := range []struct{ raw, path string }{
-		{"limit.rows=1&limit.rows=2", "limit.rows"},
-		{"limit.rows=many", "limit.rows"},
-		{"target.brp.x_mm=bad", "target.brp.x_mm"},
-		{"target.hands=coupled", "target.hands"},
-		{"settings.grip_oval.semi_minor_mm=bad", "settings.grip_oval.semi_minor_mm"},
-		{"frame=otso-fenrir-stainless", "frame"},
-		{"brp_x=-219", "brp_x"},
-		{"bogus.section=1", "bogus"},
-		{"bogus=1", "bogus"},
+	// The rest are decode-level errors: lists for single-valued fields,
+	// malformed values, and keys coverage lacks.
+	for _, test := range []struct {
+		name string
+		edit func(map[string]any)
+		path string
+	}{
+		{"limit.rows list", func(m map[string]any) { setPath(m, "limit.rows", []any{int64(1), int64(2)}) }, "limit.rows"},
+		{"limit.rows text", func(m map[string]any) { setPath(m, "limit.rows", "many") }, "limit.rows"},
+		{"target.brp.x_mm text", func(m map[string]any) { setPath(m, "target.brp.x_mm", "bad") }, "target.brp.x_mm"},
+		{"target.hands unknown", func(m map[string]any) { setPath(m, "target.hands", "coupled") }, "target.hands"},
+		{"semi_minor text", func(m map[string]any) { setPath(m, "settings.grip_oval.semi_minor_mm", "bad") }, "settings.grip_oval.semi_minor_mm"},
+		{"frame unknown", func(m map[string]any) { setPath(m, "frame", "otso-fenrir-stainless") }, "frame"},
+		{"brp_x unknown", func(m map[string]any) { setPath(m, "brp_x", -219.0) }, "brp_x"},
+		{"bogus section", func(m map[string]any) { setPath(m, "bogus.section", int64(1)) }, "bogus"},
+		{"bogus scalar", func(m map[string]any) { setPath(m, "bogus", int64(1)) }, "bogus"},
 		// A section coverage lacks.
-		{"build.fork=sid_d1_100", "build.fork"},
-		{"view.mode=bike", "view"},
-		{"anchor.frame=" + anchor.frame + "&anchor.size=" + anchor.size + "&anchor.fork=" + anchor.fork + "&anchor.fork=" + anchor.fork, "anchor.fork"},
-		{"scenarios=nominal&scenarios=uncertainty", "scenarios"},
-		{"anchor.frame=" + anchor.frame + "&anchor.size=" + anchor.size + "&anchor.fork=" + anchor.fork + "&order=coverage&order=anchor_overlap", "order"},
+		{"build.fork unknown", func(m map[string]any) { setPath(m, "build.fork", "sid_d1_100") }, "build.fork"},
+		{"view section unknown", func(m map[string]any) { setPath(m, "view.mode", "bike") }, "view"},
+		{"anchor.fork list", func(m map[string]any) {
+			m["anchor"] = map[string]any{"frame": anchor.frame, "size": anchor.size, "fork": []any{anchor.fork, anchor.fork}}
+		}, "anchor.fork"},
+		{"scenarios list", func(m map[string]any) { setPath(m, "scenarios", []any{"nominal", "uncertainty"}) }, "scenarios"},
+		{"order list", func(m map[string]any) {
+			m["anchor"] = map[string]any{"frame": anchor.frame, "size": anchor.size, "fork": anchor.fork}
+			setPath(m, "order", []any{"coverage", "anchor_overlap"})
+		}, "order"},
 	} {
-		t.Run(test.raw, func(t *testing.T) {
-			_, err := resolveCoverageQuery(t, test.raw)
+		t.Run(test.name, func(t *testing.T) {
+			tree := queryTree(t, query.StartCoverage())
+			test.edit(tree)
+			_, err := query.ResolveCoverage(tree)
 			assertFieldError(t, err, test.path, "")
 		})
 	}
@@ -706,17 +691,24 @@ func TestResolveCoverageSettings(t *testing.T) {
 			t.Errorf("sags = %v, want none for the rigid-only filter", got)
 		}
 	})
-	// The rest are blank or malformed text, which a struct cannot hold.
-	for _, test := range []struct{ raw, path, want string }{
-		{oval + "semi_minor_mm=", oval + "semi_minor_mm", "required"},
-		{oval + "semi_major_mm=", oval + "semi_major_mm", "required"},
-		{oval + "major_axis_heading_deg=", oval + "major_axis_heading_deg", "required"},
-		{oval + "major_axis_heading_deg=up", oval + "major_axis_heading_deg", "number"},
-		{sag + "sid_d1_100=abc", sag + "sid_d1_100", "number"},
-		{sag + "sid_d1_100=15&" + sag + "sid_d1_100=20", sag + "sid_d1_100", "one value"},
+	// The rest are missing or malformed values, which a struct cannot hold.
+	for _, test := range []struct {
+		name string
+		edit func(map[string]any)
+		path string
+		want string
+	}{
+		{"missing semi_minor", func(m map[string]any) { deletePath(m, oval+"semi_minor_mm") }, oval + "semi_minor_mm", "required"},
+		{"missing semi_major", func(m map[string]any) { deletePath(m, oval+"semi_major_mm") }, oval + "semi_major_mm", "required"},
+		{"missing heading", func(m map[string]any) { deletePath(m, oval+"major_axis_heading_deg") }, oval + "major_axis_heading_deg", "required"},
+		{"text heading", func(m map[string]any) { setPath(m, oval+"major_axis_heading_deg", "up") }, oval + "major_axis_heading_deg", "number"},
+		{"text sag", func(m map[string]any) { setPath(m, sag+"sid_d1_100", "abc") }, sag + "sid_d1_100", "number"},
+		{"list sag", func(m map[string]any) { setPath(m, sag+"sid_d1_100", []any{15.0, 20.0}) }, sag + "sid_d1_100", "one value"},
 	} {
-		t.Run(test.raw, func(t *testing.T) {
-			_, err := resolveCoverageQuery(t, test.raw)
+		t.Run(test.name, func(t *testing.T) {
+			tree := queryTree(t, query.StartCoverage())
+			test.edit(tree)
+			_, err := query.ResolveCoverage(tree)
 			assertFieldError(t, err, test.path, test.want)
 		})
 	}
@@ -726,11 +718,7 @@ func TestResolveCoverageSettings(t *testing.T) {
 // seatpost is rejected by path, and that every missing required field is
 // reported in one pass.
 func TestResolveCoverageRequiresSeatpost(t *testing.T) {
-	tree, err := document.Unflatten(url.Values{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = query.ResolveCoverage(tree)
+	_, err := query.ResolveCoverage(map[string]any{})
 	for _, path := range []string{
 		"build.seatpost", "target.brp.x_mm", "target.brp.y_mm", "target.grip.x_mm", "target.grip.y_mm",
 		"settings.grip_oval.semi_minor_mm", "settings.grip_oval.semi_major_mm", "settings.grip_oval.major_axis_heading_deg",
@@ -738,6 +726,8 @@ func TestResolveCoverageRequiresSeatpost(t *testing.T) {
 	} {
 		assertFieldError(t, err, path, "required")
 	}
-	_, err = resolveCoverageQuery(t, "build.seatpost=")
+	tree := queryTree(t, query.StartCoverage())
+	deletePath(tree, "build.seatpost")
+	_, err = query.ResolveCoverage(tree)
 	assertFieldError(t, err, "build.seatpost", "required")
 }
