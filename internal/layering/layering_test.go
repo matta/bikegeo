@@ -40,6 +40,7 @@ var layers = map[string]int{
 	"internal/measurements":  4,
 	"internal/catalog":       5,
 	"internal/compare":       5,
+	"internal/clause":        5,
 	"internal/query":         6,
 	"internal/querytest":     7, // completes queries for tests
 	"internal/survey/fenrir": 6,
@@ -89,23 +90,26 @@ var corePackages = []string{
 	"internal/assembly",
 	"internal/fit",
 	"internal/compare",
+	"internal/clause",
 }
 
 // coreStandardImports are the standard packages the core may import: pure
 // computation, formatting, and concurrency, with no I/O. Add one only after
 // checking it does no I/O.
 var coreStandardImports = map[string]bool{
-	"cmp":         true,
-	"errors":      true,
-	"fmt":         true,
-	"math":        true,
-	"math/bits":   true, // Pure population count for sampled fit overlap.
-	"runtime":     true,
-	"slices":      true,
-	"sort":        true,
-	"strings":     true,
-	"sync":        true,
-	"sync/atomic": true,
+	"cmp":          true,
+	"errors":       true,
+	"fmt":          true,
+	"hash/maphash": true, // Pure hashing of a row's partition values in clause.
+	"math":         true,
+	"math/bits":    true, // Pure population count for sampled fit overlap.
+	"math/rand/v2": true, // Each clause run's seed for shuffling tied rows.
+	"runtime":      true,
+	"slices":       true,
+	"sort":         true,
+	"strings":      true,
+	"sync":         true,
+	"sync/atomic":  true,
 }
 
 // TestPureCoreImports fails when a core package imports a standard package

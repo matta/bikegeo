@@ -130,7 +130,7 @@ This section describes code, not the meaning of a query.
 
 - **Enumerating setups and computing figures:** the physical core. Coverage and the pipeline share one expansion of frames, sizes, and forks.
 - **Classifying an outcome:** `internal/fit`, as today. **Ranking outcomes:** the clause package, since it is a rule about order.
-- **The column list, order, grouping, limits, and tie handling:** a new clause package, below `internal/query` and above the core, which takes the option lists as an argument and never imports the catalog. Its name is settled in slice 1. A column reads a value the core computed and holds no physics.
+- **The column list, order, grouping, limits, and tie handling:** `internal/clause`, below `internal/query` and above the core, which never imports the catalog. Its order, grouping, limits, and ties work on any row type, whose columns and fixed first key the caller describes. A column reads a value the core computed and holds no physics.
 - **Parsing and evaluating conditions:** a package that knows nothing about bikes. It is given the columns.
 - **Catalog facts that aren't physical,** such as a maker or whether a part is a real product: attached to options by `internal/query`, never to core part types.
 - **Query documents, the row cap, and unknown IDs:** `internal/query`. **Page rejections:** `internal/web`.
@@ -342,13 +342,13 @@ Each slice that touches the engine runs a benchmark per target and reports the t
    - **(DONE) Per-stem HandGrip lines, under today's `compare.Rank`.** `assembly.HandGripLine` defines a build's HandGrip, and every grip figure in `internal/fit` comes from it. On the starting query with every row kept, `compare.Rank` went from 1.79 s to 0.20 s on one thread, and from 0.61 s to 0.044 s on eight (measured). Coverage keeps its own line in `internal/compare/reach.go`.
 1. **One pipeline for `/compare`, preserving behavior.** Three commits, so a moved result has one possible cause.
    - **Expected next commits (provisional).** The restructure is too big to review at once, so it lands in steps, each passing every check:
-     - the clause package, with order keys, the per-frame and overall limits, and the shuffle of tied rows, tested on hand-built rows including each hardware tie-break key;
-     - the enumeration of setups and the figures today's order needs, beside `compare.Rank`, with the differential test;
+     - **(DONE)** `internal/clause`: order keys, grouping, the per-group and overall limits, and the shuffle of tied rows, over any row type, tested on hand-built rows including each hardware tie-break key. Nothing calls it yet, so `make deadcode` lists it until `/compare` switches over;
+     - the enumeration of setups, the setup columns and outcome ranking today's order and grouping need, beside `compare.Rank`, with the differential test;
      - the brute-force test and its small catalog;
      - `/compare` switched to the pipeline, and `compare.Rank` and its worker pool deleted;
      - the architecture review and its fixes, then the `order` key, then removing the counts.
    - **The restructure.** Build the per-setup enumeration, the figures its order needs, the column list holding them, and the streaming pipeline with order and the existing limits, on one thread. Today's order becomes a list of order keys in Go, for this commit only, with a test of each hardware tie-break key on rows that tie on every key before it. Add the brute-force test, and a differential test against the old `compare.Rank` on all five seatposts. Delete `compare.Rank` and its worker pool once it passes, and the differential test with it.
-   - **Review:** run review-architecture here, because every later slice repeats this pattern. Settle the clause package's name, and discuss renaming `parts.SuspensionFork` and `parts.BasisFork`, which are both forks as installed.
+   - **Review:** run review-architecture here, because every later slice repeats this pattern. Discuss renaming `parts.SuspensionFork` and `parts.BasisFork`, which are both forks as installed.
    - **The `order` key.** Spell today's order in `data/start_compare.toml` and delete the list in Go. The page sends the order back as hidden inputs, and rejects any other order through the general check under Web pages, which lands here.
    - **Remove the counts** from the page and the CLI readout.
 2. **`/bike`'s list on the same pipeline.** Its order and limit of 5 move from code to a small starting file that both the page and `bikegeo bike` read, and `bike` gains no keys. With no BRP target, the derived list drops the BRP miss keys and keeps the build's saddle position. Drop the chart basis as a fork to fit on, with its web tests (approved page change). Remove the count of placed combinations.
