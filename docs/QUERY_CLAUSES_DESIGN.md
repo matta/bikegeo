@@ -130,9 +130,10 @@ This section describes code, not the meaning of a query.
 
 - **Enumerating setups and computing figures:** the physical core. Coverage and the pipeline share one expansion of frames, sizes, and forks.
 - **Classifying an outcome:** `internal/fit`, as today.
-- **The clauses are general and know nothing about bikes.** Two packages hold them, and neither imports another package of this module, which a layering test enforces:
+- **The clauses are general and know nothing about bikes.** Two packages hold them, and neither imports another package of this module, which a layering test enforces; the brute-force reference beside them imports only `internal/clause`:
   - **Order, grouping, limits, and tie handling:** `internal/clause`, which works on any row type. The caller describes the rows' columns and fixed first key.
   - **Parsing and evaluating conditions:** a second package, which is given the columns.
+  - **The brute-force reference:** `internal/clausetest`, which answers a query on a whole table literally for the tests of both. It uses `internal/clause` only to name sort directions and build the engine's query.
 
   This keeps the hardest logic, dropping rows early without changing the answer, testable on tiny hand-built rows with no geometry. Those tests are the packages' second user beside setups. When a clause seems to need a bike fact, the fact belongs in a column, or in an argument the caller supplies.
 - **What is specific to setups:** the column list, the ranking of outcomes as the fixed first key, which targets a figure needs, and which outcomes lack it, all in `internal/query`. A column reads a value the core computed and holds no physics. Units, kinds of quantity, and allowed values are labels the caller gives a column; the general packages compare and print them without knowing what they mean.
@@ -349,7 +350,7 @@ Each slice that touches the engine runs a benchmark per target and reports the t
      - **(DONE)** `internal/clause`: order keys, grouping, the per-group and overall limits, and the shuffle of tied rows, over any row type, tested on hand-built rows. Nothing calls it yet, so `make deadcode` lists it until `/compare` switches over;
      - **(DONE)** the enumeration of setups (`fit.VisitCockpits` and `compare.VisitSetups`), the setup columns and outcome ranking today's order and grouping need (in `internal/query`), beside `compare.Rank`, with the differential test and a test of each order key, hardware tie-breaks included, on hand-written setups. On the starting query it takes 0.33 s on one thread and allocates nothing per setup (measured, `BenchmarkSelectCompareSetups`, Apple M3);
      - **(DONE)** the brute-force test and its small catalog, written out in `internal/query` with nothing from the program's catalog: every outcome in one table, twins of a frame, a size, a fork, and a stem, and two seatposts as two requests. Random queries match the literal table row for row, and tied cases, the design's two shapes among them, are checked against every order of their peers. It adds about 0.2 s to the tests. It can't catch a missing hardware tie-break key, since physically different setups never tie on `grip_r` (the hand-written-setup tests cover those keys), or sag missing from the grouping, since each fork has one sag;
-     - one brute-force reference, generic over the row type, shared by the tests of `internal/clause` and `internal/query`, so that slice 3 adds filters to it once;
+     - **(DONE)** one brute-force reference, `internal/clausetest`, generic over the row type and shared by the tests of `internal/clause` and `internal/query`, so that slice 3 adds filters to it once. Each test describes a column once, with the reference's reader and the engine's column written separately;
      - `/compare` switched to the pipeline, and `compare.Rank` and its worker pool deleted;
      - the architecture review and its fixes, then the `order` key, then removing the counts.
    - **The restructure.** Build the per-setup enumeration, the figures its order needs, the column list holding them, and the streaming pipeline with order and the existing limits, on one thread. Today's order becomes a list of order keys in Go, for this commit only, with a test of each hardware tie-break key on rows that tie on every key before it. Add the brute-force test, and a differential test against the old `compare.Rank` on all five seatposts. Delete `compare.Rank` and its worker pool once it passes, and the differential test with it.
@@ -407,7 +408,7 @@ Each slice that touches the engine runs a benchmark per target and reports the t
 - one column list, shared by every clause;
 - one definition of HandGrip, shared by the engine and the oracle;
 - no slot special-cased in the clause model;
-- `internal/clause` and the conditions package still know nothing about bikes: no imports from this module, and no part, figure, outcome, or unit named in their code;
+- `internal/clause`, `internal/clausetest`, and the conditions package still know nothing about bikes: no imports from this module but each other, and no part, figure, outcome, or unit named in their code;
 - every query field has a page control or is rejected by name.
 
 ## Alternatives Considered

@@ -16,6 +16,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -33,6 +34,7 @@ var layers = map[string]int{
 	"internal/pose":          0,
 	"internal/cliout":        0,
 	"internal/clause":        0,
+	"internal/clausetest":    1, // the literal reference that tests check clause against
 	"internal/bounds":        1,
 	"internal/survey":        1,
 	"internal/parts":         2,
@@ -86,11 +88,13 @@ func TestImportLayering(t *testing.T) {
 // them, so they can be read and tested without any geometry.
 var generalPackages = []string{
 	"internal/clause",
+	"internal/clausetest",
 }
 
-// TestGeneralPackagesImportNothingFromModule fails when a general package
-// imports any other package of this module, whatever its layer.
-func TestGeneralPackagesImportNothingFromModule(t *testing.T) {
+// TestGeneralPackagesImportOnlyEachOther fails when a general package
+// imports any package of this module that is not itself general, whatever its
+// layer.
+func TestGeneralPackagesImportOnlyEachOther(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
@@ -103,7 +107,7 @@ func TestGeneralPackagesImportNothingFromModule(t *testing.T) {
 			continue
 		}
 		for dep := range deps {
-			if _, inModule := layers[dep]; inModule {
+			if _, inModule := layers[dep]; inModule && !slices.Contains(generalPackages, dep) {
 				t.Errorf("general package %s imports %s; have the caller pass in what it needs", pkg, dep)
 			}
 		}

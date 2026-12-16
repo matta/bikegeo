@@ -4,11 +4,12 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
+	"github.com/matta/bikegeo/internal/clause"
+	"github.com/matta/bikegeo/internal/clausetest"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
@@ -16,14 +17,12 @@ import (
 )
 
 // This file builds the table every comparison query is defined over, for a
-// small catalog written out here, and answers a query on it literally: sort
-// the whole table, then cut it by the grouping, the per-group limit, and the
-// overall limit in turn. It is the brute-force reference for the comparison
-// pipeline, so it shares none of the pipeline's logic. It has its own loops
-// over the request's parts, its own spacer stacks, its own reading of each
-// figure from a fully placed fit.Build, its own outcome order and miss rules
-// written from the design, and its own comparison and partition keys. It
-// shares the physical core (fitting the rear, placing the cockpit, and the
+// small catalog written out here, and describes its columns to clausetest,
+// whose literal reference sorts the whole table and cuts it. The table shares
+// none of the pipeline's logic: it has its own loops over the request's parts,
+// its own spacer stacks, its own reading of each figure from a fully placed
+// fit.Build, and its own outcome order and miss rules written from the design.
+// It shares the physical core (fitting the rear, placing the cockpit, and the
 // fit status), which has its own tests.
 //
 // Every part, target, and setting is written here, and nothing comes from the
@@ -53,6 +52,10 @@ const (
 	shortTwinStemID = "stem-70-+6-twin"
 	longStemID      = "stem-90--6"
 )
+
+// The steep frame's published seatpost insertion limit. The slack frame
+// publishes none.
+const steepMaxPostInsertionMm = 250.0
 
 // The suspension fork's seated sag in the brute-force requests.
 const bruteForceSagPercent = 20
@@ -134,7 +137,7 @@ func bruteForceRequest(t testing.TB, seatpost parts.Seatpost, twins twinParts) c
 	}
 	frames := []compare.Frame{
 		{ID: slackFrameID, Sizes: bruteForceSizes(t, 73, 0)},
-		{ID: steepFrameID, Sizes: bruteForceSizes(t, 75.25, 250)},
+		{ID: steepFrameID, Sizes: bruteForceSizes(t, 75.25, steepMaxPostInsertionMm)},
 	}
 	stems := []fit.StemOption{
 		mustBruteForceStem(t, shortStemID, 70, 6),
@@ -317,24 +320,17 @@ func tableOutcomePosition(status fit.Status) int {
 	return position
 }
 
-// tableColumn is a column of the table that a query can name.
-type tableColumn int
+// tableReference answers queries on the table literally. Its fixed first key
+// is the outcome order above.
+var tableReference = clausetest.Reference[tableRow, compare.Setup]{
+	First:    func(a, b tableRow) int { return tableOutcomePosition(a.Status) - tableOutcomePosition(b.Status) },
+	Identify: tableRow.identity,
+}
 
-const (
-	frameIDTableColumn tableColumn = iota
-	sizeNameTableColumn
-	forkIDTableColumn
-	forkSagPercentTableColumn
-	brpAngleMissSizeTableColumn
-	brpHeightMissSizeTableColumn
-	gripRadiusTableColumn
-	spacersTableColumn
-	stemIDTableColumn
-	stemLengthTableColumn
-	stemAngleSizeTableColumn
-	stemAngleTableColumn
-	maxPostInsertionTableColumn
-	tableColumnCount
+type (
+	tableColumn   = clausetest.Column[tableRow, compare.Setup]
+	tableQuery    = clausetest.Query[tableRow, compare.Setup]
+	tableOrderKey = clausetest.OrderKey[tableRow, compare.Setup]
 )
 
 // The names of the columns the tests add to the comparison's own. The stem ID
@@ -345,355 +341,101 @@ const (
 	maxPostInsertionColumn = "frame.max_post_insertion_mm"
 )
 
-func (column tableColumn) String() string {
-	switch column {
-	case frameIDTableColumn:
-		return frameIDColumn
-	case sizeNameTableColumn:
-		return sizeNameColumn
-	case forkIDTableColumn:
-		return forkIDColumn
-	case forkSagPercentTableColumn:
-		return forkSagPercentColumn
-	case brpAngleMissSizeTableColumn:
-		return brpAngleMissSizeColumn
-	case brpHeightMissSizeTableColumn:
-		return brpHeightMissSizeColumn
-	case gripRadiusTableColumn:
-		return gripRadiusColumn
-	case spacersTableColumn:
-		return spacersColumn
-	case stemIDTableColumn:
-		return stemIDColumn
-	case stemLengthTableColumn:
-		return stemLengthColumn
-	case stemAngleSizeTableColumn:
-		return stemAngleSizeColumn
-	case stemAngleTableColumn:
-		return stemAngleColumn
-	case maxPostInsertionTableColumn:
-		return maxPostInsertionColumn
-	case tableColumnCount:
+// setupColumns are the comparison's own columns, which the engine reads.
+var setupColumns = newCompareSetupColumns()
+
+// Each column of the table, read by the reference from a row's figures and by
+// the engine from a setup.
+var (
+	tableFrameID = &tableColumn{
+		Read:   func(row tableRow) clausetest.Value { return clausetest.Text(row.FrameID) },
+		Engine: setupColumns.frameID,
 	}
-	panic(fmt.Sprintf("unknown table column %d", int(column)))
-}
-
-// tableValue is a row's value in one column: text or a number, or missing.
-type tableValue struct {
-	Missing bool
-	Text    string
-	Number  float64
-}
-
-func textValue(text string) tableValue      { return tableValue{Text: text} }
-func numberValue(number float64) tableValue { return tableValue{Number: number} }
-
-var missingValue = tableValue{Missing: true}
-
-// value is row's value in column.
-func (row tableRow) value(column tableColumn) tableValue {
-	switch column {
-	case frameIDTableColumn:
-		return textValue(row.FrameID)
-	case sizeNameTableColumn:
-		return textValue(row.SizeName)
-	case forkIDTableColumn:
-		return textValue(row.ForkID)
-	case forkSagPercentTableColumn:
-		return numberValue(row.SagPercent)
-	case brpAngleMissSizeTableColumn:
+	tableSizeName = &tableColumn{
+		Read:   func(row tableRow) clausetest.Value { return clausetest.Text(row.SizeName) },
+		Engine: setupColumns.sizeName,
+	}
+	tableForkID = &tableColumn{
+		Read:   func(row tableRow) clausetest.Value { return clausetest.Text(row.ForkID) },
+		Engine: setupColumns.forkID,
+	}
+	tableForkSagPercent = &tableColumn{
+		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.SagPercent) },
+		Engine: setupColumns.forkSagPercent,
+	}
+	tableBRPAngleMissSize = &tableColumn{
 		// The design: the BRP angle miss is 0 when the BRP target is reached
 		// or only the hands are out of range, the size of the miss at a rear
 		// limit, and missing when the height is out of range.
-		switch row.Status {
-		case fit.StatusReached, fit.StatusHandsOutOfRange:
-			return numberValue(0)
-		case fit.StatusRearLimit:
-			return numberValue(math.Abs(float64(row.BRPAngleMissDeg)))
-		case fit.StatusHeightOutOfRange:
-			return missingValue
-		}
-	case brpHeightMissSizeTableColumn:
+		Read: func(row tableRow) clausetest.Value {
+			switch row.Status {
+			case fit.StatusReached, fit.StatusHandsOutOfRange:
+				return clausetest.Number(0)
+			case fit.StatusRearLimit:
+				return clausetest.Number(math.Abs(float64(row.BRPAngleMissDeg)))
+			case fit.StatusHeightOutOfRange:
+				return clausetest.Missing()
+			}
+			panic(fmt.Sprintf("unknown fit status %q", row.Status))
+		},
+		Engine: setupColumns.brpAngleMissSize,
+	}
+	tableBRPHeightMissSize = &tableColumn{
 		// The design: the BRP height miss is 0 except when the height is out
 		// of range, where it is the size of the miss.
-		if row.Status == fit.StatusHeightOutOfRange {
-			return numberValue(math.Abs(row.BRPHeightMissMm))
-		}
-		return numberValue(0)
-	case gripRadiusTableColumn:
-		return numberValue(row.GripRadius)
-	case spacersTableColumn:
-		return numberValue(row.SpacersMm)
-	case stemIDTableColumn:
-		return textValue(row.StemID)
-	case stemLengthTableColumn:
-		return numberValue(row.StemLengthMm)
-	case stemAngleSizeTableColumn:
-		return numberValue(math.Abs(float64(row.StemAngleDeg)))
-	case stemAngleTableColumn:
-		return numberValue(float64(row.StemAngleDeg))
-	case maxPostInsertionTableColumn:
-		if row.MaxPostInsertionMm == 0 {
-			return missingValue
-		}
-		return numberValue(row.MaxPostInsertionMm)
-	case tableColumnCount:
+		Read: func(row tableRow) clausetest.Value {
+			if row.Status == fit.StatusHeightOutOfRange {
+				return clausetest.Number(math.Abs(row.BRPHeightMissMm))
+			}
+			return clausetest.Number(0)
+		},
+		Engine: setupColumns.brpHeightMissSize,
 	}
-	panic(fmt.Sprintf("row %s has no value for column %v", row.identity(), column))
-}
-
-// sortDirection is the direction of an order key.
-type sortDirection int
-
-const (
-	smallestFirst sortDirection = iota
-	largestFirst
+	tableGripRadius = &tableColumn{
+		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.GripRadius) },
+		Engine: setupColumns.gripRadius,
+	}
+	tableSpacers = &tableColumn{
+		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.SpacersMm) },
+		Engine: setupColumns.spacers,
+	}
+	tableStemID = &tableColumn{
+		Read:   func(row tableRow) clausetest.Value { return clausetest.Text(row.StemID) },
+		Engine: clause.NewTextColumn(stemIDColumn, func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.StemID) }),
+	}
+	tableStemLength = &tableColumn{
+		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.StemLengthMm) },
+		Engine: setupColumns.stemLength,
+	}
+	tableStemAngleSize = &tableColumn{
+		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(math.Abs(float64(row.StemAngleDeg))) },
+		Engine: setupColumns.stemAngleSize,
+	}
+	tableStemAngle = &tableColumn{
+		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(float64(row.StemAngleDeg)) },
+		Engine: setupColumns.stemAngle,
+	}
+	// The reference reads the frame's published limit from the frame; the
+	// engine, whose setup doesn't hold it, looks it up by frame ID.
+	tableMaxPostInsertion = &tableColumn{
+		Read: func(row tableRow) clausetest.Value {
+			if row.MaxPostInsertionMm == 0 {
+				return clausetest.Missing()
+			}
+			return clausetest.Number(row.MaxPostInsertionMm)
+		},
+		Engine: clause.NewNumberColumn(maxPostInsertionColumn, func(s *compare.Setup) clause.Optional[float64] {
+			if s.FrameID == steepFrameID {
+				return clause.Present(steepMaxPostInsertionMm)
+			}
+			return clause.Missing[float64]()
+		}),
+	}
 )
 
-type tableOrderKey struct {
-	Column    tableColumn
-	Direction sortDirection
-}
-
-// tableGroupLimit keeps at most Rows rows for each set of values of Columns.
-type tableGroupLimit struct {
-	Columns []tableColumn
-	Rows    int
-}
-
-// tableQuery is a query on the table. The outcome always sorts first, before
-// Order. A nil PerGroup or Limit means none.
-type tableQuery struct {
-	Order    []tableOrderKey
-	Grouping []tableColumn
-	PerGroup *tableGroupLimit
-	Limit    *int
-}
-
-// String writes the query in a form a person can read and type back in.
-func (query tableQuery) String() string {
-	var text strings.Builder
-	text.WriteString("order = [")
-	for i, key := range query.Order {
-		if i > 0 {
-			text.WriteString(", ")
-		}
-		text.WriteString(key.Column.String())
-		if key.Direction == largestFirst {
-			text.WriteString(" desc")
-		}
-	}
-	fmt.Fprintf(&text, "], grouping = %v", query.Grouping)
-	if query.PerGroup != nil {
-		fmt.Fprintf(&text, ", per group = %d by %v", query.PerGroup.Rows, query.PerGroup.Columns)
-	}
-	if query.Limit != nil {
-		fmt.Fprintf(&text, ", limit = %d", *query.Limit)
-	}
-	return text.String()
-}
-
-// tableCoverage counts what the table's answers exercised, so a test can fail
-// when its cases never reach what it exists to check.
-type tableCoverage struct {
-	// MissingDecided counts comparisons decided by an order key where one row
-	// lacks the key's value and the other has it, by direction.
-	MissingDecided [2]int
-	// PartialCuts counts answers in which a cut dropped at least one row and
-	// kept at least one, by cut: grouping, the per-group limit, and the
-	// overall limit.
-	PartialCuts [3]int
-	// SplitPeers counts answers in which a cut kept one row and dropped a row
-	// of the same partition that ties with it on every key, by cut.
-	SplitPeers [3]int
-}
-
-func compareTableValues(a, b tableValue) int {
-	if a.Text != b.Text {
-		return strings.Compare(a.Text, b.Text)
-	}
-	switch {
-	case a.Number < b.Number:
-		return -1
-	case a.Number > b.Number:
-		return 1
-	}
-	return 0
-}
-
-// compareTableRows orders a before b by the outcome, then by each order key
-// in turn. A missing value sorts after a present one in either direction, and
-// two missing values tie.
-func compareTableRows(query tableQuery, a, b tableRow, coverage *tableCoverage) int {
-	if a.Status != b.Status {
-		return tableOutcomePosition(a.Status) - tableOutcomePosition(b.Status)
-	}
-	for _, key := range query.Order {
-		aValue, bValue := a.value(key.Column), b.value(key.Column)
-		if aValue.Missing || bValue.Missing {
-			if aValue.Missing && bValue.Missing {
-				continue
-			}
-			if coverage != nil {
-				coverage.MissingDecided[key.Direction]++
-			}
-			if aValue.Missing {
-				return 1
-			}
-			return -1
-		}
-		order := compareTableValues(aValue, bValue)
-		if key.Direction == largestFirst {
-			order = -order
-		}
-		if order != 0 {
-			return order
-		}
-	}
-	return 0
-}
-
-// partitionKey is row's set of values in columns, with every missing value
-// alike.
-func partitionKey(row tableRow, columns []tableColumn) string {
-	var key strings.Builder
-	for _, column := range columns {
-		value := row.value(column)
-		if value.Missing {
-			key.WriteString("missing|")
-			continue
-		}
-		fmt.Fprintf(&key, "%q %v|", value.Text, value.Number)
-	}
-	return key.String()
-}
-
-// keepFirstOfEachPartition keeps the first rowsPerPartition rows of each set
-// of values of columns, in the order sorted holds them. It reports whether it
-// dropped a row that ties on every key of query with a kept row of its
-// partition.
-func keepFirstOfEachPartition(query tableQuery, sorted []tableRow, columns []tableColumn, rowsPerPartition int) (kept []tableRow, splitPeers bool) {
-	counts := map[string]int{}
-	lastKept := map[string]tableRow{}
-	for _, row := range sorted {
-		key := partitionKey(row, columns)
-		if counts[key] < rowsPerPartition {
-			counts[key]++
-			lastKept[key] = row
-			kept = append(kept, row)
-			continue
-		}
-		// Peers sit together in sorted, so a dropped row that ties with any
-		// kept row of its partition ties with the last one kept.
-		if last, hasKept := lastKept[key]; hasKept && compareTableRows(query, last, row, nil) == 0 {
-			splitPeers = true
-		}
-	}
-	return kept, splitPeers
-}
-
-// sortTable sorts the whole table by the outcome and query's order keys,
-// keeping rows that tie on every key in the order table holds them.
-// coverage may be nil.
-func sortTable(query tableQuery, table []tableRow, coverage *tableCoverage) []tableRow {
-	rows := slices.Clone(table)
-	slices.SortStableFunc(rows, func(a, b tableRow) int { return compareTableRows(query, a, b, coverage) })
-	return rows
-}
-
-// cutSortedTable applies each cut the query sets, in turn, to the whole
-// sorted table. coverage may be nil.
-func cutSortedTable(query tableQuery, sorted []tableRow, coverage *tableCoverage) []tableRow {
-	rows := sorted
-	cut := func(which int, after []tableRow, splitPeers bool) {
-		if coverage != nil {
-			if len(after) < len(rows) && len(after) > 0 {
-				coverage.PartialCuts[which]++
-			}
-			if splitPeers {
-				coverage.SplitPeers[which]++
-			}
-		}
-		rows = after
-	}
-	if len(query.Grouping) > 0 {
-		kept, splitPeers := keepFirstOfEachPartition(query, rows, query.Grouping, 1)
-		cut(0, kept, splitPeers)
-	}
-	if query.PerGroup != nil {
-		kept, splitPeers := keepFirstOfEachPartition(query, rows, query.PerGroup.Columns, query.PerGroup.Rows)
-		cut(1, kept, splitPeers)
-	}
-	if query.Limit != nil {
-		limit := *query.Limit
-		splitPeers := limit > 0 && limit < len(rows) && compareTableRows(query, rows[limit-1], rows[limit], nil) == 0
-		cut(2, rows[:min(len(rows), limit)], splitPeers)
-	}
-	return rows
-}
-
-// answerTableQuery sorts the whole table, keeping rows that tie on every key
-// in the order table holds them, then applies each cut the query sets to the
-// whole sorted list in turn. coverage may be nil.
-func answerTableQuery(query tableQuery, table []tableRow, coverage *tableCoverage) []tableRow {
-	return cutSortedTable(query, sortTable(query, table, coverage), coverage)
-}
-
-// maxPeerOrders bounds how many orders of the peers everyPeerOrderAnswer
-// tries, so a test whose table has too many ties fails instead of running for
-// hours.
-const maxPeerOrders = 200_000
-
-// everyPeerOrderAnswer returns every answer to query that some order of the
-// table's peers gives, each as its rows' identities joined by spaces. The
-// answer is as if the whole table were sorted once with its peers in some
-// order, and the cuts then used that one order, so it tries every order of
-// every run of peers in the sorted table.
-func everyPeerOrderAnswer(t *testing.T, query tableQuery, table []tableRow) map[string]bool {
-	t.Helper()
-	sorted := sortTable(query, table, nil)
-	var runs [][]tableRow
-	orders := 1
-	for start := 0; start < len(sorted); {
-		end := start + 1
-		for end < len(sorted) && compareTableRows(query, sorted[start], sorted[end], nil) == 0 {
-			end++
-		}
-		runs = append(runs, sorted[start:end])
-		for count := 2; count <= end-start; count++ {
-			orders *= count
-		}
-		if orders > maxPeerOrders {
-			t.Fatalf("the table has more than %d orders of its peers under %v", maxPeerOrders, query)
-		}
-		start = end
-	}
-	answers := map[string]bool{}
-	var visit func(run int, prefix []tableRow)
-	visit = func(run int, prefix []tableRow) {
-		if run == len(runs) {
-			answers[strings.Join(rowIdentities(cutSortedTable(query, prefix, nil)), " ")] = true
-			return
-		}
-		for _, order := range permutations(runs[run]) {
-			visit(run+1, slices.Concat(prefix, order))
-		}
-	}
-	visit(0, nil)
-	return answers
-}
-
-// permutations returns every order of rows.
-func permutations(rows []tableRow) [][]tableRow {
-	if len(rows) <= 1 {
-		return [][]tableRow{slices.Clone(rows)}
-	}
-	var all [][]tableRow
-	for i := range rows {
-		rest := slices.Concat(rows[:i], rows[i+1:])
-		for _, tail := range permutations(rest) {
-			all = append(all, append([]tableRow{rows[i]}, tail...))
-		}
-	}
-	return all
+// allTableColumns are the columns a random query may name.
+var allTableColumns = []*tableColumn{
+	tableFrameID, tableSizeName, tableForkID, tableForkSagPercent,
+	tableBRPAngleMissSize, tableBRPHeightMissSize, tableGripRadius, tableSpacers,
+	tableStemID, tableStemLength, tableStemAngleSize, tableStemAngle, tableMaxPostInsertion,
 }

@@ -2,19 +2,16 @@ package clause_test
 
 import (
 	"cmp"
-	"fmt"
 	"math/rand/v2"
-	"slices"
-	"strings"
+	"strconv"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/clause"
+	"github.com/matta/bikegeo/internal/clausetest"
 )
 
-// The reference answer below is computed literally, as the package comment
-// defines it: sort every row, then apply each cut in turn to the whole sorted
-// list. It shares no code with the engine: its comparison, missing-value
-// handling, and partition keys are its own.
+// These tests check the engine against clausetest's literal answer over random
+// rows and random queries.
 
 // randomRow has four columns: two numbers, one text, and one yes/no, each of
 // which may be missing. ID is unique.
@@ -31,192 +28,73 @@ type randomValue struct {
 	Yes     bool
 }
 
-const (
-	widthColumn = iota
-	heightColumn
-	nameColumn
-	openColumn
-	columnCount
-)
+type randomColumn = clausetest.Column[randomRow, randomRow]
 
 var (
-	randomTable   = clause.NewTable(func(a, b *randomRow) int { return cmp.Compare(a.Outcome, b.Outcome) })
-	randomColumns = [columnCount]clause.Column[randomRow]{
-		widthColumn: clause.NewNumberColumn("width", func(row *randomRow) clause.Optional[float64] {
-			return readRandomValue(row.Values[widthColumn], row.Values[widthColumn].Number)
-		}),
-		heightColumn: clause.NewNumberColumn("height", func(row *randomRow) clause.Optional[float64] {
-			return readRandomValue(row.Values[heightColumn], row.Values[heightColumn].Number)
-		}),
-		nameColumn: clause.NewTextColumn("name", func(row *randomRow) clause.Optional[string] {
-			return readRandomValue(row.Values[nameColumn], row.Values[nameColumn].Text)
-		}),
-		openColumn: clause.NewYesNoColumn("open", func(row *randomRow) clause.Optional[bool] {
-			return readRandomValue(row.Values[openColumn], row.Values[openColumn].Yes)
-		}),
+	randomTable     = clause.NewTable(func(a, b *randomRow) int { return cmp.Compare(a.Outcome, b.Outcome) })
+	randomReference = clausetest.Reference[randomRow, randomRow]{
+		First:    func(a, b randomRow) int { return a.Outcome - b.Outcome },
+		Identify: func(row randomRow) string { return strconv.Itoa(row.ID) },
 	}
-	idColumn = clause.NewNumberColumn("id", func(row *randomRow) clause.Optional[float64] { return clause.Present(float64(row.ID)) })
+	randomColumns = []*randomColumn{
+		{
+			Read: func(row randomRow) clausetest.Value {
+				return referenceValue(row.Values[0], clausetest.Number(row.Values[0].Number))
+			},
+			Engine: clause.NewNumberColumn("width", func(row *randomRow) clause.Optional[float64] {
+				return engineValue(row.Values[0], row.Values[0].Number)
+			}),
+		},
+		{
+			Read: func(row randomRow) clausetest.Value {
+				return referenceValue(row.Values[1], clausetest.Number(row.Values[1].Number))
+			},
+			Engine: clause.NewNumberColumn("height", func(row *randomRow) clause.Optional[float64] {
+				return engineValue(row.Values[1], row.Values[1].Number)
+			}),
+		},
+		{
+			Read: func(row randomRow) clausetest.Value {
+				return referenceValue(row.Values[2], clausetest.Text(row.Values[2].Text))
+			},
+			Engine: clause.NewTextColumn("name", func(row *randomRow) clause.Optional[string] {
+				return engineValue(row.Values[2], row.Values[2].Text)
+			}),
+		},
+		{
+			Read: func(row randomRow) clausetest.Value {
+				return referenceValue(row.Values[3], clausetest.YesNo(row.Values[3].Yes))
+			},
+			Engine: clause.NewYesNoColumn("open", func(row *randomRow) clause.Optional[bool] {
+				return engineValue(row.Values[3], row.Values[3].Yes)
+			}),
+		},
+	}
+	idColumn = &randomColumn{
+		Read:   func(row randomRow) clausetest.Value { return clausetest.Number(float64(row.ID)) },
+		Engine: clause.NewNumberColumn("id", func(row *randomRow) clause.Optional[float64] { return clause.Present(float64(row.ID)) }),
+	}
 )
 
-var directions = []clause.Direction{clause.Ascending, clause.Descending}
-
-type randomKey struct {
-	column    int
-	direction clause.Direction
+func referenceValue(source randomValue, value clausetest.Value) clausetest.Value {
+	if !source.Present {
+		return clausetest.Missing()
+	}
+	return value
 }
 
-// randomQuery describes a query by column numbers, so the reference can
-// evaluate it without the engine's columns.
-type randomQuery struct {
-	order        []randomKey
-	byID         bool // a last order key on the unique ID, so no rows tie
-	grouping     []int
-	perGroup     []int // nil means no per-group limit
-	perGroupRows int
-	limit        int
-	hasLimit     bool
-}
-
-// readRandomValue returns value when the row has one in the column source
-// describes, and Missing otherwise.
-func readRandomValue[Value any](source randomValue, value Value) clause.Optional[Value] {
+func engineValue[Value any](source randomValue, value Value) clause.Optional[Value] {
 	if !source.Present {
 		return clause.Missing[Value]()
 	}
 	return clause.Present(value)
 }
 
-func (q randomQuery) engineQuery() clause.Query[randomRow] {
-	var query clause.Query[randomRow]
-	for _, key := range q.order {
-		query.Order = append(query.Order, clause.OrderKey[randomRow]{Column: randomColumns[key.column], Direction: key.direction})
-	}
-	if q.byID {
-		query.Order = append(query.Order, clause.OrderKey[randomRow]{Column: idColumn})
-	}
-	for _, column := range q.grouping {
-		query.Grouping = append(query.Grouping, randomColumns[column])
-	}
-	if q.perGroup != nil {
-		limit := clause.GroupLimit[randomRow]{Rows: q.perGroupRows}
-		for _, column := range q.perGroup {
-			limit.Columns = append(limit.Columns, randomColumns[column])
-		}
-		query.PerGroup = &limit
-	}
-	if q.hasLimit {
-		query.Limit = new(q.limit)
-	}
-	return query
-}
-
-func referenceCompareValues(column int, a, b randomValue, direction clause.Direction) int {
-	switch {
-	case !a.Present && !b.Present:
-		return 0
-	case !a.Present:
-		return 1
-	case !b.Present:
-		return -1
-	}
-	var order int
-	switch column {
-	case widthColumn, heightColumn:
-		if a.Number < b.Number {
-			order = -1
-		} else if a.Number > b.Number {
-			order = 1
-		}
-	case nameColumn:
-		order = strings.Compare(a.Text, b.Text)
-	case openColumn:
-		if !a.Yes && b.Yes {
-			order = -1
-		} else if a.Yes && !b.Yes {
-			order = 1
-		}
-	}
-	if direction == clause.Descending {
-		return -order
-	}
-	return order
-}
-
-func referenceCompare(query randomQuery, a, b randomRow) int {
-	if a.Outcome != b.Outcome {
-		return a.Outcome - b.Outcome
-	}
-	for _, key := range query.order {
-		if order := referenceCompareValues(key.column, a.Values[key.column], b.Values[key.column], key.direction); order != 0 {
-			return order
-		}
-	}
-	if query.byID {
-		return a.ID - b.ID
-	}
-	return 0
-}
-
-func referencePartition(row randomRow, columns []int) string {
-	var key strings.Builder
-	for _, column := range columns {
-		value := row.Values[column]
-		if !value.Present {
-			key.WriteString("missing|")
-			continue
-		}
-		switch column {
-		case widthColumn, heightColumn:
-			fmt.Fprintf(&key, "%v|", value.Number)
-		case nameColumn:
-			fmt.Fprintf(&key, "%q|", value.Text)
-		case openColumn:
-			fmt.Fprintf(&key, "%v|", value.Yes)
-		}
-	}
-	return key.String()
-}
-
-// referenceCut keeps the first rows rows of each partition of sorted.
-func referenceCut(sorted []randomRow, columns []int, rows int) []randomRow {
-	counts := map[string]int{}
-	var kept []randomRow
-	for _, row := range sorted {
-		key := referencePartition(row, columns)
-		if counts[key] < rows {
-			counts[key]++
-			kept = append(kept, row)
-		}
-	}
-	return kept
-}
-
-// referenceAnswer sorts rows stably, so rows that tie keep their given order,
-// then applies each cut the query sets. It reports which cuts dropped rows.
-func referenceAnswer(query randomQuery, rows []randomRow) (answer []randomRow, dropped [3]bool) {
-	sorted := slices.Clone(rows)
-	slices.SortStableFunc(sorted, func(a, b randomRow) int { return referenceCompare(query, a, b) })
-	before := len(sorted)
-	if len(query.grouping) > 0 {
-		sorted = referenceCut(sorted, query.grouping, 1)
-		dropped[0], before = len(sorted) < before, len(sorted)
-	}
-	if query.perGroup != nil {
-		sorted = referenceCut(sorted, query.perGroup, query.perGroupRows)
-		dropped[1] = len(sorted) < before
-	}
-	if query.hasLimit && len(sorted) > query.limit {
-		sorted = sorted[:query.limit]
-		dropped[2] = true
-	}
-	return sorted, dropped
-}
-
 func randomRows(random *rand.Rand, count int) []randomRow {
 	rows := make([]randomRow, count)
 	for i := range rows {
 		rows[i] = randomRow{ID: i, Outcome: random.IntN(2)}
-		for column := range columnCount {
+		for column := range rows[i].Values {
 			if random.IntN(4) == 0 {
 				continue
 			}
@@ -231,142 +109,47 @@ func randomRows(random *rand.Rand, count int) []randomRow {
 	return rows
 }
 
-// randomColumnList returns up to columnCount distinct columns in random order.
-func randomColumnList(random *rand.Rand, atLeast int) []int {
-	columns := random.Perm(columnCount)
-	return columns[:atLeast+random.IntN(columnCount+1-atLeast)]
-}
-
-func randomQueryFor(random *rand.Rand, byID bool) randomQuery {
-	query := randomQuery{byID: byID}
-	for _, column := range randomColumnList(random, 0) {
-		query.order = append(query.order, randomKey{column: column, direction: directions[random.IntN(len(directions))]})
-	}
-	if random.IntN(2) == 0 {
-		query.grouping = randomColumnList(random, 1)
-	}
-	if random.IntN(2) == 0 {
-		query.perGroup = randomColumnList(random, 1)
-		query.perGroupRows = random.IntN(4)
-	}
-	if random.IntN(2) == 0 {
-		query.hasLimit, query.limit = true, random.IntN(6)
-	}
-	return query
-}
-
-func ids(rows []randomRow) string {
-	var text strings.Builder
-	for _, row := range rows {
-		fmt.Fprintf(&text, "%d,", row.ID)
-	}
-	return text.String()
+func randomShape(tiebreak []*randomColumn) clausetest.RandomShape[randomRow, randomRow] {
+	return clausetest.RandomShape[randomRow, randomRow]{Columns: randomColumns, MaxColumns: len(randomColumns), MaxLimit: 5, Tiebreak: tiebreak}
 }
 
 // TestMatchesReference compares the engine with the literal reference over
 // random queries whose last order key is unique, so the answer is exact.
 func TestMatchesReference(t *testing.T) {
 	random := rand.New(rand.NewPCG(1, 2))
-	var dropsByCut [3]int
-	var missingAscending, missingDescending, missingPartition int
+	var coverage clausetest.Coverage
 	for range 3000 {
-		rows := randomRows(random, random.IntN(13))
-		query := randomQueryFor(random, true)
-		want, dropped := referenceAnswer(query, rows)
-		got := selectRows(t, randomTable, query.engineQuery(), random.Uint64(), rows)
-		if ids(got) != ids(want) {
-			t.Fatalf("query %+v over %+v: got IDs %s, want %s", query, rows, ids(got), ids(want))
-		}
-		for cut, didDrop := range dropped {
-			if didDrop {
-				dropsByCut[cut]++
-			}
-		}
-		for _, key := range query.order {
-			if missingAndPresent(rows, key.column) {
-				if key.direction == clause.Descending {
-					missingDescending++
-				} else {
-					missingAscending++
-				}
-			}
-		}
-		for _, column := range slices.Concat(query.grouping, query.perGroup) {
-			if missingTwice(rows, column) {
-				missingPartition++
-			}
+		rows := randomRows(random, 1+random.IntN(12))
+		query := clausetest.RandomQuery(random, randomShape([]*randomColumn{idColumn}))
+		want := randomReference.AnswerKey(randomReference.Answer(query, rows, &coverage))
+		got := randomReference.AnswerKey(selectRows(t, randomTable, query.Clause(), random.Uint64(), rows))
+		if got != want {
+			t.Fatalf("query %v over %+v: got IDs %s, want %s", query, rows, got, want)
 		}
 	}
-	// Fail closed: the random cases must exercise what they exist to check.
-	for cut, count := range dropsByCut {
-		if count == 0 {
-			t.Errorf("no case dropped a row at cut %d", cut)
-		}
-	}
-	if missingAscending == 0 || missingDescending == 0 || missingPartition == 0 {
-		t.Errorf("cases with missing values: ascending key %d, descending key %d, partition column %d; want each above 0",
-			missingAscending, missingDescending, missingPartition)
-	}
-}
-
-func missingAndPresent(rows []randomRow, column int) bool {
-	var missing, present bool
-	for _, row := range rows {
-		missing = missing || !row.Values[column].Present
-		present = present || row.Values[column].Present
-	}
-	return missing && present
-}
-
-func missingTwice(rows []randomRow, column int) bool {
-	count := 0
-	for _, row := range rows {
-		if !row.Values[column].Present {
-			count++
-		}
-	}
-	return count >= 2
+	coverage.RequireExercised(t)
 }
 
 // TestTiedAnswerIsOneSomePeerOrderGives checks queries with ties: the engine's
-// answer must equal the reference answer for some order of the input rows,
-// since a stable sort of each order puts the peers in every possible order.
+// answer must be one that some order of the peers gives.
 func TestTiedAnswerIsOneSomePeerOrderGives(t *testing.T) {
 	random := rand.New(rand.NewPCG(3, 4))
 	ambiguous := 0
 	for range 300 {
 		rows := randomRows(random, 1+random.IntN(5))
-		query := randomQueryFor(random, false)
-		valid := map[string]bool{}
-		for _, order := range permutations(rows) {
-			answer, _ := referenceAnswer(query, order)
-			valid[ids(answer)] = true
-		}
+		query := clausetest.RandomQuery(random, randomShape(nil))
+		valid := randomReference.EveryPeerOrderAnswer(t, query, rows)
 		if len(valid) > 1 {
 			ambiguous++
 		}
 		for range 3 {
-			got := ids(selectRows(t, randomTable, query.engineQuery(), random.Uint64(), rows))
+			got := randomReference.AnswerKey(selectRows(t, randomTable, query.Clause(), random.Uint64(), rows))
 			if !valid[got] {
-				t.Fatalf("query %+v over %+v: got IDs %s, want one of %v", query, rows, got, valid)
+				t.Fatalf("query %v over %+v: got IDs %s, want one of %v", query, rows, got, valid)
 			}
 		}
 	}
 	if ambiguous == 0 {
 		t.Error("no case had more than one valid answer")
 	}
-}
-
-func permutations(rows []randomRow) [][]randomRow {
-	if len(rows) <= 1 {
-		return [][]randomRow{slices.Clone(rows)}
-	}
-	var all [][]randomRow
-	for i := range rows {
-		rest := slices.Concat(rows[:i], rows[i+1:])
-		for _, tail := range permutations(rest) {
-			all = append(all, append([]randomRow{rows[i]}, tail...))
-		}
-	}
-	return all
 }

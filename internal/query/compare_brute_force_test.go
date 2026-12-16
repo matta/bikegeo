@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/matta/bikegeo/internal/clause"
+	"github.com/matta/bikegeo/internal/clausetest"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
@@ -58,6 +59,16 @@ func setupIdentity(setup compare.Setup) string {
 	return fmt.Sprintf("%s/%s/%s@%v%%/%vmm/%s", setup.FrameID, setup.SizeName, setup.ForkID, setup.SagPercent, setup.SpacersMm, setup.StemID)
 }
 
+// setupAnswerKey joins the identities of an answer's setups, in order, as
+// clausetest.Reference.AnswerKey joins a table answer's.
+func setupAnswerKey(setups []compare.Setup) string {
+	identities := make([]string, len(setups))
+	for i, setup := range setups {
+		identities[i] = setupIdentity(setup)
+	}
+	return strings.Join(identities, " ")
+}
+
 // sameFigures reports whether a setup holds exactly the figures of a table
 // row, which come from the row's fully placed build.
 func sameFigures(setup compare.Setup, row tableRow) bool {
@@ -70,103 +81,11 @@ func sameFigures(setup compare.Setup, row tableRow) bool {
 		setup.StemAngleDeg == row.StemAngleDeg
 }
 
-// pipelineColumns are the comparison's setup columns, plus the columns these
-// tests add: the stem ID, and the frame's published insertion limit, which a
-// setup does not hold, so it is looked up by frame and size in the request.
-type pipelineColumns struct {
-	setup            compareSetupColumns
-	stemID           clause.Column[compare.Setup]
-	maxPostInsertion clause.Column[compare.Setup]
-}
-
-func newPipelineColumns(req compare.Request) pipelineColumns {
-	maxInsertionMm := map[[2]string]float64{}
-	for _, frame := range req.Frames {
-		for _, size := range frame.Sizes {
-			maxInsertionMm[[2]string{frame.ID, size.Name}] = size.Frame.Dimensions().MaxPostInsertionMm
-		}
-	}
-	return pipelineColumns{
-		setup: newCompareSetupColumns(),
-		stemID: clause.NewTextColumn(stemIDColumn, func(s *compare.Setup) clause.Optional[string] {
-			return clause.Present(s.StemID)
-		}),
-		maxPostInsertion: clause.NewNumberColumn(maxPostInsertionColumn, func(s *compare.Setup) clause.Optional[float64] {
-			published := maxInsertionMm[[2]string{s.FrameID, s.SizeName}]
-			if published == 0 {
-				return clause.Missing[float64]()
-			}
-			return clause.Present(published)
-		}),
-	}
-}
-
-func (columns pipelineColumns) column(column tableColumn) clause.Column[compare.Setup] {
-	switch column {
-	case frameIDTableColumn:
-		return columns.setup.frameID
-	case sizeNameTableColumn:
-		return columns.setup.sizeName
-	case forkIDTableColumn:
-		return columns.setup.forkID
-	case forkSagPercentTableColumn:
-		return columns.setup.forkSagPercent
-	case brpAngleMissSizeTableColumn:
-		return columns.setup.brpAngleMissSize
-	case brpHeightMissSizeTableColumn:
-		return columns.setup.brpHeightMissSize
-	case gripRadiusTableColumn:
-		return columns.setup.gripRadius
-	case spacersTableColumn:
-		return columns.setup.spacers
-	case stemIDTableColumn:
-		return columns.stemID
-	case stemLengthTableColumn:
-		return columns.setup.stemLength
-	case stemAngleSizeTableColumn:
-		return columns.setup.stemAngleSize
-	case stemAngleTableColumn:
-		return columns.setup.stemAngle
-	case maxPostInsertionTableColumn:
-		return columns.maxPostInsertion
-	case tableColumnCount:
-	}
-	panic(fmt.Sprintf("unknown table column %d", int(column)))
-}
-
-func (columns pipelineColumns) list(tableColumns []tableColumn) []clause.Column[compare.Setup] {
-	var list []clause.Column[compare.Setup]
-	for _, column := range tableColumns {
-		list = append(list, columns.column(column))
-	}
-	return list
-}
-
-// pipelineQuery is the internal/clause query that query describes.
-func (columns pipelineColumns) pipelineQuery(query tableQuery) clause.Query[compare.Setup] {
-	var result clause.Query[compare.Setup]
-	for _, key := range query.Order {
-		direction := clause.Ascending
-		if key.Direction == largestFirst {
-			direction = clause.Descending
-		}
-		result.Order = append(result.Order, clause.OrderKey[compare.Setup]{Column: columns.column(key.Column), Direction: direction})
-	}
-	result.Grouping = columns.list(query.Grouping)
-	if query.PerGroup != nil {
-		result.PerGroup = &clause.GroupLimit[compare.Setup]{Columns: columns.list(query.PerGroup.Columns), Rows: query.PerGroup.Rows}
-	}
-	if query.Limit != nil {
-		result.Limit = new(*query.Limit)
-	}
-	return result
-}
-
 // runPipeline offers setups, in the order given, to the comparison's table
 // under query, and returns the setups it keeps, best first.
-func runPipeline(t *testing.T, columns pipelineColumns, query tableQuery, setups []compare.Setup) []compare.Setup {
+func runPipeline(t *testing.T, query tableQuery, setups []compare.Setup) []compare.Setup {
 	t.Helper()
-	selection, err := newCompareSetupTable().Select(columns.pipelineQuery(query))
+	selection, err := newCompareSetupTable().Select(query.Clause())
 	if err != nil {
 		t.Fatalf("Select(%v): %v", query, err)
 	}
@@ -176,44 +95,17 @@ func runPipeline(t *testing.T, columns pipelineColumns, query tableQuery, setups
 	return selection.Finish()
 }
 
-func setupIdentities(setups []compare.Setup) []string {
-	identities := make([]string, len(setups))
-	for i, setup := range setups {
-		identities[i] = setupIdentity(setup)
-	}
-	return identities
-}
-
-func rowIdentities(rows []tableRow) []string {
-	identities := make([]string, len(rows))
-	for i, row := range rows {
-		identities[i] = row.identity()
-	}
-	return identities
-}
-
-// identityKeys are the order keys that leave no two rows of a table tied,
-// since together they name a row's parts and spacer stack. Each fork has one
-// sag, so the fork names it.
-var identityKeys = []tableOrderKey{
-	{Column: frameIDTableColumn},
-	{Column: sizeNameTableColumn},
-	{Column: forkIDTableColumn},
-	{Column: spacersTableColumn},
-	{Column: stemIDTableColumn},
-}
-
 // comparisonOrder is the comparison's order as the design spells it: BRP
 // angle miss size, BRP height miss size, grip_r, spacer stack, stem length,
 // stem angle size, and stem angle largest first.
 var comparisonOrder = []tableOrderKey{
-	{Column: brpAngleMissSizeTableColumn},
-	{Column: brpHeightMissSizeTableColumn},
-	{Column: gripRadiusTableColumn},
-	{Column: spacersTableColumn},
-	{Column: stemLengthTableColumn},
-	{Column: stemAngleSizeTableColumn},
-	{Column: stemAngleTableColumn, Direction: largestFirst},
+	{Column: tableBRPAngleMissSize},
+	{Column: tableBRPHeightMissSize},
+	{Column: tableGripRadius},
+	{Column: tableSpacers},
+	{Column: tableStemLength},
+	{Column: tableStemAngleSize},
+	{Column: tableStemAngle, Direction: clause.Descending},
 }
 
 // comparisonQuery is the query SelectCompareSetups answers for a request's
@@ -223,15 +115,20 @@ var comparisonOrder = []tableOrderKey{
 func comparisonQuery(topPerFrame, top int) tableQuery {
 	query := tableQuery{
 		Order:    comparisonOrder,
-		Grouping: []tableColumn{frameIDTableColumn, sizeNameTableColumn, forkIDTableColumn, forkSagPercentTableColumn},
+		Grouping: []*tableColumn{tableFrameID, tableSizeName, tableForkID, tableForkSagPercent},
 	}
 	if topPerFrame != 0 {
-		query.PerGroup = &tableGroupLimit{Columns: []tableColumn{frameIDTableColumn}, Rows: topPerFrame}
+		query.PerGroup = &clausetest.GroupLimit[tableRow, compare.Setup]{Columns: []*tableColumn{tableFrameID}, Rows: topPerFrame}
 	}
 	if top != 0 {
 		query.Limit = &top
 	}
 	return query
+}
+
+// hasPeers reports whether two rows of table tie on every key of query.
+func hasPeers(query tableQuery, table []tableRow) bool {
+	return slices.ContainsFunc(tableReference.PeerRuns(query, table), func(run []tableRow) bool { return len(run) > 1 })
 }
 
 // TestBruteForceTableHoldsEveryVisitedSetup checks that compare.VisitSetups
@@ -277,129 +174,37 @@ func TestBruteForceTableHoldsEveryVisitedSetup(t *testing.T) {
 			}
 			// The twins must make rows that tie on every key of the
 			// comparison's order, so a limit can cut between them.
-			sorted := answerTableQuery(tableQuery{Order: comparisonOrder}, tc.Table, nil)
-			ties := 0
-			for i := 1; i < len(sorted); i++ {
-				if compareTableRows(tableQuery{Order: comparisonOrder}, sorted[i-1], sorted[i], nil) == 0 {
-					ties++
-				}
-			}
-			if ties == 0 {
+			if !hasPeers(tableQuery{Order: comparisonOrder}, tc.Table) {
 				t.Error("no two rows tie on every key of the comparison's order")
 			}
 		})
 	}
 }
 
-// randomColumns returns between atLeast and atMost distinct columns in random
-// order.
-func randomColumns(random *rand.Rand, atLeast, atMost int) []tableColumn {
-	permutation := random.Perm(int(tableColumnCount))
-	columns := make([]tableColumn, atLeast+random.IntN(atMost-atLeast+1))
-	for i := range columns {
-		columns[i] = tableColumn(permutation[i])
-	}
-	return columns
-}
-
-// randomExactQuery returns a random query whose order ends with every
-// identity key it does not already hold, so no two rows tie and the answer
-// is exact.
-func randomExactQuery(random *rand.Rand) tableQuery {
-	var query tableQuery
-	for _, column := range randomColumns(random, 0, 4) {
-		query.Order = append(query.Order, tableOrderKey{Column: column, Direction: sortDirection(random.IntN(2))})
-	}
-	for _, key := range identityKeys {
-		if !slices.ContainsFunc(query.Order, func(ordered tableOrderKey) bool { return ordered.Column == key.Column }) {
-			query.Order = append(query.Order, key)
-		}
-	}
-	if random.IntN(2) == 0 {
-		query.Grouping = randomColumns(random, 1, 3)
-	}
-	if random.IntN(2) == 0 {
-		query.PerGroup = &tableGroupLimit{Columns: randomColumns(random, 1, 3), Rows: []int{0, 1, 1, 2, 2, 3}[random.IntN(6)]}
-	}
-	if random.IntN(2) == 0 {
-		query.Limit = new(random.IntN(16))
-	}
-	return query
-}
-
-// isSubset reports whether every column of inner is in outer.
-func isSubset(inner, outer []tableColumn) bool {
-	for _, column := range inner {
-		if !slices.Contains(outer, column) {
-			return false
-		}
-	}
-	return true
-}
-
-// missingInTwoRows reports whether at least two rows of table lack a value in
-// column.
-func missingInTwoRows(table []tableRow, column tableColumn) bool {
-	missing := 0
-	for _, row := range table {
-		if row.value(column).Missing {
-			missing++
-		}
-	}
-	return missing >= 2
-}
-
 // TestBruteForceRandomQueries compares the pipeline's answer with the table's
-// on random queries whose order leaves no ties, so the two must match exactly,
-// row for row.
+// on random queries whose order ends in the columns that name a row's parts
+// and spacer stack (each fork has one sag, so the fork names it), so no rows
+// tie and the two must match exactly, row for row.
 func TestBruteForceRandomQueries(t *testing.T) {
-	const queriesPerCase = 500
-	var coverage tableCoverage
-	var crossingLimits, missingGroups, empty, total int
+	shape := clausetest.RandomShape[tableRow, compare.Setup]{
+		Columns:    allTableColumns,
+		MaxColumns: 3,
+		MaxLimit:   15,
+		Tiebreak:   []*tableColumn{tableFrameID, tableSizeName, tableForkID, tableSpacers, tableStemID},
+	}
+	var coverage clausetest.Coverage
 	for _, tc := range bruteForceCases(t, withTwins) {
 		setups := visitSetups(t, tc.Request)
-		columns := newPipelineColumns(tc.Request)
 		random := rand.New(rand.NewPCG(7, 11))
-		for number := range queriesPerCase {
-			query := randomExactQuery(random)
-			want := answerTableQuery(query, tc.Table, &coverage)
-			got := runPipeline(t, columns, query, setups)
-			if gotIDs, wantIDs := setupIdentities(got), rowIdentities(want); !slices.Equal(gotIDs, wantIDs) {
-				t.Fatalf("%s, query %d:\n%v\ngot  %d rows: %s\nwant %d rows: %s", tc.Name, number, query,
-					len(gotIDs), strings.Join(gotIDs, " "), len(wantIDs), strings.Join(wantIDs, " "))
-			}
-			total++
-			if len(want) == 0 {
-				empty++
-			}
-			if len(query.Grouping) > 0 && query.PerGroup != nil &&
-				!isSubset(query.Grouping, query.PerGroup.Columns) && !isSubset(query.PerGroup.Columns, query.Grouping) {
-				crossingLimits++
-			}
-			if slices.ContainsFunc(query.Grouping, func(column tableColumn) bool { return missingInTwoRows(tc.Table, column) }) {
-				missingGroups++
+		for number := range 500 {
+			query := clausetest.RandomQuery(random, shape)
+			want := tableReference.AnswerKey(tableReference.Answer(query, tc.Table, &coverage))
+			if got := setupAnswerKey(runPipeline(t, query, setups)); got != want {
+				t.Fatalf("%s, query %d:\n%v\ngot  %s\nwant %s", tc.Name, number, query, got, want)
 			}
 		}
 	}
-	// Fail closed: the random queries must reach what they exist to check.
-	for cut, name := range []string{"grouping", "per-group limit", "overall limit"} {
-		if coverage.PartialCuts[cut] == 0 {
-			t.Errorf("no query's %s both dropped a row and kept one", name)
-		}
-	}
-	if coverage.MissingDecided[smallestFirst] == 0 || coverage.MissingDecided[largestFirst] == 0 {
-		t.Errorf("a missing value met a present one under a smallest-first key %d times and a largest-first key %d times; want each above 0",
-			coverage.MissingDecided[smallestFirst], coverage.MissingDecided[largestFirst])
-	}
-	if crossingLimits == 0 {
-		t.Error("no query had a per-group limit whose columns neither contain nor are contained in the grouping")
-	}
-	if missingGroups == 0 {
-		t.Error("no query grouped by a column that two or more rows lack")
-	}
-	if empty*5 > total {
-		t.Errorf("%d of %d answers are empty; want fewer than a fifth", empty, total)
-	}
+	coverage.RequireExercised(t)
 }
 
 // TestBruteForceSelectCompareSetups runs SelectCompareSetups end to end on
@@ -408,14 +213,10 @@ func TestBruteForceRandomQueries(t *testing.T) {
 // the table row's build.
 func TestBruteForceSelectCompareSetups(t *testing.T) {
 	limits := []struct{ topPerFrame, top int }{{0, 0}, {1, 0}, {3, 0}, {0, 1}, {0, 5}, {2, 3}, {1, 2}}
-	var coverage tableCoverage
+	var coverage clausetest.Coverage
 	for _, tc := range bruteForceCases(t, withoutTwins) {
-		sorted := answerTableQuery(tableQuery{Order: comparisonOrder}, tc.Table, nil)
-		for i := 1; i < len(sorted); i++ {
-			if compareTableRows(tableQuery{Order: comparisonOrder}, sorted[i-1], sorted[i], nil) == 0 {
-				t.Fatalf("%s: %s and %s tie on the comparison's order, so the answer is not exact",
-					tc.Name, sorted[i-1].identity(), sorted[i].identity())
-			}
+		if hasPeers(tableQuery{Order: comparisonOrder}, tc.Table) {
+			t.Fatalf("%s: two rows tie on the comparison's order, so the answer is not exact", tc.Name)
 		}
 		for _, limit := range limits {
 			t.Run(fmt.Sprintf("%s/%d per frame/%d overall", tc.Name, limit.topPerFrame, limit.top), func(t *testing.T) {
@@ -425,13 +226,13 @@ func TestBruteForceSelectCompareSetups(t *testing.T) {
 				if err != nil {
 					t.Fatalf("SelectCompareSetups: %v", err)
 				}
-				want := answerTableQuery(comparisonQuery(limit.topPerFrame, limit.top), tc.Table, &coverage)
+				want := tableReference.Answer(comparisonQuery(limit.topPerFrame, limit.top), tc.Table, &coverage)
 				got := make([]compare.Setup, len(placed))
 				for i := range placed {
 					got[i] = placed[i].Setup
 				}
-				if gotIDs, wantIDs := setupIdentities(got), rowIdentities(want); !slices.Equal(gotIDs, wantIDs) {
-					t.Fatalf("got  %d rows: %s\nwant %d rows: %s", len(gotIDs), strings.Join(gotIDs, " "), len(wantIDs), strings.Join(wantIDs, " "))
+				if gotKey, wantKey := setupAnswerKey(got), tableReference.AnswerKey(want); gotKey != wantKey {
+					t.Fatalf("got  %s\nwant %s", gotKey, wantKey)
 				}
 				for i, row := range want {
 					assertPlacedBuildIsRows(t, placed[i], row)
@@ -472,7 +273,6 @@ func assertPlacedBuildIsRows(t *testing.T, placed PlacedSetup, row tableRow) {
 	}
 }
 
-// The tests below hold answers that ties leave open. The pipeline's answer is
 // correct when some order of the peers gives exactly that answer, so each
 // small table tries every order of its peers.
 
@@ -509,7 +309,7 @@ func selectedIdentities(t *testing.T, req compare.Request) string {
 	for i := range placed {
 		setups[i] = placed[i].Setup
 	}
-	return strings.Join(setupIdentities(setups), " ")
+	return setupAnswerKey(setups)
 }
 
 func sortedKeys(set map[string]bool) []string {
@@ -543,7 +343,7 @@ func TestBruteForceTiedComparison(t *testing.T) {
 	shortStem := mustBruteForceStem(t, shortStemID, 70, 6)
 	shortTwinStem := mustBruteForceStem(t, shortTwinStemID, 70, 6)
 	longStem := mustBruteForceStem(t, longStemID, 90, -6)
-	steep := compare.Frame{ID: steepFrameID, Sizes: bruteForceSizes(t, 75.25, 250)[:1], Forks: []compare.Fork{rigidFork}}
+	steep := compare.Frame{ID: steepFrameID, Sizes: bruteForceSizes(t, 75.25, steepMaxPostInsertionMm)[:1], Forks: []compare.Fork{rigidFork}}
 	cases := []struct {
 		name string
 		req  compare.Request
@@ -555,19 +355,19 @@ func TestBruteForceTiedComparison(t *testing.T) {
 		}, []fit.StemOption{shortStem, shortTwinStem, longStem}, 0)},
 		{"twin fork", tieRequest(t, []compare.Frame{
 			{ID: slackFrameID, Sizes: []compare.Size{mediumSize(t, mediumSizeName)}, Forks: []compare.Fork{rigidFork, rigidTwinFork, suspensionFork}},
-			{ID: steepFrameID, Sizes: bruteForceSizes(t, 75.25, 250)[:1], Forks: []compare.Fork{rigidFork, rigidTwinFork, suspensionFork}},
+			{ID: steepFrameID, Sizes: bruteForceSizes(t, 75.25, steepMaxPostInsertionMm)[:1], Forks: []compare.Fork{rigidFork, rigidTwinFork, suspensionFork}},
 		}, []fit.StemOption{shortStem}, 10)},
 	}
 	limits := []struct{ topPerFrame, top int }{{0, 0}, {1, 0}, {2, 0}, {0, 1}, {0, 2}, {0, 3}, {1, 1}, {2, 3}}
-	var coverage tableCoverage
+	var coverage clausetest.Coverage
 	ambiguous := 0
 	for _, tc := range cases {
 		table := buildTable(t, tc.req)
 		for _, limit := range limits {
 			t.Run(fmt.Sprintf("%s/%d per frame/%d overall", tc.name, limit.topPerFrame, limit.top), func(t *testing.T) {
 				query := comparisonQuery(limit.topPerFrame, limit.top)
-				valid := everyPeerOrderAnswer(t, query, table)
-				answerTableQuery(query, table, &coverage)
+				valid := tableReference.EveryPeerOrderAnswer(t, query, table)
+				tableReference.Answer(query, table, &coverage)
 				if len(valid) > 1 {
 					ambiguous++
 				}
@@ -609,7 +409,7 @@ func TestBruteForceTiedSizesOfOneFrame(t *testing.T) {
 		slackMediumTwin = "slack/M-twin/rigid-483@0%/0mm/stem-70-+6"
 		twinMedium      = "slack-twin/M/rigid-483@0%/0mm/stem-70-+6"
 	)
-	valid := everyPeerOrderAnswer(t, comparisonQuery(1, 0), buildTable(t, req))
+	valid := tableReference.EveryPeerOrderAnswer(t, comparisonQuery(1, 0), buildTable(t, req))
 	assertExpectedAnswers(t, valid, []string{
 		slackMedium + " " + twinMedium,
 		twinMedium + " " + slackMedium,
@@ -642,15 +442,15 @@ func TestBruteForceTiesChangeTheRowCount(t *testing.T) {
 	}, []fit.StemOption{mustBruteForceStem(t, shortStemID, 70, 6)}, 0)
 	query := tableQuery{
 		Order:    comparisonOrder,
-		Grouping: []tableColumn{frameIDTableColumn},
-		PerGroup: &tableGroupLimit{Columns: []tableColumn{forkIDTableColumn}, Rows: 1},
+		Grouping: []*tableColumn{tableFrameID},
+		PerGroup: &clausetest.GroupLimit[tableRow, compare.Setup]{Columns: []*tableColumn{tableForkID}, Rows: 1},
 	}
 	const (
 		slackRigid     = "slack/M/rigid-483@0%/0mm/stem-70-+6"
 		slackRigidTwin = "slack/M/rigid-483-twin@0%/0mm/stem-70-+6"
 		twinRigid      = "slack-twin/M/rigid-483@0%/0mm/stem-70-+6"
 	)
-	valid := everyPeerOrderAnswer(t, query, buildTable(t, req))
+	valid := tableReference.EveryPeerOrderAnswer(t, query, buildTable(t, req))
 	assertExpectedAnswers(t, valid, []string{
 		slackRigid,
 		twinRigid,
@@ -658,10 +458,9 @@ func TestBruteForceTiesChangeTheRowCount(t *testing.T) {
 		twinRigid + " " + slackRigidTwin,
 	})
 	setups := visitSetups(t, req)
-	columns := newPipelineColumns(req)
 	seen := map[string]bool{}
 	for range tiedRuns {
-		got := strings.Join(setupIdentities(runPipeline(t, columns, query, setups)), " ")
+		got := setupAnswerKey(runPipeline(t, query, setups))
 		if !valid[got] {
 			t.Fatalf("got %s\nwant one of\n%s", got, strings.Join(sortedKeys(valid), "\n"))
 		}
