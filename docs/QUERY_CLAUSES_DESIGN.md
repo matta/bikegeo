@@ -157,7 +157,7 @@ This section describes code, not the meaning of a query.
 #### The column list
 
 - **One list for every clause.** The filter, order, grouping, and per-group limit name columns from one closed, typed list. Each column declares its type, its unit, the kind of quantity it measures, its allowed values if it is a category, and whether it can be missing. The CLI help prints the list.
-- **Part columns.** Each slot has a column naming the catalog entry and one per attribute, such as `fork.model`, `fork.kind`, `fork.travel_mm`, `stem.length_mm`, and `frame.manufacturer`. A fact about two parts, such as "this frame is sold with this fork", is a column too, once the survey that fills it is done.
+- **Part columns.** Each slot has a column naming the catalog entry and one per attribute, such as `fork.id`, `fork.kind`, `fork.travel_mm`, `stem.length_mm`, and `frame.manufacturer`. A fact about two parts, such as "this frame is sold with this fork", is a column too, once the survey that fills it is done.
 - **Rule for figures:** if a result names a measurement, a query can use it. A figure is an entry in the column list, and the readout emits its figures from that list, so the two can't drift. A test marshals a row of each outcome, fails if an outcome is missing, and requires every number in it to be a figure or one of these stated exceptions:
   - **Drawing coordinates,** such as the x and y of each joint. No recorded question asks for them.
   - **Signed misses,** until phase 6b settles their signs. A sign change would silently change saved queries. The sizes of the misses are columns.
@@ -183,7 +183,7 @@ This section describes code, not the meaning of a query.
 ```toml
 filter = [
   "status = 'reached'",
-  "fork.kind = 'rigid' or fork.model = 'sid_d1_110'",
+  "fork.kind = 'rigid' or fork.id = 'sid_d1_110'",
   "stem.length_mm between 60 and 90",
 ]
 ```
@@ -210,12 +210,12 @@ filter = [
 
 - **Grouping (`DISTINCT ON`)** takes any list of columns and keeps the first row of each group under the order. Unset means every setup is its own group. Rows missing a grouped value form one group, as in SQL. It is the per-group limit's construct with a count of 1, not PostgreSQL's `DISTINCT ON`, which makes the order begin with the grouping columns. Naming a column twice is an error.
 - **Columns are literal.** Grouping by `size.name` alone pools every maker's "L", so one size of one frame is `["frame.id", "size.name"]`. The CLI help says so.
-- **One fork takes several columns.** A fork is `fork.model` plus what tells its configurations apart, `fork.offset_mm` today, plus `fork.sag_pct`. A grouping that leaves out sag keeps whichever sag looks best, so the starting query includes it.
+- **One fork takes several columns.** A fork is `fork.id` plus what tells its configurations apart, `fork.offset_mm` today, plus `fork.sag_pct`. A grouping that leaves out sag keeps whichever sag looks best, so the starting query includes it.
 - **Per-group limit** takes any list of columns and a count k. It replaces `limit.rows_per_frame`, which was the same thing with the partition fixed to frame.
 - **Overall limit** is `limit.rows`.
 - **A limit of 0 means no rows,** as in SQL, for the overall and per-group limits alike. It makes a cheap check of a query: the empty result means the query is valid, because every error a real run would report before computing rows, such as a fork with no sag, is still reported. No limit is written by leaving the limit out. Today 0 means "no limit" on every command.
 - What they express:
-  - today's default `/compare` is grouping `["frame.id", "size.name", "fork.model", "fork.offset_mm", "fork.sag_pct"]`, 1 per `["frame.id"]`;
+  - today's default `/compare` is grouping `["frame.id", "size.name", "fork.id", "fork.offset_mm", "fork.sag_pct"]`, 1 per `["frame.id"]`;
   - every frame, size, and fork, which is today's `rows_per_frame = 0`, is the same grouping with no per-group limit;
   - "each frame and size's best 2 forks" is the same grouping, 2 per `["frame.id", "size.name"]`;
   - "each frame's best rigid and best suspension build" is grouping `["frame.id", "fork.kind"]`;
@@ -230,7 +230,7 @@ filter = [
 - **The handlebar's geometry moves into the catalog.** Its entry holds the clamp-to-grip offset with the bar as ridden, now taken from the Fenrir measurement, so a second handlebar is a catalog entry. The engine treats a handlebar as a part with that offset and does not change.
 - **Some slots offer options per frameset.** The table is a join, not a cross product of independent lists: a size belongs to its frame, a frame offers its forks, and a lower cup is offered where its standard fits the frame's bore and the fork's steerer, as `catalog.LowerCupFor` decides today. The catalog holds one cup per standard, so each frameset offers one cup and today's rows don't change.
 - **A slot with one option needs no key.** `bike`, `coverage`, and the Fenrir survey each describe one build, so each slot holds one part. They accept a part for every slot. A slot left unset is allowed only when that build has exactly one compatible option, counting any the query defines; otherwise the query fails with a typed error naming the slot. With one option there is no choice to make, so this is not a hidden default, and adding a second option turns a query that relied on it into that error rather than a silent pick. `/compare` needs no such rule, since an unset slot there means every option.
-- **A query may define parts.** A query-defined part is complete: it has a query-local ID and every dimension its slot's constructor needs, built by the same validating constructor as a catalog part. There are no overrides of a catalog part and no base part: a client that wants "this catalog fork at my measured length" reads the catalog fork's definition and sends it changed. A definition adds an option to its slot; it selects nothing, so a query that wants only that option filters to it. Conditions and fork sag name a query-defined part by its ID as they name a catalog part; a query-defined fork's ID is its `fork.model`.
+- **A query may define parts.** A query-defined part is complete: it has a query-local ID and every dimension its slot's constructor needs, built by the same validating constructor as a catalog part. There are no overrides of a catalog part and no base part: a client that wants "this catalog fork at my measured length" reads the catalog fork's definition and sends it changed. A definition adds an option to its slot; it selects nothing, so a query that wants only that option filters to it. Conditions and fork sag name a query-defined part by its ID as they name a catalog part.
 - **A query-defined ID that matches a catalog ID in its slot is a typed error naming it.** A later catalog addition can therefore break a saved query, loudly.
 - **No catalog lookups after resolving.** The resolver builds each slot's option list from the catalog and appends the query's definitions. Each option carries its ID, label, origin, part, and assumption notes, so readouts and links never look a part up again. A query whose every slot is filtered to its own definitions has an answer no catalog edit can change.
 - **Staged.** This phase defines forks and lower cups, which today's typed-in `/bike` values need. Definitions for the other slots, frames included, are Deferred Follow-Ups in [DESIGN.md](DESIGN.md), each landing when a feature needs it, through the same mechanism. A defined suspension fork must use a travel the model knows (100, 110, 120, or 130 mm), so a 140 mm fork is rejected until the model gains it.
@@ -244,13 +244,13 @@ filter = [
 #### Naming a fork, and its sag
 
 - **IDs, columns, and what each means.** An ID names a catalog entry. Columns tell its configurations apart, as size does for a frame.
-- **The built fork IDs go away.** `enve_mountain_boost-490x44` mixes up which fork it is with how it is set up, and adding a second offset to a fork renames its first one. A query names the entry with `fork.model` and, when the entry has several configurations, adds a column such as `fork.offset_mm` or `fork.static_a2c_mm`. The catalog lists which values go together, so either one picks an ENVE axle position and a query can't mix them.
+- **The built fork IDs go away.** `enve_mountain_boost-490x44` mixes up which fork it is with how it is set up, and adding a second offset to a fork renames its first one. A query names the entry with `fork.id` and, when the entry has several configurations, adds a column such as `fork.offset_mm` or `fork.static_a2c_mm`. The catalog lists which values go together, so either one picks an ENVE axle position and a query can't mix them.
 - **The catalog may split one physical fork into several entries** when that is simpler, as it does for SID travel, because frames list forks and riders choose sag per travel. A column for the shared chassis can be added later.
 - **The query supplies sag, one or more values per fork entry, and each value is a row.** One entry's configurations share its sags. `fork.sag_pct` reports the value and is a column like any other, so one query can compare a fork at 15% and 20%, or pair a different sag with each frame:
 
   ```toml
   filter = [
-    "fork.model = 'sid_d1_110'",
+    "fork.id = 'sid_d1_110'",
     "(frame.id = 'surly-krampus' and fork.sag_pct = 15) or (frame.id = 'seven-expedition-926f' and fork.sag_pct = 20)",
   ]
   ```
@@ -282,7 +282,7 @@ How each clause is written. The names are placeholders, but the shapes are settl
 ```toml
 filter = ["status = 'reached'", "stem.length_mm between 60 and 90"]
 order = ["grip_miss_ratio", "stem.angle_deg desc"]
-distinct = ["frame.id", "size.name", "fork.model", "fork.offset_mm", "fork.sag_pct"]
+distinct = ["frame.id", "size.name", "fork.id", "fork.offset_mm", "fork.sag_pct"]
 
 [limit]
 rows = 20
@@ -312,6 +312,8 @@ Every key, field, and package name in this document is provisional, except those
 Settled with Matt:
 
 - **A dot in a column name means a part's own attribute,** such as `stem.length_mm`. A figure of the whole setup has no dot.
+- **`.id` always names a catalog entry,** such as `frame.id`, `stem.id`, or `fork.id`. Other columns tell an entry's configurations apart: `size.name` for a frame, and `fork.offset_mm` or `fork.static_a2c_mm` for a fork.
+- **The fork's columns** are `fork.id`, `fork.kind` (`rigid` or `suspension`), `fork.travel_mm`, `fork.offset_mm`, `fork.static_a2c_mm` (axle-to-crown before sag), `fork.dynamic_a2c_mm` (axle-to-crown at the row's sag), and `fork.sag_pct`.
 - **"Magnitude" marks a figure that ignores its sign,** since "size" already means frame size. The name without it stays free for a signed column.
 - **`status` is the fit outcome's column,** spelled as the results of `bikegeo bike` and `bikegeo compare` spell it, so a value can be copied from a row into a condition.
 - **The columns of today's order** are `brp_angle_miss_magnitude_deg`, `brp_height_miss_magnitude_mm`, `grip_miss_ratio`, `spacers_mm`, `stem.length_mm`, `stem.angle_magnitude_deg`, and `stem.angle_deg`. The grip miss ratio is how far the hands land from the HandGrip target, divided by how far the grip oval reaches in that direction: 1 is the oval's edge. The results of `bikegeo bike` and `bikegeo compare` use the same name.
@@ -392,12 +394,13 @@ Each slice that touches the engine runs a benchmark per target and reports the t
      - **(DONE)** the setup columns in `internal/query` moved onto `condition.Column`, each number with its quantity, with `status` and `stem.id` added. Frame, size, fork, and stem IDs don't list their allowed values yet;
      - **(DONE)** near matches tuned on the real names: a name without its unit suggests the column it starts, and two equally close names suggest neither;
      - split coverage's starting file from compare's and move `cmd/narrowing` and `internal/querytest` onto it;
-     - switch `/compare` to `fork.model` and configuration naming with per-entry sags;
+     - make `fork.id` name the catalog entry, add the fork's other columns, and group by entry, offset, and sag. `settings.sag_pct` and each row's `fork_id` keep the built IDs until the next step;
+     - settle the key that supplies sag with Matt, then give `/compare` one or more sags per fork entry under it, and name each row's fork by entry and configuration;
      - wire the filter into `/compare`, with the early check on known part facts, the IDs of the catalog in use as the ID columns' allowed values, CLI help with each column's quantity, and the row cap. An unknown column in `order` gets no suggestion today, and could use the conditions' near matches;
      - add filters and a two-sag fork to the brute-force tests in `internal/clausetest` and `internal/query`;
      - run the CLI help check with fresh agents, settle fork type names (`parts.SuspensionFork` / `parts.BasisFork`), and run `review-architecture`.
    - **Figures.** The full figure list with the both-direction room figures, the test that every reported number is a column or a stated exception, and the parse-time error for a figure the query can't have.
-   - **The filter,** over every figure and the columns of the slots that vary today: the parser, its errors and CLI help, missing values, and the rule for which forks need a sag. `/compare` names forks by `fork.model` and configuration, and takes several sags per fork; until slice 4, its fixed grouping treats each sag as its own group. Coverage keeps today's sag key and fork IDs until slice 8, so it gets its own starting file here instead of copying `/compare`'s, and `cmd/narrowing` and `internal/querytest`, which read `/compare`'s sags, move to it.
+   - **The filter,** over every figure and the columns of the slots that vary today: the parser, its errors and CLI help, missing values, and the rule for which forks need a sag. `/compare` names forks by `fork.id` and configuration, and takes several sags per fork; until slice 4, its fixed grouping treats each sag as its own group. Coverage keeps today's sag key and fork IDs until slice 8, so it gets its own starting file here instead of copying `/compare`'s, and `cmd/narrowing` and `internal/querytest`, which read `/compare`'s sags, move to it.
    - **The brute-force test** gains filters, the worked example's filter step among them, and a fork at two sags.
    - **Before adding figures, settle how `compare.Setup` holds its parts.** It states the stem twice: as exported ID, length, and angle fields, and as the unexported option `Place` mounts. Repeating that for every slot in slice 6 would add many pairs that must agree.
    - **One column list for the filter too.** A `clause.Column` can order and group rows but can't give a condition its value. `condition.Column` wraps it with the value, the quantity, and the allowed values, which ordering and grouping would ignore, so one list still serves every clause.
