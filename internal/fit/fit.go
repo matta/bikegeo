@@ -1,14 +1,12 @@
 // Package fit evaluates bicycle HandGrip acceptance ovals and fits discrete
-// stem and spacer options onto a seated frameset, classifying and ordering
-// candidate setups by physical reach without heuristic weights.
+// stem and spacer options onto a seated frameset, classifying candidate setups
+// by physical reach without heuristic weights.
 package fit
 
 import (
-	"cmp"
 	"fmt"
 	"math"
 	"slices"
-	"sort"
 
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
@@ -27,8 +25,7 @@ const (
 	spacerToleranceMm    = 1e-9 // millimeter round-off slack on steerer spacer steps
 	minOvalSemiAxisMm    = 1e-6
 	maxSpacerLadderIndex = math.MaxInt32 // keeps ladder indices well inside int
-	maxFitSpacerStacks   = 10_000        // exhaustive-enumeration cap in VisitCockpits and FitFrontBuilds
-	maxPreallocatedRows  = 16
+	maxFitSpacerStacks   = 10_000        // exhaustive-enumeration cap in VisitCockpits
 )
 
 func isFinite(v float64) bool {
@@ -158,25 +155,9 @@ const (
 	StatusHeightOutOfRange Status = "height_out_of_range"
 )
 
-// AllStatuses returns every valid fit Status in rank order (best first).
+// AllStatuses returns every valid fit Status, best first.
 func AllStatuses() []Status {
 	return []Status{StatusReached, StatusHandsOutOfRange, StatusRearLimit, StatusHeightOutOfRange}
-}
-
-// Rank returns s's sort priority (1 = best, 4 = worst). Panics on an unknown Status.
-func (s Status) Rank() int {
-	switch s {
-	case StatusReached:
-		return 1
-	case StatusHandsOutOfRange:
-		return 2
-	case StatusRearLimit:
-		return 3
-	case StatusHeightOutOfRange:
-		return 4
-	default:
-		panic(fmt.Sprintf("fit: invalid Status %q", s))
-	}
 }
 
 // RearSetup holds an evaluated rear cockpit ready for front-cockpit search,
@@ -198,19 +179,6 @@ type rearMiss struct {
 	rearStatus   Status
 	angleMissDeg pose.Deg
 	heightMissMm float64
-}
-
-// size returns the magnitude CompareBuilds orders misses of one status by.
-func (m rearMiss) size() float64 {
-	switch m.rearStatus {
-	case StatusRearLimit:
-		return math.Abs(float64(m.angleMissDeg))
-	case StatusHeightOutOfRange:
-		return math.Abs(m.heightMissMm)
-	case StatusReached, StatusHandsOutOfRange:
-		return 0
-	}
-	panic(fmt.Sprintf("fit: unknown rear status %q", m.rearStatus))
 }
 
 // FitRear fits rear to brpTarget in DynamicWorld and records the resulting
@@ -364,7 +332,7 @@ func ValidateStemOptions(options []StemOption) error {
 }
 
 // FrontOptions lists the discrete front-cockpit hardware evaluated on a
-// RearSetup by FitFrontBuilds.
+// RearSetup by VisitCockpits.
 type FrontOptions struct {
 	Stems        []StemOption
 	SpacerStepMm float64
@@ -373,7 +341,7 @@ type FrontOptions struct {
 
 // Build is one evaluated discrete cockpit setup placed in DynamicWorld and
 // classified against its RearSetup, HandGrip target, and GripOval. Construct
-// instances through RearSetup.AttachAndEvaluate or FitFrontBuilds.
+// instances through RearSetup.AttachAndEvaluate or RearSetup.PlaceCockpit.
 type Build struct {
 	valid         bool
 	status        Status
@@ -383,11 +351,9 @@ type Build struct {
 	gripMissRatio float64             // gripMiss relative to the GripOval's reach that way; 1 is its edge
 	rearLimitedBy []bounds.InputField // non-empty iff the rear missed its BRP target
 
-	stem          StemOption
-	hasForkOption bool
-	forkIndex     int
-	hasBRP        bool
-	brpTarget     pose.Point
+	stem      StemOption
+	hasBRP    bool
+	brpTarget pose.Point
 	rearMiss
 }
 
@@ -450,7 +416,7 @@ func (b Build) requireValid() {
 	}
 }
 
-// Valid reports whether b was constructed via AttachAndEvaluate or FitFrontBuilds.
+// Valid reports whether b was constructed via AttachAndEvaluate or PlaceCockpit.
 func (b Build) Valid() bool {
 	return b.valid
 }
@@ -539,33 +505,11 @@ func (b Build) Stem() StemOption {
 	return b.stem
 }
 
-// ForkOption returns b's index in an offered fork list and true when b was
-// tagged via WithForkOption.
-func (b Build) ForkOption() (int, bool) {
-	b.requireValid()
-	if !b.hasForkOption {
-		return 0, false
-	}
-	return b.forkIndex, true
-}
-
-// WithForkOption returns a copy of b tagged with non-negative index in an
-// offered fork list. Panics if b is uninitialized or index < 0.
-func (b Build) WithForkOption(index int) Build {
-	b.requireValid()
-	if index < 0 {
-		panic(fmt.Sprintf("fit: WithForkOption requires non-negative index, got %d", index))
-	}
-	b.hasForkOption = true
-	b.forkIndex = index
-	return b
-}
-
 // AttachAndEvaluate mounts (spacersMm, stem, bar) onto r's seated frameset and
 // classifies the resulting build against the HandGrip target hands gives for
 // r's placed saddle and oval. Constructing the build from r guarantees the
 // placed saddle and rear status cannot diverge. HandGrip's figures come from
-// the frameset's assembly.HandGripLine, as in FitFrontBuilds, so the two agree
+// the frameset's assembly.HandGripLine, as in VisitCockpits, so the two agree
 // exactly on the same build.
 func (r RearSetup) AttachAndEvaluate(
 	spacersMm float64,
@@ -601,8 +545,8 @@ func (r RearSetup) AttachAndEvaluate(
 	return newBuild(r, status, buildObj.Place(bounds.Dynamic), effectiveGrip, gripMiss, gripMissRatio), nil
 }
 
-// classifyStatus ranks a build by its rear first: a missed BRP target is the
-// build's status, and a reached one leaves the hands to decide it.
+// classifyStatus classifies a build by its rear first: a missed BRP target is
+// the build's status, and a reached one leaves the hands to decide it.
 func classifyStatus(rearStatus Status, gripMissRatio float64) Status {
 	if rearStatus != StatusReached {
 		return rearStatus
@@ -611,175 +555,6 @@ func classifyStatus(rearStatus Status, gripMissRatio float64) Status {
 		return StatusReached
 	}
 	return StatusHandsOutOfRange
-}
-
-// CompareBuilds orders candidate builds best first:
-//  1. Status tier (reached -> hands_out_of_range -> rear_limit ->
-//     height_out_of_range)
-//  2. On rear_limit: |BRP angle miss| ascending; on height_out_of_range:
-//     |BRP height miss| ascending
-//  3. GripMissRatio ascending
-//  4. Hardware tie-breaks: fewer spacers, shorter stem, smaller |stem angle|,
-//     positive over negative stem angle, offered-fork order, then stem ID.
-func CompareBuilds(a, b Build) int {
-	a.requireValid()
-	b.requireValid()
-	sa := a.placement.Settings
-	return compareRank(
-		a.status, a.size(), a.gripMissRatio,
-		sa.SpacersMm, sa.StemLengthMm, sa.StemAngleDeg, a.hasForkOption, a.forkIndex, a.stem.ID,
-		&b,
-	)
-}
-
-func compareBool(a, b bool) int {
-	switch {
-	case a == b:
-		return 0
-	case !a && b:
-		return -1
-	default:
-		return 1
-	}
-}
-
-func compareRank(
-	aStatus Status,
-	aRearMiss float64,
-	aGripMissRatio float64,
-	aSpacersMm, aLengthMm float64,
-	aAngleDeg pose.Deg,
-	aHasFork bool,
-	aForkIndex int,
-	aStemID string,
-	b *Build,
-) int {
-	if order := cmp.Compare(aStatus.Rank(), b.status.Rank()); order != 0 {
-		return order
-	}
-	if order := cmp.Compare(aRearMiss, b.size()); order != 0 {
-		return order
-	}
-	if order := cmp.Compare(aGripMissRatio, b.gripMissRatio); order != 0 {
-		return order
-	}
-	sb := b.placement.Settings
-	return cmp.Or(
-		cmp.Compare(aSpacersMm, sb.SpacersMm),
-		cmp.Compare(aLengthMm, sb.StemLengthMm),
-		cmp.Compare(math.Abs(float64(aAngleDeg)), math.Abs(float64(sb.StemAngleDeg))),
-		cmp.Compare(float64(sb.StemAngleDeg), float64(aAngleDeg)),
-		compareBool(aHasFork, b.hasForkOption),
-		cmp.Compare(aForkIndex, b.forkIndex),
-		cmp.Compare(aStemID, b.stem.ID),
-	)
-}
-
-// Ranking is the result of FitFrontBuilds.
-type Ranking struct {
-	Builds    []Build // best first; at most the requested limit
-	Evaluated int     // (spacers, stem) combinations placed and evaluated
-}
-
-// FitFrontBuilds evaluates every discrete (spacers, stem) combination on rear
-// against the HandGrip target hands gives for rear's placed saddle and oval,
-// returning the top limit builds ordered by CompareBuilds. It takes each
-// combination's HandGrip from its stem's assembly.HandGripLine and mounts the
-// full cockpit only for a build it keeps.
-func FitFrontBuilds(
-	rear RearSetup,
-	hands assembly.HandRelation,
-	oval GripOval,
-	front FrontOptions,
-	limit int,
-) (Ranking, error) {
-	rear.requireValid()
-	oval.requireValid()
-	if !front.Handlebar.Valid() {
-		panic("fit: invalid Handlebar")
-	}
-	effectiveGrip, err := rear.GripTarget(hands)
-	if err != nil {
-		return Ranking{}, err
-	}
-	if limit < 1 {
-		return Ranking{}, fmt.Errorf("build fitting needs a positive build limit, got %d", limit)
-	}
-	maxSpacers := rear.seated.Frameset().Steerer().AllowedSpacers().Max()
-	ladder, err := NewSpacerLadder(maxSpacers, front.SpacerStepMm)
-	if err != nil {
-		return Ranking{}, err
-	}
-	if ladder.Count() > maxFitSpacerStacks {
-		return Ranking{}, fmt.Errorf("spacer step %v mm produces more than %d stacks up to %v mm", front.SpacerStepMm, maxFitSpacerStacks, maxSpacers)
-	}
-	if err := ValidateStemOptions(front.Stems); err != nil {
-		return Ranking{}, err
-	}
-
-	frameset := rear.seated.Frameset()
-	lines := make([]assembly.HandGripLine, len(front.Stems))
-	for i, stem := range front.Stems {
-		if lines[i], err = frameset.HandGripLine(stem.Part, front.Handlebar); err != nil {
-			return Ranking{}, err
-		}
-	}
-
-	best := make([]Build, 0, min(limit, maxPreallocatedRows))
-	evaluated := 0
-
-	for stackIdx := range ladder.Count() {
-		spacers := ladder.At(stackIdx)
-		for i, stem := range front.Stems {
-			placedGrip, err := lines[i].HandGrip(spacers)
-			if err != nil {
-				return Ranking{}, err
-			}
-			gripMissRatio := oval.NormalizedRadius(effectiveGrip, placedGrip)
-			if !isFinite(gripMissRatio) {
-				return Ranking{}, fmt.Errorf("build fit metric is not finite")
-			}
-			evaluated++
-			status := classifyStatus(rear.rearStatus, gripMissRatio)
-			if len(best) == limit && compareRank(status, rear.size(), gripMissRatio, spacers, stem.Part.LengthMm(), stem.Part.AngleDeg(), false, 0, stem.ID, &best[len(best)-1]) >= 0 {
-				continue
-			}
-			gripMiss := effectiveGrip.Sub(placedGrip)
-			if !isFinite(gripMiss.X()) || !isFinite(gripMiss.Y()) {
-				return Ranking{}, fmt.Errorf("build fit metric is not finite")
-			}
-			buildObj, err := rear.seated.AttachFront(spacers, stem.Part, front.Handlebar)
-			if err != nil {
-				return Ranking{}, err
-			}
-			candidate := newBuild(rear, status, buildObj.Place(bounds.Dynamic), effectiveGrip, gripMiss, gripMissRatio)
-			candidate.stem = stem
-			best = InsertRankedBuild(best, candidate, limit)
-		}
-	}
-	return Ranking{Builds: best, Evaluated: evaluated}, nil
-}
-
-// InsertRankedBuild inserts candidate into a CompareBuilds-sorted slice,
-// keeping only the top limit entries. Panics if limit < 1.
-func InsertRankedBuild(best []Build, candidate Build, limit int) []Build {
-	candidate.requireValid()
-	if limit < 1 {
-		panic(fmt.Sprintf("fit: InsertRankedBuild requires positive limit, got %d", limit))
-	}
-	if len(best) > limit {
-		best = best[:limit]
-	}
-	if len(best) == limit && CompareBuilds(candidate, best[len(best)-1]) >= 0 {
-		return best
-	}
-	i := sort.Search(len(best), func(i int) bool { return CompareBuilds(candidate, best[i]) < 0 })
-	if len(best) < limit {
-		best = append(best, Build{})
-	}
-	copy(best[i+1:], best[i:len(best)-1])
-	best[i] = candidate
-	return best
 }
 
 // SpacerLadder represents the discrete steerer spacer stacks offered on one

@@ -366,14 +366,14 @@ Each slice that touches the engine runs a benchmark per target and reports the t
    - **Review (DONE):** review-architecture ran here, because every later slice repeats this pattern.
    - **(DONE) The `order` key.** Spell today's order in `data/start_compare.toml` and delete the list in Go.
    - **(DONE) Remove the counts** from the page and the CLI readout. They landed before the switch, so the new code never reproduces them.
-2. **Delete `/bike`'s list.** `bikegeo bike` loses `builds` and the count of placed combinations, and `settings.fork_options` goes with them, because it only chooses which forks the list tries. The chart basis goes as a fork to fit on. The list is not rebuilt on the new pipeline.
-   - **Expected next commits (provisional):**
+2. **(DONE) Delete `/bike`'s list.** `bikegeo bike` loses `builds` and the count of placed combinations, and `settings.fork_options` goes with them, because it only chooses which forks the list tries. The chart basis goes as a fork to fit on. The list is not rebuilt on the new pipeline.
+   - **The commits:**
      - **(DONE)** the frame-decision cockpit counts and the test of coverage against `bike` read `compare.VisitSetups`, `evaluated.Placement`, and `bikegeo compare` instead of the list;
      - **(DONE)** coverage's parity tests in `internal/compare/reach_test.go` rebuilt on `RearSetup.VisitCockpits`, and `TestParseCompareDefaultAllFrames` moved off `fit.CompareBuilds`;
      - **(DONE)** the chart basis as a fork to fit on deleted. `Frame.BasisAssumptions` and `ResolvedBike.BasisFrameset` stay, unused, for phase 6c's comparison with the published chart;
      - **(DONE)** `settings.fork_options`, `all_fork_options`, and `fitAcrossForks` deleted, so `bike` evaluates only the fork it names;
      - **(DONE)** `builds` and the limit argument of `Evaluate` deleted, with the tests of the list. Tests that borrowed its best cockpit name one or take the fitted saddle;
-     - `FitFrontBuilds`, `CompareBuilds`, and the rest of the ranking code in `internal/fit` deleted, with the fork tag on `fit.Build`, which only tests set now. Only tests in `internal/fit` call it. Some of them check rules that must survive on `VisitCockpits` and `PlaceCockpit`, such as rejecting bad input and keeping stems that differ only in clamp height, so move those before deleting.
+     - **(DONE)** `FitFrontBuilds`, `CompareBuilds`, and the rest of the ranking code in `internal/fit` deleted, with the fork tag on `fit.Build`, after moving the surviving input-rejection, spacer-boundary, and clamp-height tests onto `VisitCockpits` and `PlaceCockpit`.
    - **Settled with Matt:** `compare.VisitSetups` and `fit.RearSetup.VisitCockpits` stay callbacks.
    - **Checks that read the list move first.** The frame-decision cockpit counts come from `compare.VisitSetups` instead, which gave the same stems and spacers in all 13 cases tried, including the 376 on the Krampus XL with a SID 110 at 15% sag. The test of coverage against `bike` in `cmd/bikegeo/coverage_test.go` reads the best row of `bikegeo compare`, with its frames limited as today. Tests of the list itself are deleted.
    - **`Evaluate` loses its limit argument.** A test that needs every cockpit loops over the enumeration, so slice 3's row cap doesn't affect it.
@@ -381,6 +381,15 @@ Each slice that touches the engine runs a benchmark per target and reports the t
    - **`TestParseCompareDefaultAllFrames`** checks the order of `/compare`'s rows with `fit.CompareBuilds`, so it needs another way to check it before that function goes.
    - **"A `/compare` row is the build `/bike` ranks first"** goes with the list. The brute-force test covers the order.
 3. **Figures and the filter,** in two steps.
+   - **Expected next commits (provisional):**
+     - settle how `compare.Setup` holds its parts so stem fields are not stated twice;
+     - add the full figure list with both-direction room figures, the reported-number column test, and parse-time errors for unavailable figures;
+     - split coverage's starting file from compare's and move `cmd/narrowing` and `internal/querytest` onto it;
+     - extend `clause.Column` so one column list serves filters alongside order and grouping;
+     - add the filter condition parser, evaluator, errors, missing-value rule, and CLI help;
+     - switch `/compare` to `fork.model` / configuration naming with per-entry sags, wire the filter over every figure and varying slot, and add the row cap;
+     - add filters and a two-sag fork to the brute-force tests in `internal/clausetest` and `internal/query`;
+     - run the CLI help check with fresh agents, settle fork type names (`parts.SuspensionFork` / `parts.BasisFork`), and run `review-architecture`.
    - **Figures.** The full figure list with the both-direction room figures, the test that every reported number is a column or a stated exception, and the parse-time error for a figure the query can't have.
    - **The filter,** over every figure and the columns of the slots that vary today: the parser, its errors and CLI help, missing values, and the rule for which forks need a sag. `/compare` names forks by `fork.model` and configuration, and takes several sags per fork; until slice 4, its fixed grouping treats each sag as its own group. Coverage keeps today's sag key and fork IDs until slice 8, so it gets its own starting file here instead of copying `/compare`'s, and `cmd/narrowing` and `internal/querytest`, which read `/compare`'s sags, move to it.
    - **The brute-force test** gains filters, the worked example's filter step among them, and a fork at two sags.

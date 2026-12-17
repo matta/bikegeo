@@ -329,7 +329,7 @@ func EvaluateSubmitted(
 
 	// When the submitted build's rear matches fittedRear, classify directly
 	// through fittedRear (and AttachAndEvaluate when HandGrip is active) so
-	// sub-micron rear outcomes stay identical to FitFrontBuilds.
+	// sub-micron rear outcomes stay identical to VisitCockpits and PlaceCockpit.
 	if hasTargetBRP && rearMatchesFitted(subSeated, *fittedRear) {
 		brpReached := fittedRear.rearStatus == StatusReached
 		if hasTargetGrip {
