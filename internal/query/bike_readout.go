@@ -181,7 +181,6 @@ func (r BikeResult) MarshalJSON() ([]byte, error) {
 		Placement     placementJSON         `json:"placement"`
 		Fit           *BikeFit              `json:"fit,omitempty"`
 		SaddleFit     *SaddleFit            `json:"saddle_fit,omitempty"`
-		Builds        *BikeBuildRanking     `json:"builds,omitempty"`
 	}{
 		FrameID:       r.FrameID,
 		Size:          r.Size,
@@ -192,7 +191,6 @@ func (r BikeResult) MarshalJSON() ([]byte, error) {
 		Placement:     placement,
 		Fit:           r.Fit,
 		SaddleFit:     r.SaddleFit,
-		Builds:        r.Builds,
 	})
 }
 
@@ -251,13 +249,13 @@ func newSaddleFit(rear fit.RearSetup, placement assembly.Placement) *SaddleFit {
 	return &SaddleFit{rear: rear, placement: placement, valid: true}
 }
 
-// buildOutcomeJSON is the shared status-tagged, null-free wire representation
-// of a fit.Build outcome embedded by both BikeBuild and CompareRow.
+// buildOutcomeJSON is the status-tagged, null-free wire representation of how a
+// fit.Build met its BRP and HandGrip targets.
 type buildOutcomeJSON struct {
 	AssumedInputs []datafile.Assumption `json:"assumed_inputs,omitempty"`
 	StemID        string                `json:"stem_id,omitempty"`
 	Status        fit.Status            `json:"status"`
-	BRPTarget     *pointJSON            `json:"brp_target,omitempty"`
+	BRPTarget     pointJSON             `json:"brp_target"`
 	// BRPAngleMissDeg is the target's chart BRP angle minus the placed one,
 	// positive when the target sits steeper, further forward.
 	BRPAngleMissDeg *pose.Deg `json:"brp_angle_miss_deg,omitempty"`
@@ -273,18 +271,13 @@ type buildOutcomeJSON struct {
 	Placement     placementJSON `json:"placement"`
 }
 
-func marshalBuildOutcome(b fit.Build, requireBRP bool, assumptions []datafile.Assumption) (buildOutcomeJSON, error) {
+func marshalBuildOutcome(b fit.Build, assumptions []datafile.Assumption) (buildOutcomeJSON, error) {
 	if !b.Valid() {
 		return buildOutcomeJSON{}, errors.New("query: uninitialized zero-value fit.Build")
 	}
-	var brpTargetPtr *pointJSON
 	brpTarget, hasBrp := b.BRPTarget()
-	if requireBRP && !hasBrp {
+	if !hasBrp {
 		return buildOutcomeJSON{}, errors.New("missing brp_target")
-	}
-	if hasBrp {
-		pt := marshalPoint(brpTarget)
-		brpTargetPtr = &pt
 	}
 	placement, err := marshalPlacement(b.Placement())
 	if err != nil {
@@ -295,7 +288,7 @@ func marshalBuildOutcome(b fit.Build, requireBRP bool, assumptions []datafile.As
 		AssumedInputs: assumptions,
 		StemID:        b.StemID(),
 		Status:        status,
-		BRPTarget:     brpTargetPtr,
+		BRPTarget:     marshalPoint(brpTarget),
 		GripTarget:    marshalPoint(b.GripTarget()),
 		GripMissRatio: normalizeZero(b.GripMissRatio()),
 		GripMiss:      marshalVector(b.GripMiss()),
@@ -311,8 +304,8 @@ func marshalBuildOutcome(b fit.Build, requireBRP bool, assumptions []datafile.As
 		return outcome, nil
 	case fit.StatusRearLimit, fit.StatusHeightOutOfRange:
 		rearLimitedBy := b.RearLimitedBy()
-		if !hasBrp || len(rearLimitedBy) == 0 {
-			return buildOutcomeJSON{}, fmt.Errorf("%s build requires brp_target and non-empty rear_limited_by", status)
+		if len(rearLimitedBy) == 0 {
+			return buildOutcomeJSON{}, fmt.Errorf("%s build requires non-empty rear_limited_by", status)
 		}
 		if angleMiss, ok := b.BRPAngleMiss(); ok {
 			am := normalizeDeg(angleMiss)
@@ -328,26 +321,6 @@ func marshalBuildOutcome(b fit.Build, requireBRP bool, assumptions []datafile.As
 	default:
 		return buildOutcomeJSON{}, fmt.Errorf("unknown build fit status %q", status)
 	}
-}
-
-type bikeBuildJSON struct {
-	buildOutcomeJSON
-	ForkID string `json:"fork_id"`
-}
-
-// MarshalJSON serializes b as a status-tagged object ("reached",
-// "hands_out_of_range", "rear_limit", or "height_out_of_range") carrying only
-// that status's fields,
-// with brp_target present whenever a BRP target was active on the query.
-func (b BikeBuild) MarshalJSON() ([]byte, error) {
-	outcome, err := marshalBuildOutcome(b.Build, false, b.AssumedInputs)
-	if err != nil {
-		return nil, fmt.Errorf("query: bike build: %w", err)
-	}
-	return json.Marshal(bikeBuildJSON{
-		buildOutcomeJSON: outcome,
-		ForkID:           b.ForkID,
-	})
 }
 
 // CompareRow wraps a compared (frame, size, fork) row with status-tagged,
@@ -369,7 +342,7 @@ type compareRowJSON struct {
 // "hands_out_of_range", "rear_limit", or "height_out_of_range") carrying only
 // that status's fields.
 func (r CompareRow) MarshalJSON() ([]byte, error) {
-	outcome, err := marshalBuildOutcome(r.Build, true, r.AssumedInputs)
+	outcome, err := marshalBuildOutcome(r.Build, r.AssumedInputs)
 	if err != nil {
 		return nil, fmt.Errorf("query: compare row %s/%s/%s: %w", r.Setup.FrameID, r.Setup.SizeName, r.Setup.ForkID, err)
 	}

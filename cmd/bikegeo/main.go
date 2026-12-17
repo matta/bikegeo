@@ -165,7 +165,7 @@ func runBike(args []string, stdin io.Reader, stdout, stderr *cliout.Writer) int 
 		stderr.Printf("Error: %v\n", err)
 		return 2
 	}
-	result, err := parsed.Evaluate(query.RankedBuildLimit)
+	result, err := parsed.Evaluate()
 	if err != nil {
 		stderr.Printf("Error: %v\n", err)
 		return 2

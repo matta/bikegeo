@@ -16,15 +16,6 @@ func (b ResolvedBike) placementAssumptions() []datafile.Assumption {
 	return inputs
 }
 
-func (b ResolvedBike) fittedAssumptions() []datafile.Assumption {
-	inputs := catalog.BuildAssumptions(b.Post.ID)
-	inputs = append(inputs, catalog.SaddlePitchAssumptions()...)
-	if b.typicalCup {
-		inputs = append(inputs, catalog.LowerCupAssumptions(b.ForkOption.LowerCup)...)
-	}
-	return inputs
-}
-
 // RowAssumptions describes the equipment the comparison placed for this row.
 func (c ResolvedCompare) RowAssumptions(row PlacedSetup) []datafile.Assumption {
 	inputs := catalog.BuildAssumptions(c.Post.ID)

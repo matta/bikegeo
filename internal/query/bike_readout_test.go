@@ -26,7 +26,7 @@ func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveTestBike reached: %v", err)
 	}
-	resReached, err := qReached.Evaluate(5)
+	resReached, err := qReached.Evaluate()
 	if err != nil {
 		t.Fatalf("Evaluate reached: %v", err)
 	}
@@ -54,7 +54,7 @@ func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveTestBike rear_limit: %v", err)
 	}
-	resLimited, err := qLimited.Evaluate(5)
+	resLimited, err := qLimited.Evaluate()
 	if err != nil {
 		t.Fatalf("Evaluate rear_limit: %v", err)
 	}
@@ -118,10 +118,6 @@ func TestReadoutMarshalJSONRejectsCorruptStates(t *testing.T) {
 		name string
 		val  any
 	}{
-		{
-			name: "BikeBuild zero-value fit.Build",
-			val:  BikeBuild{ForkID: "fox34_120-534x44"},
-		},
 		{
 			name: "CompareRow zero-value fit.Build",
 			val: CompareRow{PlacedSetup: PlacedSetup{Setup: compare.Setup{
@@ -234,7 +230,7 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 		if err != nil {
 			t.Fatalf("resolveTestBike: %v", err)
 		}
-		res, err := q.Evaluate(1)
+		res, err := q.Evaluate()
 		if err != nil {
 			t.Fatalf("Evaluate: %v", err)
 		}
@@ -255,7 +251,7 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 		if err != nil {
 			t.Fatalf("resolveTestBike seed: %v", err)
 		}
-		seedRes, err := seed.Evaluate(1)
+		seedRes, err := seed.Evaluate()
 		if err != nil {
 			t.Fatalf("Evaluate seed: %v", err)
 		}
@@ -266,7 +262,7 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 		if err != nil {
 			t.Fatalf("resolveTestBike exact grip: %v", err)
 		}
-		res, err := q.Evaluate(1)
+		res, err := q.Evaluate()
 		if err != nil {
 			t.Fatalf("Evaluate exact grip: %v", err)
 		}
@@ -426,26 +422,11 @@ func TestMarshalPoseRejectsNonFinite(t *testing.T) {
 	}
 }
 
-func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
-	evalBuild := func(t *testing.T, bike Bike) BikeBuild {
-		t.Helper()
-		q, err := resolveTestBike(bike)
-		if err != nil {
-			t.Fatalf("resolveTestBike: %v", err)
-		}
-		res, err := q.Evaluate(1)
-		if err != nil {
-			t.Fatalf("Evaluate: %v", err)
-		}
-		if res.Builds == nil || len(res.Builds.Builds) == 0 {
-			t.Fatal("expected non-empty Builds")
-		}
-		return res.Builds.Builds[0]
-	}
-
+func TestCompareRowJSONAcrossStatuses(t *testing.T) {
 	krampusXL := func(edit func(target *BikeTarget)) Bike {
 		q := readoutBike("surly-krampus", "XL", "fox34_120-534x44", "redshift_shockstop_pro")
 		q.Settings.SagPct = map[string]float64{"fox34_120-534x44": 20}
+		q.Build.Stem, q.Build.SpacersMm = "generic-90--30", 9 // reaches the first case's targets
 		edit(&q.Target)
 		return q
 	}
@@ -453,7 +434,6 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 		name           string
 		bike           Bike
 		wantStatus     fit.Status
-		wantBRPTarget  bool
 		wantRearFields bool
 	}{
 		{
@@ -462,7 +442,6 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 				target.BRP, target.Grip = pointTarget(-216.2, 714.0), pointTarget(472.7, 689.1)
 			}),
 			wantStatus:     fit.StatusReached,
-			wantBRPTarget:  true,
 			wantRearFields: false,
 		},
 		{
@@ -471,7 +450,6 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 				target.BRP, target.Grip = pointTarget(-216.2, 714.0), pointTarget(700, 700)
 			}),
 			wantStatus:     fit.StatusHandsOutOfRange,
-			wantBRPTarget:  true,
 			wantRearFields: false,
 		},
 		{
@@ -482,21 +460,11 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 				return q
 			}(),
 			wantStatus:     fit.StatusRearLimit,
-			wantBRPTarget:  true,
 			wantRearFields: true,
-		},
-		{
-			name: "reached without BRP",
-			bike: krampusXL(func(target *BikeTarget) {
-				target.BRP, target.Grip, target.Hands = document.Optional[TargetPoint]{}, pointTarget(472.7, 689.1), document.Some("fixed")
-			}),
-			wantStatus:     fit.StatusReached,
-			wantBRPTarget:  false,
-			wantRearFields: false,
 		},
 	}
 
-	checkOutcomeFields := func(t *testing.T, label string, raw []byte, wantStatus fit.Status, wantBRPTarget, wantRearFields bool) map[string]any {
+	checkOutcomeFields := func(t *testing.T, label string, raw []byte, wantStatus fit.Status, wantRearFields bool) {
 		t.Helper()
 		if strings.Contains(string(raw), "null") {
 			t.Errorf("%s JSON contains null: %s", label, raw)
@@ -508,13 +476,10 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 		if got, _ := obj["status"].(string); got != string(wantStatus) {
 			t.Errorf("%s status = %q, want %q", label, got, wantStatus)
 		}
-		for _, k := range []string{"grip_target", "grip_miss_ratio", "grip_miss", "placement", "fork_id"} {
+		for _, k := range []string{"brp_target", "grip_target", "grip_miss_ratio", "grip_miss", "placement", "frame_id", "size", "fork_id", "sag_pct"} {
 			if _, ok := obj[k]; !ok {
 				t.Errorf("%s missing required key %q", label, k)
 			}
-		}
-		if _, has := obj["brp_target"]; has != wantBRPTarget {
-			t.Errorf("%s brp_target present = %v, want %v", label, has, wantBRPTarget)
 		}
 		for _, k := range []string{"brp_angle_miss_deg", "rear_limited_by"} {
 			if _, has := obj[k]; has != wantRearFields {
@@ -526,53 +491,26 @@ func TestSharedBuildOutcomeJSONAcrossStatuses(t *testing.T) {
 				t.Errorf("%s has %s, which no build status carries but height_out_of_range", label, k)
 			}
 		}
-		return obj
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			bb := evalBuild(t, tc.bike)
-			if bb.Status() != tc.wantStatus {
-				t.Fatalf("build.Status() = %q, want %q", bb.Status(), tc.wantStatus)
-			}
-			bikeRaw, err := json.Marshal(bb)
-			if err != nil {
-				t.Fatalf("json.Marshal(BikeBuild): %v", err)
-			}
-			bikeObj := checkOutcomeFields(t, "BikeBuild", bikeRaw, tc.wantStatus, tc.wantBRPTarget, tc.wantRearFields)
-
-			if !tc.wantBRPTarget {
-				return
-			}
-			cr := CompareRow{
+			build := placeEnteredCockpit(t, tc.bike)
+			raw, err := json.Marshal(CompareRow{
 				Setup: compare.Setup{
 					FrameID:    tc.bike.Frame,
 					SizeName:   tc.bike.Size,
-					ForkID:     bb.ForkID,
+					ForkID:     tc.bike.Build.Fork,
 					SagPercent: math.Copysign(0, -1), // verify -0.0 normalization
 				},
-				Build: bb.Build}
-			cmpRaw, err := json.Marshal(cr)
+				Build: build})
 			if err != nil {
 				t.Fatalf("json.Marshal(CompareRow): %v", err)
 			}
-			if strings.Contains(string(cmpRaw), `"sag_pct":-0`) {
-				t.Errorf("CompareRow did not normalize -0.0 sag_pct: %s", cmpRaw)
+			if strings.Contains(string(raw), `"sag_pct":-0`) {
+				t.Errorf("CompareRow did not normalize -0.0 sag_pct: %s", raw)
 			}
-			cmpObj := checkOutcomeFields(t, "CompareRow", cmpRaw, tc.wantStatus, true, tc.wantRearFields)
-			for _, k := range []string{"frame_id", "size", "sag_pct"} {
-				if _, ok := cmpObj[k]; !ok {
-					t.Errorf("CompareRow missing key %q", k)
-				}
-			}
-			// Shared outcome fields must agree identically between BikeBuild and CompareRow.
-			for _, k := range []string{"status", "grip_miss_ratio", "brp_target", "brp_angle_miss_deg", "rear_limited_by"} {
-				bJSON, _ := json.Marshal(bikeObj[k])
-				cJSON, _ := json.Marshal(cmpObj[k])
-				if string(bJSON) != string(cJSON) {
-					t.Errorf("field %q diverged: BikeBuild=%s CompareRow=%s", k, bJSON, cJSON)
-				}
-			}
+			checkOutcomeFields(t, "CompareRow", raw, tc.wantStatus, tc.wantRearFields)
 		})
 	}
 }
@@ -587,7 +525,7 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveTestBike unfitted: %v", err)
 	}
-	resUnfitted, err := qUnfitted.Evaluate(1)
+	resUnfitted, err := qUnfitted.Evaluate()
 	if err != nil {
 		t.Fatalf("Evaluate unfitted: %v", err)
 	}
@@ -611,7 +549,7 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveTestBike fitted rear_limit: %v", err)
 	}
-	resFittedLimit, err := qFittedLimit.Evaluate(1)
+	resFittedLimit, err := qFittedLimit.Evaluate()
 	if err != nil {
 		t.Fatalf("Evaluate fitted rear_limit: %v", err)
 	}
@@ -635,7 +573,7 @@ func TestBikeFitAccessorsZeroValueAndParallelRailPitch(t *testing.T) {
 	}
 	// The saddle rails parallel to the seat axis leave the saddle nowhere to
 	// move, so it is rejected as the saddle-top pitch input, before any fitting.
-	_, err = qParallel.Evaluate(1)
+	_, err = qParallel.Evaluate()
 	var errs document.Errors
 	if !errors.As(err, &errs) {
 		t.Fatalf("Evaluate parallel saddle-top pitch error = %v, want document.Errors", err)
@@ -678,7 +616,7 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveTestBike atStop: %v", err)
 	}
-	stopRes, err := atStop.Evaluate(1)
+	stopRes, err := atStop.Evaluate()
 	if err != nil {
 		t.Fatalf("Evaluate atStop: %v", err)
 	}
@@ -698,7 +636,7 @@ func TestBikeFitSubMicronRearLimitStaysRearLimit(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolveTestBike tiny rear_limit: %v", err)
 	}
-	res, err := q.Evaluate(1)
+	res, err := q.Evaluate()
 	if err != nil {
 		t.Fatalf("Evaluate tiny rear_limit: %v", err)
 	}

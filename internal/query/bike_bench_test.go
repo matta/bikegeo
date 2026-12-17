@@ -46,12 +46,9 @@ func TestBenchmarkBikeSucceeds(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ResolveBike: %v", err)
 			}
-			res, err := resolved.Evaluate(query.RankedBuildLimit)
+			_, err = resolved.Evaluate()
 			if err != nil {
 				t.Fatalf("Evaluate: %v", err)
-			}
-			if res.Builds == nil || len(res.Builds.Builds) == 0 {
-				t.Fatal("expected ranked builds")
 			}
 		})
 	}
@@ -68,12 +65,9 @@ func BenchmarkBike(b *testing.B) {
 				if err != nil {
 					b.Fatal(err)
 				}
-				res, err := resolved.Evaluate(query.RankedBuildLimit)
+				_, err = resolved.Evaluate()
 				if err != nil {
 					b.Fatal(err)
-				}
-				if res.Builds == nil || len(res.Builds.Builds) == 0 {
-					b.Fatal("expected ranked builds")
 				}
 			}
 		})

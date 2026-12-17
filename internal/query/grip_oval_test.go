@@ -61,11 +61,11 @@ func TestGripOvalSettingCarriesThrough(t *testing.T) {
 	if bike.Query.Settings.GripOval != want {
 		t.Errorf("bike query oval = %+v, want %+v", bike.Query.Settings.GripOval, want)
 	}
-	result, err := bike.Evaluate(1)
+	result, err := bike.Evaluate()
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry, err := querytest.MustResolveBike(t, query.StartBike()).Evaluate(1)
+	entry, err := querytest.MustResolveBike(t, query.StartBike()).Evaluate()
 	if err != nil {
 		t.Fatal(err)
 	}

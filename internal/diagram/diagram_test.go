@@ -148,7 +148,7 @@ func byClass(cls string) func(*xmlNode) bool {
 func renderBikeSVG(t *testing.T, q query.Bike, view View) (string, *xmlNode) {
 	t.Helper()
 	resolved := querytest.MustResolveBike(t, q)
-	res, err := resolved.Evaluate(query.RankedBuildLimit)
+	res, err := resolved.Evaluate()
 	if err != nil {
 		t.Fatalf("Evaluate: %v", err)
 	}
@@ -307,7 +307,7 @@ func TestViewsAndParseView(t *testing.T) {
 		}
 	}
 	resolved := querytest.MustResolveBike(t, query.StartBike())
-	res, err := resolved.Evaluate(query.RankedBuildLimit)
+	res, err := resolved.Evaluate()
 	if err != nil {
 		t.Fatalf("Evaluate: %v", err)
 	}
@@ -511,7 +511,7 @@ func TestDiagramTargetAwareFraming(t *testing.T) {
 
 	_, stemSVG := renderBikeSVG(t, query.StartBike(), ViewStem)
 	stemBox := parseViewBoxAttr(t, stemSVG)
-	result, err := def.Evaluate(query.RankedBuildLimit)
+	result, err := def.Evaluate()
 	if err != nil {
 		t.Fatalf("Evaluate: %v", err)
 	}
@@ -1026,7 +1026,7 @@ func TestDiagramElementsAndGroundLineMatchAssembly(t *testing.T) {
 
 func TestWholeBikeViewDrawingSizesAndAttributes(t *testing.T) {
 	parsed := querytest.MustResolveBike(t, query.StartBike())
-	res, err := parsed.Evaluate(query.RankedBuildLimit)
+	res, err := parsed.Evaluate()
 	if err != nil {
 		t.Fatalf("Evaluate: %v", err)
 	}

@@ -1,6 +1,6 @@
 // The single-bike (/bike) query, its resolution against the catalog into one
-// build, and the build's evaluation: placement, saddle fitting, and ranked
-// cockpit builds.
+// build, and the build's evaluation: placement, how well it fits its
+// targets, and where its saddle fits.
 
 package query
 
@@ -20,9 +20,6 @@ import (
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
-
-// RankedBuildLimit is the default number of ranked builds on /bike and CLI.
-const RankedBuildLimit = 5
 
 // Bike is a /bike query: one build of one frame size, placed and, when it
 // has a target, fitted. It records only what was entered; Resolve fills each
@@ -74,7 +71,7 @@ type BikeSetup struct {
 type BikeTarget struct {
 	// BRP is the saddle's BRP target. Unset, the saddle is not fitted.
 	BRP document.Optional[TargetPoint] `json:"brp"`
-	// Grip is the HandGrip target. Unset, no cockpit builds are ranked.
+	// Grip is the HandGrip target. Unset, the hands are not fitted.
 	Grip document.Optional[TargetPoint] `json:"grip"`
 	// Hands is "coupled" to move the HandGrip target with the placed saddle
 	// by the same displacement, or "fixed" to keep it where entered. It is
@@ -144,21 +141,6 @@ type ResolvedBike struct {
 	typicalCup bool
 }
 
-// BikeBuild pairs a ranked fit.Build with the build's catalog fork ID.
-// Embedding fit.Build flattens its fields.
-type BikeBuild struct {
-	fit.Build
-	ForkID        string
-	AssumedInputs []datafile.Assumption
-}
-
-// BikeBuildRanking is the catalog-resolved candidate builds list for /bike and
-// bikegeo bike JSON output.
-type BikeBuildRanking struct {
-	Evaluated int         `json:"evaluated"`
-	Builds    []BikeBuild `json:"builds"`
-}
-
 // BikeResult is a catalog-resolved single-bike evaluation for /bike and
 // bikegeo bike JSON output.
 type BikeResult struct {
@@ -169,9 +151,8 @@ type BikeResult struct {
 	StemID        string
 	AssumedInputs []datafile.Assumption
 	Placement     assembly.Placement
-	Fit           *BikeFit          // non-nil when any target is set
-	SaddleFit     *SaddleFit        // non-nil when BRP target is set
-	Builds        *BikeBuildRanking // non-nil when HandGrip target is set
+	Fit           *BikeFit   // non-nil when any target is set
+	SaddleFit     *SaddleFit // non-nil when BRP target is set
 }
 
 // The dotted paths of the /bike query fields that resolving checks.
@@ -366,24 +347,6 @@ func resolveBikeSagPct(sags map[string]float64, evaluated []catalog.ForkOption, 
 	return out
 }
 
-// WithPlacement returns r's query with its adjustments moved to p's settings,
-// as a saddle fit applies them.
-func (r ResolvedBike) WithPlacement(p assembly.Placement) (Bike, error) {
-	return withSettings(r.Query, p.Settings)
-}
-
-// WithRankedPlacement returns r's query moved to a ranked build: its stem,
-// spacers, and adjustments.
-func (r ResolvedBike) WithRankedPlacement(build fit.Build) (Bike, error) {
-	stem, err := resolveFittedStem(build)
-	if err != nil {
-		return Bike{}, err
-	}
-	q := r.Query
-	q.Build.Stem = stem.ID
-	return withSettings(q, build.Placement().Settings)
-}
-
 // withSettings returns q with its spacers and adjustments set to s. An
 // adjustment whose value in s is the one it resolves to unset is left unset,
 // so the query records only values that differ from the part choices'.
@@ -536,12 +499,12 @@ func (b ResolvedBike) BasisFrameset() (assembly.FramesetPlacement, error) {
 	return fs.Place(bounds.Dynamic), nil
 }
 
-// Evaluate assembles and places the bike and, when targets are set, fits its
-// saddle and evaluates candidate cockpit builds. An input the build rejects
-// is reported, by the dotted path of the query field it comes from, in a
-// document.Errors.
-func (b ResolvedBike) Evaluate(limit int) (BikeResult, error) {
-	res, err := b.evaluate(limit)
+// Evaluate assembles and places the bike and, when targets are set, measures
+// how well it fits them and fits its saddle to a BRP target. An input the build
+// rejects is reported, by the dotted path of the query field it comes from, in
+// a document.Errors.
+func (b ResolvedBike) Evaluate() (BikeResult, error) {
+	res, err := b.evaluate()
 	if err != nil {
 		return BikeResult{}, b.attribute(err)
 	}
@@ -576,7 +539,7 @@ func (b ResolvedBike) attribute(err error) error {
 	return document.Errors{{Path: path, Err: err}}
 }
 
-func (b ResolvedBike) evaluate(limit int) (BikeResult, error) {
+func (b ResolvedBike) evaluate() (BikeResult, error) {
 	build, err := b.Assemble()
 	if err != nil {
 		return BikeResult{}, err
@@ -623,35 +586,6 @@ func (b ResolvedBike) evaluate(limit int) (BikeResult, error) {
 	}
 	res.Fit = &BikeFit{SubmittedFit: submittedFit}
 
-	if _, hasGrip := target.HandGrip(); hasGrip {
-		frontOpts := fit.FrontOptions{
-			Stems:        catalog.StemOptions(),
-			SpacerStepMm: catalog.SpacerStepMm,
-			Handlebar:    b.Bar.Part,
-		}
-
-		var rear fit.RearSetup
-		if fittedRear != nil {
-			rear = *fittedRear
-		} else {
-			// A grip-only target keeps the submitted saddle position.
-			rear = fit.FixedRear(build.SeatedFrameset())
-		}
-		ranking, err := fit.FitFrontBuilds(rear, target.Hands(), oval, frontOpts, limit)
-		if err != nil {
-			return BikeResult{}, err
-		}
-
-		rows := make([]BikeBuild, len(ranking.Builds))
-		for i, c := range ranking.Builds {
-			rows[i] = BikeBuild{
-				Build:         c,
-				ForkID:        b.ForkID,
-				AssumedInputs: append(b.fittedAssumptions(), catalog.StemAssumptions(c.StemID())...),
-			}
-		}
-		res.Builds = &BikeBuildRanking{Evaluated: ranking.Evaluated, Builds: rows}
-	}
 	return res, nil
 }
 

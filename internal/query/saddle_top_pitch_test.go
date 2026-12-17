@@ -52,8 +52,8 @@ func TestSaddleTopPitchRejectsNonFiniteValues(t *testing.T) {
 }
 
 // A nose-up saddle-top pitch adds to the saddle's level rail pitch for the
-// submitted build, the fitted saddle, and every ranked cockpit build.
-func TestSaddleTopPitchSetsEveryBuildRailPitch(t *testing.T) {
+// submitted build and the fitted saddle.
+func TestSaddleTopPitchSetsRailPitch(t *testing.T) {
 	const saddleTop = 3.0
 	levelRail := float64(catalog.DefaultSaddle().Part.LevelRailPitchDeg())
 	want := levelRail + saddleTop
@@ -65,25 +65,19 @@ func TestSaddleTopPitchSetsEveryBuildRailPitch(t *testing.T) {
 	if got := float64(bike.Params.SaddleTopPitchDeg); got != saddleTop {
 		t.Errorf("submitted rail pitch = %v, want %v", got, float64(saddleTop))
 	}
-	result, err := bike.Evaluate(2)
+	result, err := bike.Evaluate()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := float64(result.Placement.Settings.RailPitchDeg); !near(got) {
 		t.Errorf("submitted placement rail pitch = %v, want %v", got, want)
 	}
-	if result.SaddleFit == nil || result.Builds == nil || len(result.Builds.Builds) == 0 {
-		t.Fatal("starting bike query has no fitted saddle or ranked builds")
+	if result.SaddleFit == nil {
+		t.Fatal("starting bike query has no fitted saddle")
 	}
 	if got := float64(result.SaddleFit.Placement().Settings.RailPitchDeg); !near(got) {
 		t.Errorf("fitted saddle rail pitch = %v, want %v", got, want)
 	}
-	for _, build := range result.Builds.Builds {
-		if got := float64(build.Placement().Settings.RailPitchDeg); !near(got) {
-			t.Errorf("ranked build rail pitch = %v, want %v", got, want)
-		}
-	}
-
 	compareQuery := query.StartCompare()
 	compareQuery.Settings.SaddleTopPitchDeg = saddleTop
 	if got := float64(querytest.MustResolveCompare(t, compareQuery).Request.SaddleTopPitchDeg); got != saddleTop {

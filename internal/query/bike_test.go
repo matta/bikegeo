@@ -2,7 +2,6 @@ package query_test
 
 import (
 	"errors"
-	"math"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/bounds"
@@ -217,7 +216,7 @@ func TestEnteredAdjustmentsSurviveSwitches(t *testing.T) {
 			if !set || gotVal != tc.value {
 				t.Errorf("%s = (%v, %t), want (%v, true) as entered", tc.path, gotVal, set, tc.value)
 			}
-			_, err := b.Evaluate(1)
+			_, err := b.Evaluate()
 			errs, ok := errors.AsType[document.Errors](err)
 			if !ok || len(errs) != 1 || errs[0].Path != tc.path {
 				t.Fatalf("Evaluate error = %v, want one rejection of %s", err, tc.path)
@@ -237,7 +236,7 @@ func bikeRejection(t *testing.T, q query.Bike) error {
 	if err != nil {
 		return err
 	}
-	_, err = b.Evaluate(1)
+	_, err = b.Evaluate()
 	return err
 }
 
@@ -249,7 +248,7 @@ func treeBikeRejection(t *testing.T, tree map[string]any) error {
 	if err != nil {
 		return err
 	}
-	_, err = b.Evaluate(1)
+	_, err = b.Evaluate()
 	return err
 }
 
@@ -369,7 +368,7 @@ func TestUnusedSagIsNotAnError(t *testing.T) {
 func TestBikeEvaluate(t *testing.T) {
 	eval := func(q query.Bike) query.BikeResult {
 		t.Helper()
-		r, err := querytest.MustResolveBike(t, q).Evaluate(query.RankedBuildLimit)
+		r, err := querytest.MustResolveBike(t, q).Evaluate()
 		if err != nil {
 			t.Fatalf("Evaluate(%s): %v", formatQueryJSON(q), err)
 		}
@@ -414,41 +413,24 @@ func TestBikeEvaluate(t *testing.T) {
 	if fset.RailOffsetMm != railBound.Min || fset.SpacersMm != r.Placement.Settings.SpacersMm || fset.StemLengthMm != r.Placement.Settings.StemLengthMm {
 		t.Errorf("fit settings = rail %v spacers %v stem %v", fset.RailOffsetMm, fset.SpacersMm, fset.StemLengthMm)
 	}
-	if r.Builds == nil || r.Builds.Evaluated == 0 || len(r.Builds.Builds) != 5 {
-		t.Fatalf("builds = %+v", r.Builds)
-	}
-	top := r.Builds.Builds[0]
-	if top.Status() != fit.StatusRearLimit {
-		t.Errorf("starting Fenrir L top build status = %v, want %v", top.Status(), fit.StatusRearLimit)
-	}
-	// The saddle keeps the target's BRP height, the angle miss is the chart
-	// angle difference, the HandGrip target moves with the fitted saddle's BRP
-	// miss, and the oval is 20 mm along a 60° heading and 10 mm across it.
-	saddle, hands := top.Placement().Saddle.BRP.Origin(), top.Placement().Handlebar.HandGrip.Origin()
-	target := querytest.MustResolveBike(t, query.StartBike()).FitTarget()
-	targetBRP, _ := target.BRP()
-	targetGrip, _ := target.HandGrip()
+	// The fitted saddle keeps the target's BRP height, and its angle miss is the
+	// chart angle difference.
+	saddle := fitPlacement.Saddle.BRP.Origin()
+	targetBRP, _ := querytest.MustResolveBike(t, query.StartBike()).FitTarget().BRP()
 	targetPolar, saddlePolar := bounds.NewBRPPolar(targetBRP), bounds.NewBRPPolar(saddle)
 	assertNear(t, "brp height", saddlePolar.HeightMm, targetPolar.HeightMm, 1e-6)
-	angleMiss, hasAngleMiss := top.BRPAngleMiss()
+	angleMiss, hasAngleMiss := r.SaddleFit.BRPAngleMiss()
 	if !hasAngleMiss {
-		t.Fatal("expected a BRP angle miss on the starting build")
+		t.Fatal("expected a BRP angle miss on the starting saddle fit")
 	}
 	assertNear(t, "brp angle miss", float64(angleMiss), float64(targetPolar.ChartAngle()-saddlePolar.ChartAngle()), 1e-9)
-	dx := hands.X() - (targetGrip.X() + saddle.X() - targetBRP.X())
-	dy := hands.Y() - (targetGrip.Y() + saddle.Y() - targetBRP.Y())
-	sin, cos := math.Sincos(60 * math.Pi / 180)
-	assertNear(t, "gripMissRatio", top.GripMissRatio(), math.Hypot((dx*cos+dy*sin)/20, (dy*cos-dx*sin)/10), 1e-9)
-	if fit.CompareBuilds(top.Build, r.Builds.Builds[1].Build) > 0 {
-		t.Errorf("builds out of rank order: %+v before %+v", top.Build, r.Builds.Builds[1].Build)
-	}
 
 	r = eval(bikeWith(func(q *query.Bike) {
 		q.Build.SpacersMm = 13
 		q.Build.Stem = "generic-70--10"
 	}))
-	if r.SaddleFit == nil || r.Builds == nil {
-		t.Fatalf("other cockpit: saddle_fit %v builds %v", r.SaddleFit, r.Builds)
+	if r.SaddleFit == nil {
+		t.Fatal("other cockpit: no saddle fit")
 	}
 	if got := r.SaddleFit.Placement().Settings; got.SpacersMm != 13 || got.StemLengthMm != 70 || got.StemAngleDeg != -10 {
 		t.Errorf("saddle fit altered submitted front cockpit: spacers=%v stem=%v angle=%v", got.SpacersMm, got.StemLengthMm, got.StemAngleDeg)
@@ -458,47 +440,25 @@ func TestBikeEvaluate(t *testing.T) {
 		q.Target.BRP = document.Optional[query.TargetPoint]{}
 		q.Target.Hands = document.Some("fixed")
 	}))
-	if r.SaddleFit != nil || r.Builds == nil || len(r.Builds.Builds) == 0 {
+	if r.SaddleFit != nil || r.Fit == nil {
 		t.Fatalf("no BRP target = %+v", r)
 	}
-	if _, hasBrp := r.Builds.Builds[0].BRPTarget(); hasBrp {
-		t.Errorf("build with no BRP target unexpectedly carries one")
+	if _, hasBRP := r.Fit.BRPTarget(); hasBRP {
+		t.Error("fit with no BRP target carries one")
 	}
 
 	r = eval(bikeWith(func(q *query.Bike) {
 		q.Target.Grip = document.Optional[query.TargetPoint]{}
 		q.Target.Hands = document.Optional[string]{}
 	}))
-	if r.Builds != nil || r.SaddleFit == nil {
+	if r.SaddleFit == nil {
 		t.Errorf("no grip target = %+v", r)
 	}
 
 	r = eval(bikeWithoutTargets())
-	if r.SaddleFit != nil || r.Builds != nil {
+	if r.SaddleFit != nil || r.Fit != nil {
 		t.Errorf("no targets = %+v", r)
 	}
-
-	// Krampus XL with Fox 34 120 reaches the idmatch jig targets exactly.
-	krampusQuery := bikeOn("surly-krampus", "XL", "fox34_120-534x44")
-	krampusQuery.Settings.SagPct = map[string]float64{"fox34_120-534x44": 20}
-	krampusQuery.Build.Seatpost = "redshift_shockstop_pro"
-	idmatch := querytest.IdmatchTargets()
-	krampusQuery.Target.BRP = document.Some(idmatch.BRP)
-	krampusQuery.Target.Grip = document.Some(idmatch.Grip)
-	r = eval(krampusQuery)
-	if r.Builds == nil || len(r.Builds.Builds) == 0 {
-		t.Fatal("krampus builds empty")
-	}
-	if r.Builds.Builds[0].Status() != fit.StatusReached {
-		t.Errorf("krampus top status = %v, want %v", r.Builds.Builds[0].Status(), fit.StatusReached)
-	}
-	if r.Builds.Builds[0].GripMissRatio() > fit.MaxNormalizedRadius {
-		t.Errorf("krampus top gripMissRatio = %v, want <= %v", r.Builds.Builds[0].GripMissRatio(), fit.MaxNormalizedRadius)
-	}
-	if _, hasMiss := r.Builds.Builds[0].BRPAngleMiss(); hasMiss {
-		t.Errorf("krampus reached build BRPAngleMiss() ok = true, want false")
-	}
-
 }
 
 func TestBasisFrameset(t *testing.T) {
@@ -550,7 +510,7 @@ func TestBikeReportsOnlySelectedGeometryAssumptions(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			readout, err := roundTrip.Evaluate(1)
+			readout, err := roundTrip.Evaluate()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -580,7 +540,7 @@ func TestSubmittedPlacementOmitsUnusedSeatpost(t *testing.T) {
 				q.Target.BRP = document.Optional[query.TargetPoint]{}
 			}
 		})
-		result, err := querytest.MustResolveBike(t, q).Evaluate(1)
+		result, err := querytest.MustResolveBike(t, q).Evaluate()
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -274,7 +274,7 @@ func assertNullFreeSnakeCaseJSON(t *testing.T, raw string) map[string]any {
 // fits it.
 func withFittedSaddle(t *testing.T, q query.Bike) query.Bike {
 	t.Helper()
-	result, err := querytest.MustResolveBike(t, q).Evaluate(1)
+	result, err := querytest.MustResolveBike(t, q).Evaluate()
 	if err != nil {
 		t.Fatalf("Evaluate: %v", err)
 	}
@@ -328,7 +328,7 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	wantBikeQuery.Target.BRP = document.Some(query.TargetPoint{XMm: brpX, YMm: brpY})
 	wantBikeQuery.Target.Grip = document.Some(query.TargetPoint{XMm: gripX, YMm: gripY})
 	wantBikeQuery.Build.Stem, wantBikeQuery.Build.SpacersMm = "generic-90--30", 9
-	wantEval, err := querytest.MustResolveBike(t, withFittedSaddle(t, wantBikeQuery)).Evaluate(1)
+	wantEval, err := querytest.MustResolveBike(t, withFittedSaddle(t, wantBikeQuery)).Evaluate()
 	if err != nil {
 		t.Fatalf("Evaluate: %v", err)
 	}
@@ -543,33 +543,6 @@ type jsonBike struct {
 			} `json:"settings"`
 		} `json:"placement"`
 	} `json:"saddle_fit"`
-	Builds *struct {
-		Evaluated int `json:"evaluated"`
-		Builds    []struct {
-			ForkID        string              `json:"fork_id"`
-			Status        fit.Status          `json:"status"`
-			BRPTarget     *jsonPoint          `json:"brp_target"`
-			BRPAngleMiss  *pose.Deg           `json:"brp_angle_miss_deg"`
-			BRPHeightMiss *float64            `json:"brp_height_miss_mm"`
-			RearLimitedBy []bounds.InputField `json:"rear_limited_by"`
-			GripTarget    jsonPoint           `json:"grip_target"`
-			GripMissRatio float64             `json:"grip_miss_ratio"`
-			GripMiss      jsonPoint           `json:"grip_miss"`
-			Placement     struct {
-				Settings struct {
-					PostInsertMm float64  `json:"post_insert_mm"`
-					RailOffsetMm float64  `json:"rail_offset_mm"`
-					RailPitchDeg pose.Deg `json:"rail_pitch_deg"`
-					StemLengthMm float64  `json:"stem_length_mm"`
-					StemAngleDeg pose.Deg `json:"stem_angle_deg"`
-					SpacersMm    float64  `json:"spacers_mm"`
-				} `json:"settings"`
-				Frameset struct {
-					EffectiveA2cMm float64 `json:"effective_a2c_mm"`
-				} `json:"frameset"`
-			} `json:"placement"`
-		} `json:"builds"`
-	} `json:"builds"`
 }
 
 func decodeBike(t *testing.T, stdout string) jsonBike {
@@ -581,7 +554,7 @@ func decodeBike(t *testing.T, stdout string) jsonBike {
 	return r
 }
 
-func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
+func TestRunBikeDefaultAndReachedBuildJSON(t *testing.T) {
 	code, stdout, stderr := runQueryJSON(t, "bike", query.StartBike())
 	if code != 0 || stderr != "" {
 		t.Fatalf("bike: exit %d, stderr %q; want 0, empty", code, stderr)
@@ -604,7 +577,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StartBike().Resolve: %v", err)
 	}
-	wantDefault, err := start.Evaluate(query.RankedBuildLimit)
+	wantDefault, err := start.Evaluate()
 	if err != nil {
 		t.Fatalf("StartBike Evaluate: %v", err)
 	}
@@ -631,38 +604,6 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	}
 	assertNear(t, "default SaddleFit.BRPTarget.X", r.SaddleFit.BRPTarget.XMm, wantBrp.X(), 1e-9)
 	assertNear(t, "default SaddleFit.BRPTarget.Y", r.SaddleFit.BRPTarget.YMm, wantBrp.Y(), 1e-9)
-	if r.Builds == nil || r.Builds.Evaluated <= 0 || r.Builds.Evaluated != wantDefault.Builds.Evaluated || len(r.Builds.Builds) != query.RankedBuildLimit {
-		t.Fatalf("Builds = %+v, want > 0 (%d) evaluated, %d builds", r.Builds, wantDefault.Builds.Evaluated, query.RankedBuildLimit)
-	}
-	top := r.Builds.Builds[0]
-	if top.Status != wantDefault.Builds.Builds[0].Status() {
-		t.Errorf("default top build Status = %q, want %q", top.Status, wantDefault.Builds.Builds[0].Status())
-	}
-	startGrip := *start.GripTarget
-	wantGripX, wantGripY := startGrip.X(), startGrip.Y()
-	switch top.Status {
-	case fit.StatusRearLimit:
-		if top.BRPAngleMiss == nil || len(top.RearLimitedBy) == 0 {
-			t.Fatalf("rear_limit top build = %+v, want brp_angle_miss_deg and rear_limited_by", top)
-		}
-		// The coupled HandGrip target moves by placed − target BRP.
-		placed := wantDefault.Builds.Builds[0].Placement().Saddle.BRP.Origin()
-		wantGripX += placed.X() - wantBrp.X()
-		wantGripY += placed.Y() - wantBrp.Y()
-		wantAngleMiss := bounds.NewBRPPolar(wantBrp).ChartAngle() - bounds.NewBRPPolar(placed).ChartAngle()
-		assertNear(t, "default top build brp_angle_miss_deg", float64(*top.BRPAngleMiss), float64(wantAngleMiss), 1e-9)
-	case fit.StatusReached, fit.StatusHandsOutOfRange:
-		if top.BRPAngleMiss != nil || top.BRPHeightMiss != nil || len(top.RearLimitedBy) != 0 {
-			t.Fatalf("%s top build = %+v, want no BRP miss and empty rear_limited_by", top.Status, top)
-		}
-	case fit.StatusHeightOutOfRange:
-		t.Fatalf("default top build = %+v, want the starting target's BRP height reachable", top)
-	}
-	assertNear(t, "default top build GripTarget.X vs the starting grip target", top.GripTarget.XMm, wantGripX, 1e-9)
-	assertNear(t, "default top build GripTarget.Y vs the starting grip target", top.GripTarget.YMm, wantGripY, 1e-9)
-	wantGrip := wantDefault.Builds.Builds[0].GripTarget()
-	assertNear(t, "default top build GripTarget.X", top.GripTarget.XMm, wantGrip.X(), 1e-9)
-	assertNear(t, "default top build GripTarget.Y", top.GripTarget.YMm, wantGrip.Y(), 1e-9)
 	if r.Placement.Frameset.HeadTubeTop.Origin == (jsonPoint{}) || r.Placement.Saddle.BRP.Origin == (jsonPoint{}) {
 		t.Errorf("HeadTubeTop %+v / BRP %+v must be non-zero", r.Placement.Frameset.HeadTubeTop, r.Placement.Saddle.BRP)
 	}
@@ -677,7 +618,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	selection.Target.Grip = document.Some(query.TargetPoint{XMm: 472.7, YMm: 689.1})
 	selection.Build.Stem, selection.Build.SpacersMm = "generic-90--30", 9
 	winningQuery := withFittedSaddle(t, selection)
-	wantEval, err := querytest.MustResolveBike(t, winningQuery).Evaluate(1)
+	wantEval, err := querytest.MustResolveBike(t, winningQuery).Evaluate()
 	if err != nil {
 		t.Fatalf("Evaluate(winning): %v", err)
 	}
@@ -714,8 +655,8 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	}
 	assertNullFreeSnakeCaseJSON(t, stdout)
 	r = decodeBike(t, stdout)
-	if r.Fit != nil || r.SaddleFit != nil || r.Builds != nil {
-		t.Errorf("targets off: Fit %v, SaddleFit %v, Builds %v; want all nil", r.Fit, r.SaddleFit, r.Builds)
+	if r.Fit != nil || r.SaddleFit != nil {
+		t.Errorf("targets off: Fit %v, SaddleFit %v; want both nil", r.Fit, r.SaddleFit)
 	}
 
 }
@@ -862,8 +803,6 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		wantFitStatus    string
 		wantSaddleKeys   []string
 		wantSaddleStatus string
-		wantBuildKeys    []string
-		wantBuildStatus  string
 	}{
 		{
 			name:        "both targets off",
@@ -907,78 +846,64 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			wantSaddleStatus: "rear_limit",
 		},
 		{
-			name:            "brp off, hands reached",
-			query:           withTargets(withKrampusFittedFront(krampusBase()), nil, &reachableHnd, query.HandsFixed),
-			wantTopKeys:     []string{"assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "size", "stem_id"},
-			wantFitKeys:     []string{"grip_miss", "grip_miss_ratio", "grip_target", "status"},
-			wantFitStatus:   "reached",
-			wantBuildKeys:   []string{"assumed_inputs", "fork_id", "grip_miss", "grip_miss_ratio", "grip_target", "placement", "status", "stem_id"},
-			wantBuildStatus: "reached",
+			name:          "brp off, hands reached",
+			query:         withTargets(withKrampusFittedFront(krampusBase()), nil, &reachableHnd, query.HandsFixed),
+			wantTopKeys:   []string{"assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "size", "stem_id"},
+			wantFitKeys:   []string{"grip_miss", "grip_miss_ratio", "grip_target", "status"},
+			wantFitStatus: "reached",
 		},
 		{
-			name:            "brp off, hands_out_of_range",
-			query:           withTargets(fenrirBase(), nil, &farHnd, query.HandsFixed),
-			wantTopKeys:     []string{"assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "size", "stem_id"},
-			wantFitKeys:     []string{"grip_miss", "grip_miss_ratio", "grip_target", "status"},
-			wantFitStatus:   "hands_out_of_range",
-			wantBuildKeys:   []string{"assumed_inputs", "fork_id", "grip_miss", "grip_miss_ratio", "grip_target", "placement", "status", "stem_id"},
-			wantBuildStatus: "hands_out_of_range",
+			name:          "brp off, hands_out_of_range",
+			query:         withTargets(fenrirBase(), nil, &farHnd, query.HandsFixed),
+			wantTopKeys:   []string{"assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "size", "stem_id"},
+			wantFitKeys:   []string{"grip_miss", "grip_miss_ratio", "grip_target", "status"},
+			wantFitStatus: "hands_out_of_range",
 		},
 		{
 			name:             "both targets active, unfitted saddle_off_target",
 			query:            withTargets(krampusBase(), &reachableBRP, &reachableHnd, query.HandsCoupled),
-			wantTopKeys:      []string{"assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
+			wantTopKeys:      []string{"assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_miss", "brp_target", "grip_miss", "grip_miss_ratio", "grip_target", "status"},
 			wantFitStatus:    "saddle_off_target",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
 			wantSaddleStatus: "reached",
-			wantBuildKeys:    []string{"assumed_inputs", "brp_target", "fork_id", "grip_miss", "grip_miss_ratio", "grip_target", "placement", "status", "stem_id"},
-			wantBuildStatus:  "reached",
 		},
 		{
 			name:             "both targets active, fitted reached",
 			query:            withTargets(withKrampusFittedFront(withKrampusFittedRear(krampusBase())), &reachableBRP, &reachableHnd, query.HandsCoupled),
-			wantTopKeys:      []string{"assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
+			wantTopKeys:      []string{"assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_target", "grip_miss", "grip_miss_ratio", "grip_target", "status"},
 			wantFitStatus:    "reached",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
 			wantSaddleStatus: "reached",
-			wantBuildKeys:    []string{"assumed_inputs", "brp_target", "fork_id", "grip_miss", "grip_miss_ratio", "grip_target", "placement", "status", "stem_id"},
-			wantBuildStatus:  "reached",
 		},
 		{
 			name:             "both targets active, fitted hands_out_of_range",
 			query:            withTargets(withKrampusFittedRear(krampusBase()), &reachableBRP, &farHnd, query.HandsCoupled),
-			wantTopKeys:      []string{"assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
+			wantTopKeys:      []string{"assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_target", "grip_miss", "grip_miss_ratio", "grip_target", "status"},
 			wantFitStatus:    "hands_out_of_range",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
 			wantSaddleStatus: "reached",
-			wantBuildKeys:    []string{"assumed_inputs", "brp_target", "fork_id", "grip_miss", "grip_miss_ratio", "grip_target", "placement", "status", "stem_id"},
-			wantBuildStatus:  "hands_out_of_range",
 		},
 		{
 			name:             "both targets active, fitted rear_limit",
 			query:            withTargets(withFenrirFittedRear(fenrirBase()), &clampedBRP, &reachableHnd, query.HandsCoupled),
-			wantTopKeys:      []string{"assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
+			wantTopKeys:      []string{"assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_angle_miss_deg", "brp_target", "grip_miss", "grip_miss_ratio", "grip_target", "rear_limited_by", "status"},
 			wantFitStatus:    "rear_limit",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_angle_miss_deg", "brp_target", "limited_by", "placement", "status"},
 			wantSaddleStatus: "rear_limit",
-			wantBuildKeys:    []string{"assumed_inputs", "brp_angle_miss_deg", "brp_target", "fork_id", "grip_miss", "grip_miss_ratio", "grip_target", "placement", "rear_limited_by", "status", "stem_id"},
-			wantBuildStatus:  "rear_limit",
 		},
 		{
 			// A BRP target 1 m above BB is beyond every seatpost extension.
 			name:             "both targets active, unfitted saddle at height_out_of_range",
 			query:            withTargets(fenrirBase(), &query.TargetPoint{XMm: -216, YMm: 1000}, &reachableHnd, query.HandsCoupled),
-			wantTopKeys:      []string{"assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
+			wantTopKeys:      []string{"assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_miss", "brp_target", "grip_miss", "grip_miss_ratio", "grip_target", "status"},
 			wantFitStatus:    "saddle_off_target",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_height_miss_mm", "brp_target", "limited_by", "placement", "status"},
 			wantSaddleStatus: "height_out_of_range",
-			wantBuildKeys:    []string{"assumed_inputs", "brp_height_miss_mm", "brp_target", "fork_id", "grip_miss", "grip_miss_ratio", "grip_target", "placement", "rear_limited_by", "status", "stem_id"},
-			wantBuildStatus:  "height_out_of_range",
 		},
 	}
 
@@ -1013,27 +938,6 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 					t.Errorf("saddle_fit.status = %q, want %q", got, tc.wantSaddleStatus)
 				}
 				assertPlacementJSONContract(t, "saddle_fit.placement", sf["placement"])
-			}
-			if tc.wantBuildKeys != nil {
-				buildsWrap, _ := root["builds"].(map[string]any)
-				if got := sortedKeys(buildsWrap); !slices.Equal(got, []string{"builds", "evaluated"}) {
-					t.Errorf("builds wrapper keys = %v, want [builds evaluated]", got)
-				}
-				rows, _ := buildsWrap["builds"].([]any)
-				if len(rows) == 0 {
-					t.Fatal("builds.builds is empty")
-				}
-				for i, rawRow := range rows {
-					row, _ := rawRow.(map[string]any)
-					if got := sortedKeys(row); !slices.Equal(got, tc.wantBuildKeys) {
-						t.Errorf("build[%d] keys = %v, want %v", i, got, tc.wantBuildKeys)
-					}
-					assertPlacementJSONContract(t, fmt.Sprintf("builds.builds[%d].placement", i), row["placement"])
-				}
-				first, _ := rows[0].(map[string]any)
-				if got, _ := first["status"].(string); got != tc.wantBuildStatus {
-					t.Errorf("build[0].status = %q, want %q", got, tc.wantBuildStatus)
-				}
 			}
 		})
 	}
@@ -1100,7 +1004,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 	}
 }
 
-func TestRunBikeSaddleTopPitchSetsEveryBuildRailPitchJSON(t *testing.T) {
+func TestRunBikeSaddleTopPitchSetsRailPitchJSON(t *testing.T) {
 	q := querytest.BikeWithEntrySags(query.StartBike())
 	q.Settings.SaddleTopPitchDeg = -5
 	q.Build.RailOffsetMm = document.Some(4.0)
@@ -1117,14 +1021,7 @@ func TestRunBikeSaddleTopPitchSetsEveryBuildRailPitchJSON(t *testing.T) {
 	if r.SaddleFit != nil {
 		t.Fatalf("no BRP target SaddleFit = %+v, want nil", r.SaddleFit)
 	}
-	if r.Builds == nil || len(r.Builds.Builds) == 0 {
-		t.Fatal("missing candidate builds")
-	}
-	for _, row := range r.Builds.Builds {
-		assertNear(t, "ranked rail pitch", float64(row.Placement.Settings.RailPitchDeg), 0, 1e-9)
-		assertNear(t, "ranked rail offset", row.Placement.Settings.RailOffsetMm, 4, 1e-9)
-		assertNear(t, "ranked insertion", row.Placement.Settings.PostInsertMm, r.Placement.Settings.PostInsertMm, 1e-9)
-	}
+	assertNear(t, "submitted rail offset", r.Placement.Settings.RailOffsetMm, 4, 1e-9)
 
 	qBrp := querytest.BikeWithEntrySags(query.StartBike())
 	qBrp.Settings.SaddleTopPitchDeg = -5

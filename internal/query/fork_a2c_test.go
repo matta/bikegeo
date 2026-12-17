@@ -60,7 +60,7 @@ func TestBikeReportsDynamicForkA2c(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			result, err := querytest.MustResolveBike(t, tc.query).Evaluate(1)
+			result, err := querytest.MustResolveBike(t, tc.query).Evaluate()
 			if err != nil {
 				t.Fatal(err)
 			}

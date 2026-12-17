@@ -191,7 +191,9 @@ type CoverageBuild struct {
 	// builds that (frame_id, size, fork_id), in frontier order, even if the
 	// limit cuts them.
 	Frontier Frontier `json:"frontier,omitempty"`
-	// BikeQuery is the bike query that rebuilds the build in bikegeo bike.
+	// BikeQuery is the bike query that rebuilds the build in bikegeo bike. Its
+	// stem and spacers are the starting bike query's, not ones chosen to reach
+	// the HandGrip target, because coverage picks no cockpit.
 	BikeQuery Bike `json:"bike_query"`
 	// Overlap is reported with an anchor: anchor_only, build_only and shared
 	// are the fits only the anchor, only the build, or both reach.
@@ -504,8 +506,8 @@ func (c ResolvedCoverage) ResolveResult(result compare.CoverageResult) CoverageR
 	targetBRP, _ := target.BRP() // coverage scenarios always carry a BRP target
 	polar := bounds.NewBRPPolar(targetBRP)
 	brp := CoverageTarget{BRPHeightMm: polar.HeightMm, BRPAngleDeg: polar.ChartAngle()}
-	// The bike query takes the starting query's stem and spacers: coverage
-	// fixes no cockpit, and /bike ranks cockpit builds whatever they are.
+	// Coverage picks no cockpit, so the bike query takes the starting query's
+	// stem and spacers as placeholders.
 	start := StartBike().Build
 	bikeQuery := Bike{
 		Build: BikeSetup{SpacersMm: start.SpacersMm, Stem: start.Stem, Seatpost: c.Post.ID},

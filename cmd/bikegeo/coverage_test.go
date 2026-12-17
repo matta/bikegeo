@@ -386,7 +386,7 @@ func TestRunCoverageGeometryMatchesBike(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			evaluated, err := bike.Evaluate(1)
+			evaluated, err := bike.Evaluate()
 			if err != nil {
 				t.Fatal(err)
 			}
