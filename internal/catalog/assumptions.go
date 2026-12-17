@@ -1,4 +1,5 @@
 // Resolve notes for the equipment records a calculation actually selected.
+
 package catalog
 
 import (

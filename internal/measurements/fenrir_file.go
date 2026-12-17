@@ -1,5 +1,6 @@
 // Read the settled Fenrir survey and write current solver landmarks in the
 // same format so they can be checked before updating the saved session.
+
 package measurements
 
 import (

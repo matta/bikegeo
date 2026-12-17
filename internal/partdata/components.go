@@ -1,4 +1,5 @@
-// Shared equipment records used by the catalog and measurement transfer.
+// The wheel, headset, handlebar, and saddle records in components.toml.
+
 package partdata
 
 import (

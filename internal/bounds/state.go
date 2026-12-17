@@ -1,6 +1,6 @@
-// Package bounds provides load-state world coordinate systems, attributed
-// physical input errors, validated closed millimeter intervals with provenance,
-// and self-describing 1-DoF linear sliding joints.
+// The static and dynamic load states, and the ambient world coordinate systems
+// that bike positions are given in.
+
 package bounds
 
 import (

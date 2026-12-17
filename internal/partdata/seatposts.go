@@ -1,4 +1,5 @@
 // Decode rigid and linkage seatposts from one catalog file.
+
 package partdata
 
 import (

@@ -1,4 +1,5 @@
 // Strict TOML decoding and field-specific errors for authored data files.
+
 package datafile
 
 import (
