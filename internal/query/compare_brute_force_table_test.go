@@ -45,6 +45,7 @@ const (
 	mediumTwinSizeName = "M-twin"
 
 	rigidForkID      = "rigid-483"
+	rigidForkEntryID = "rigid-entry"
 	rigidTwinForkID  = "rigid-483-twin"
 	suspensionForkID = "suspension-534"
 
@@ -132,8 +133,8 @@ func mustBruteForceStem(t testing.TB, id string, lengthMm float64, angleDeg pose
 func bruteForceRequest(t testing.TB, seatpost parts.Seatpost, twins twinParts) compare.Request {
 	t.Helper()
 	forks := []compare.Fork{
-		{ID: rigidForkID, Travel: parts.TravelRigid, Build: bruteForceRigidFork},
-		{ID: suspensionForkID, Travel: parts.Travel120, Build: bruteForceSuspensionFork},
+		{ID: rigidForkID, EntryID: rigidForkEntryID, Travel: parts.TravelRigid, Build: bruteForceRigidFork},
+		{ID: suspensionForkID, EntryID: suspensionForkID, Travel: parts.Travel120, Build: bruteForceSuspensionFork},
 	}
 	frames := []compare.Frame{
 		{ID: slackFrameID, Sizes: bruteForceSizes(t, 73, 0)},
@@ -144,7 +145,7 @@ func bruteForceRequest(t testing.TB, seatpost parts.Seatpost, twins twinParts) c
 		mustBruteForceStem(t, longStemID, 90, -6),
 	}
 	if twins == withTwins {
-		forks = append(forks, compare.Fork{ID: rigidTwinForkID, Travel: parts.TravelRigid, Build: bruteForceRigidFork})
+		forks = append(forks, compare.Fork{ID: rigidTwinForkID, EntryID: rigidTwinForkID, Travel: parts.TravelRigid, Build: bruteForceRigidFork})
 		frames = append(frames, compare.Frame{ID: slackTwinFrameID, Sizes: bruteForceSizes(t, 73, 0)})
 		stems = append(stems, mustBruteForceStem(t, shortTwinStemID, 70, 6))
 	}
@@ -214,10 +215,14 @@ func mustBruteForcePost(t testing.TB, setbackMm float64) parts.Seatpost {
 // tableRow is one setup of the table: its parts, and the figures read from
 // its fully placed build.
 type tableRow struct {
-	FrameID, SizeName, ForkID, StemID string
+	FrameID, SizeName, ForkID, ForkEntryID, ForkKind, StemID string
 	// MaxPostInsertionMm is the frame's published insertion limit, 0 when it
 	// publishes none.
 	MaxPostInsertionMm float64
+	ForkTravelMm       float64
+	ForkOffsetMm       float64
+	ForkStaticA2cMm    float64
+	ForkDynamicA2cMm   float64
 	SagPercent         float64
 	SpacersMm          float64
 	StemLengthMm       float64
@@ -282,15 +287,26 @@ func buildTable(t testing.TB, req compare.Request) []tableRow {
 						if err != nil {
 							t.Fatalf("AttachAndEvaluate: %v", err)
 						}
-						settings := build.Placement().Settings
+						placement := build.Placement()
+						settings := placement.Settings
 						angleMiss, _ := build.BRPAngleMiss()
 						heightMiss, _ := build.BRPHeightMiss()
+						forkKind := forkKindRigid
+						if forkOption.Travel.IsSuspension() {
+							forkKind = forkKindSuspension
+						}
 						table = append(table, tableRow{
 							FrameID:            frame.ID,
 							SizeName:           size.Name,
 							ForkID:             forkOption.ID,
+							ForkEntryID:        forkOption.EntryID,
+							ForkKind:           forkKind,
 							StemID:             stem.ID,
 							MaxPostInsertionMm: size.Frame.Dimensions().MaxPostInsertionMm,
+							ForkTravelMm:       forkOption.Travel.Mm(),
+							ForkOffsetMm:       placement.Frameset.ForkRakeMm,
+							ForkStaticA2cMm:    settings.ForkA2cMm,
+							ForkDynamicA2cMm:   placement.Frameset.EffectiveA2cMm,
 							SagPercent:         settings.SagPct,
 							SpacersMm:          settings.SpacersMm,
 							StemLengthMm:       settings.StemLengthMm,
@@ -349,8 +365,28 @@ var (
 		Engine: mustSetupColumn(sizeNameColumn),
 	}
 	tableForkID = &tableColumn{
-		Read:   func(row tableRow) clausetest.Value { return clausetest.Text(row.ForkID) },
+		Read:   func(row tableRow) clausetest.Value { return clausetest.Text(row.ForkEntryID) },
 		Engine: mustSetupColumn(forkIDColumn),
+	}
+	tableForkKind = &tableColumn{
+		Read:   func(row tableRow) clausetest.Value { return clausetest.Text(row.ForkKind) },
+		Engine: mustSetupColumn(forkKindColumn),
+	}
+	tableForkTravel = &tableColumn{
+		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.ForkTravelMm) },
+		Engine: mustSetupColumn(forkTravelColumn),
+	}
+	tableForkOffset = &tableColumn{
+		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.ForkOffsetMm) },
+		Engine: mustSetupColumn(forkOffsetColumn),
+	}
+	tableForkStaticA2c = &tableColumn{
+		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.ForkStaticA2cMm) },
+		Engine: mustSetupColumn(forkStaticA2cColumn),
+	}
+	tableForkDynamicA2c = &tableColumn{
+		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.ForkDynamicA2cMm) },
+		Engine: mustSetupColumn(forkDynamicA2cColumn),
 	}
 	tableForkSagPercent = &tableColumn{
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.SagPercent) },
@@ -428,7 +464,8 @@ var (
 
 // allTableColumns are the columns a random query may name.
 var allTableColumns = []*tableColumn{
-	tableFrameID, tableSizeName, tableForkID, tableForkSagPercent,
+	tableFrameID, tableSizeName, tableForkID, tableForkKind, tableForkTravel,
+	tableForkOffset, tableForkStaticA2c, tableForkDynamicA2c, tableForkSagPercent,
 	tableBRPAngleMissMagnitude, tableBRPHeightMissMagnitude, tableGripMissRatio, tableSpacers,
 	tableStemID, tableStemLength, tableStemAngleMagnitude, tableStemAngle, tableMaxPostInsertion,
 }

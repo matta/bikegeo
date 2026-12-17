@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/matta/bikegeo/internal/assembly"
+	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/clause"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/condition"
@@ -75,7 +76,9 @@ func testStem(id string, lengthMm float64, angleDeg pose.Deg) fit.StemOption {
 // fields they are about.
 func plainSetup(stemID string) compare.Setup {
 	return compare.Setup{
-		FrameID: "frame", SizeName: "M", ForkID: "fork", SagPercent: 10,
+		FrameID: "frame", SizeName: "M", ForkID: "fork", ForkEntryID: "fork",
+		ForkTravel: parts.Travel100, ForkOffsetMm: 44, ForkStaticA2cMm: 506, ForkDynamicA2cMm: 491,
+		SagPercent:    10,
 		Status:        fit.StatusReached,
 		GripMissRatio: 0.5,
 		SpacersMm:     10,
@@ -175,6 +178,7 @@ func TestCompareSetupOutcomeSortsBeforeEveryKey(t *testing.T) {
 	for i, status := range statuses {
 		s := plainSetup(string(status))
 		s.ForkID = string(status) // each its own group, so every one is kept
+		s.ForkEntryID = string(status)
 		s.Status = status
 		s.GripMissRatio = 0.9 - 0.2*float64(i)
 		s.SpacersMm = 20 - 5*float64(i)
@@ -262,7 +266,7 @@ func TestBRPMissColumnsFollowTheOutcome(t *testing.T) {
 	}
 }
 
-func TestCompareSetupGroupsAreFrameSizeForkAndSag(t *testing.T) {
+func TestCompareSetupGroupsAreFrameSizeForkOffsetAndSag(t *testing.T) {
 	base := plainSetup("base")
 	cases := []struct {
 		name string
@@ -270,7 +274,8 @@ func TestCompareSetupGroupsAreFrameSizeForkAndSag(t *testing.T) {
 	}{
 		{"frame", func(s *compare.Setup) { s.FrameID = "other frame" }},
 		{"size", func(s *compare.Setup) { s.SizeName = "L" }},
-		{"fork", func(s *compare.Setup) { s.ForkID = "other fork" }},
+		{"fork", func(s *compare.Setup) { s.ForkEntryID = "other fork" }},
+		{"offset", func(s *compare.Setup) { s.ForkOffsetMm = 51 }},
 		{"sag", func(s *compare.Setup) { s.SagPercent = 20 }},
 	}
 	for _, tc := range cases {
@@ -292,13 +297,35 @@ func TestCompareSetupGroupsAreFrameSizeForkAndSag(t *testing.T) {
 	})
 }
 
+// TestCatalogForkVariantsDifferByOffset checks that no catalog fork has two
+// variants with the same offset. A comparison groups a fork's variants by
+// fork.offset_mm alone, so two that shared one would merge into a single row.
+func TestCatalogForkVariantsDifferByOffset(t *testing.T) {
+	hasMultiVariant := false
+	for _, fork := range catalog.Forks() {
+		if len(fork.Variants) > 1 {
+			hasMultiVariant = true
+		}
+		seen := make(map[float64]bool, len(fork.Variants))
+		for _, v := range fork.Variants {
+			if seen[v.RakeMm] {
+				t.Errorf("catalog fork %q has two variants with offset %v mm", fork.ID, v.RakeMm)
+			}
+			seen[v.RakeMm] = true
+		}
+	}
+	if !hasMultiVariant {
+		t.Error("catalog has no fork with several variants")
+	}
+}
+
 func TestCompareSetupLimits(t *testing.T) {
 	// Frame a has two forks, one of them in two sizes, and frame b has one
 	// fork. The best of the four is a's fork 2, then b's fork, then a's
 	// fork 1 in size M, then a's fork 1 in size L.
 	build := func(frame, fork string, gripMissRatio float64) compare.Setup {
 		s := plainSetup(frame + "/" + fork)
-		s.FrameID, s.ForkID, s.GripMissRatio = frame, fork, gripMissRatio
+		s.FrameID, s.ForkID, s.ForkEntryID, s.GripMissRatio = frame, fork, fork, gripMissRatio
 		return s
 	}
 	otherSize := build("a", "fork 1 size L", 0.95)
@@ -408,6 +435,11 @@ func TestResolveSetupOrderAvailability(t *testing.T) {
 		frameIDColumn,
 		sizeNameColumn,
 		forkIDColumn,
+		forkKindColumn,
+		forkTravelColumn,
+		forkOffsetColumn,
+		forkStaticA2cColumn,
+		forkDynamicA2cColumn,
 		forkSagPercentColumn,
 		statusColumn,
 		spacersColumn,
@@ -481,6 +513,10 @@ func TestSetupConditions(t *testing.T) {
 	fits.SaddleRoom = assembly.SaddleRoom{ForwardDeg: 2, BackDeg: 1}
 	tooHigh := plainSetup("short")
 	tooHigh.Status = fit.StatusHeightOutOfRange
+	// A rigid fork, where the setup that fits has a suspension fork.
+	tooHigh.ForkTravel = parts.TravelRigid
+	tooHigh.ForkDynamicA2cMm = tooHigh.ForkStaticA2cMm
+	tooHigh.SagPercent = 0
 	for _, tc := range []struct {
 		text          string
 		fits, tooHigh bool
@@ -489,6 +525,9 @@ func TestSetupConditions(t *testing.T) {
 		{"status <> 'reached'", false, true},
 		{"status in ('rear_limit', 'height_out_of_range')", false, true},
 		{"frame.id = 'frame' and size.name = 'M' and fork.id = 'fork' and stem.id = 'short'", true, true},
+		{"fork.kind = 'suspension'", true, false},
+		{"fork.travel_mm = 0", false, true},
+		{"fork.offset_mm = 44 and fork.static_a2c_mm > fork.dynamic_a2c_mm", true, false},
 		{"stem.id = 'long'", false, false},
 		{"stem.length_mm between 60 and 80 and stem.angle_deg = 6 and spacers_mm <= 10", true, true},
 		{"spacers_mm > stem.length_mm", false, false},
@@ -509,6 +548,11 @@ func TestSetupConditions(t *testing.T) {
 		if got := parsed.Holds(&tooHigh); got != tc.tooHigh {
 			t.Errorf("%s: holds for the height-out-of-range setup = %v, want %v", tc.text, got, tc.tooHigh)
 		}
+	}
+	if _, err := parseSetupCondition("fork.kind = 'air'"); err == nil {
+		t.Error(`fork.kind = 'air' succeeded, want unknown value error`)
+	} else if mistake, ok := errors.AsType[*condition.Error](err); !ok || mistake.Problem != condition.UnknownValue {
+		t.Errorf("fork.kind = 'air': error = %v, want %s", err, condition.UnknownValue)
 	}
 }
 

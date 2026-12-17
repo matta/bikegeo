@@ -233,6 +233,12 @@ func (fs *Frameset) ForkSagPct() float64 {
 	return sagPct
 }
 
+// ForkStaticA2cMm returns the mated fork's axle-to-crown length before sag.
+func (fs *Frameset) ForkStaticA2cMm() float64 {
+	fs.requireValid()
+	return fs.staticAxleInFork.X()
+}
+
 func (fs *Frameset) axleForState(state bounds.LoadState) (inFork, inFrame pose.Point) {
 	switch state {
 	case bounds.Static:

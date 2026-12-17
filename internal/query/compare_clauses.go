@@ -61,6 +61,11 @@ const (
 	frameIDColumn                = "frame.id"
 	sizeNameColumn               = "size.name"
 	forkIDColumn                 = "fork.id"
+	forkKindColumn               = "fork.kind"
+	forkTravelColumn             = "fork.travel_mm"
+	forkOffsetColumn             = "fork.offset_mm"
+	forkStaticA2cColumn          = "fork.static_a2c_mm"
+	forkDynamicA2cColumn         = "fork.dynamic_a2c_mm"
 	forkSagPercentColumn         = "fork.sag_pct"
 	statusColumn                 = "status"
 	brpAngleMissMagnitudeColumn  = "brp_angle_miss_magnitude_deg"
@@ -218,12 +223,36 @@ var (
 	reqSaddle = figureRequirements{saddle: true}
 )
 
+// The values of fork.kind.
+const (
+	forkKindRigid      = "rigid"
+	forkKindSuspension = "suspension"
+)
+
 // setupColumns are all the columns a comparison query may name; any other name
 // is an error. The help prints them in this order.
 var setupColumns = []setupColumn{
 	textSetupColumn(frameIDColumn, nil, func(s *compare.Setup) string { return s.FrameID }, "the frame's catalog ID"),
 	textSetupColumn(sizeNameColumn, nil, func(s *compare.Setup) string { return s.SizeName }, "the frame size's name, which sorts as text, so L comes before M"),
-	textSetupColumn(forkIDColumn, nil, func(s *compare.Setup) string { return s.ForkID }, "the fork's ID, with its length and offset where its model has several"),
+	textSetupColumn(forkIDColumn, nil, func(s *compare.Setup) string { return s.ForkEntryID }, "the fork's catalog ID, shared by every configuration of a fork that comes in several, which fork.offset_mm tells apart"),
+	textSetupColumn(forkKindColumn, []string{forkKindRigid, forkKindSuspension}, func(s *compare.Setup) string {
+		if s.ForkTravel.IsSuspension() {
+			return forkKindSuspension
+		}
+		return forkKindRigid
+	}, "rigid or suspension"),
+	numberSetupColumn(forkTravelColumn, lengthQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
+		return s.ForkTravel.Mm(), true
+	}, "the fork's suspension travel, 0 for a rigid fork"),
+	numberSetupColumn(forkOffsetColumn, lengthQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
+		return s.ForkOffsetMm, true
+	}, "how far the axle sits in front of the steerer axis, also called rake"),
+	numberSetupColumn(forkStaticA2cColumn, lengthQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
+		return s.ForkStaticA2cMm, true
+	}, "the fork's axle-to-crown length with no weight on it, before any sag"),
+	numberSetupColumn(forkDynamicA2cColumn, lengthQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
+		return s.ForkDynamicA2cMm, true
+	}, "the fork's axle-to-crown length at the row's sag, equal to fork.static_a2c_mm for a rigid fork"),
 	numberSetupColumn(forkSagPercentColumn, sagQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
 		return s.SagPercent, true
 	}, "the fork's seated sag, 0 for a rigid fork"),
@@ -460,8 +489,9 @@ func resolveSetupOrder(path string, entries []string, avail queryAvailability, e
 }
 
 // compareSetupClauses builds the comparison's clause query. It keeps the first
-// setup under order for each frame, size, fork, and sag, then at most perFrame
-// of those for each frame, and at most total overall. A limit of 0 is no limit.
+// setup under order for each frame, size, fork, offset, and sag, then at most
+// perFrame of those for each frame, and at most total overall. A limit of 0 is
+// no limit.
 func compareSetupClauses(order []clause.OrderKey[compare.Setup], perFrame, total int) clause.Query[compare.Setup] {
 	q := clause.Query[compare.Setup]{
 		Order: order,
@@ -469,6 +499,7 @@ func compareSetupClauses(order []clause.OrderKey[compare.Setup], perFrame, total
 			mustSetupColumn(frameIDColumn),
 			mustSetupColumn(sizeNameColumn),
 			mustSetupColumn(forkIDColumn),
+			mustSetupColumn(forkOffsetColumn),
 			mustSetupColumn(forkSagPercentColumn),
 		},
 	}

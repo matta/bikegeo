@@ -144,7 +144,7 @@ func comparisonOrderKeys(t *testing.T) []clause.OrderKey[compare.Setup] {
 func comparisonQuery(topPerFrame, top int) tableQuery {
 	query := tableQuery{
 		Order:    comparisonOrder,
-		Grouping: []*tableColumn{tableFrameID, tableSizeName, tableForkID, tableForkSagPercent},
+		Grouping: []*tableColumn{tableFrameID, tableSizeName, tableForkID, tableForkOffset, tableForkSagPercent},
 	}
 	if topPerFrame != 0 {
 		query.PerGroup = &clausetest.GroupLimit[tableRow, compare.Setup]{Columns: []*tableColumn{tableFrameID}, Rows: topPerFrame}
@@ -312,9 +312,9 @@ func mediumSize(t *testing.T, name string) compare.Size {
 }
 
 var (
-	rigidFork      = compare.Fork{ID: rigidForkID, Travel: parts.TravelRigid, Build: bruteForceRigidFork}
-	rigidTwinFork  = compare.Fork{ID: rigidTwinForkID, Travel: parts.TravelRigid, Build: bruteForceRigidFork}
-	suspensionFork = compare.Fork{ID: suspensionForkID, Travel: parts.Travel120, Build: bruteForceSuspensionFork}
+	rigidFork      = compare.Fork{ID: rigidForkID, EntryID: rigidForkEntryID, Travel: parts.TravelRigid, Build: bruteForceRigidFork}
+	rigidTwinFork  = compare.Fork{ID: rigidTwinForkID, EntryID: rigidTwinForkID, Travel: parts.TravelRigid, Build: bruteForceRigidFork}
+	suspensionFork = compare.Fork{ID: suspensionForkID, EntryID: suspensionForkID, Travel: parts.Travel120, Build: bruteForceSuspensionFork}
 )
 
 // tieRequest is the brute-force request on the setback post with its frames

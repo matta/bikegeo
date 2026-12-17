@@ -239,7 +239,7 @@ func TestResolveCompareEntry(t *testing.T) {
 
 // wantCompareGrouping is what makes two setups the same row: they differ only in
 // stem and spacers.
-var wantCompareGrouping = []string{"frame.id", "size.name", "fork.id", "fork.sag_pct"}
+var wantCompareGrouping = []string{"frame.id", "size.name", "fork.id", "fork.offset_mm", "fork.sag_pct"}
 
 func assertCompareClauses(t *testing.T, label string, got clause.Query[compare.Setup], wantPerFrame, wantTotal int) {
 	t.Helper()

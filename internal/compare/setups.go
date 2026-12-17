@@ -19,10 +19,16 @@ import (
 // exported field, so a test can write a setup by hand. Place needs more than
 // those figures, and only a setup from VisitSetups has it.
 type Setup struct {
-	FrameID    string
-	SizeName   string
-	ForkID     string
-	SagPercent float64
+	FrameID  string
+	SizeName string
+	// ForkID and ForkEntryID are the fork's Fork.ID and Fork.EntryID.
+	ForkID           string
+	ForkEntryID      string
+	ForkTravel       parts.ForkTravel
+	ForkOffsetMm     float64
+	ForkStaticA2cMm  float64
+	ForkDynamicA2cMm float64
+	SagPercent       float64
 	// LowerCup is the lower headset cup the frameset was mated with: the
 	// fork's own cup, or the frame's default when the fork names none.
 	LowerCup parts.LowerCupSetup
@@ -130,28 +136,34 @@ func VisitSetups(req Request, visit func(*Setup)) error {
 		angleMiss, _ := rear.BRPAngleMiss()
 		heightMiss, _ := rear.BRPHeightMiss()
 		saddleRoom, _ := rear.SaddleRoom()
+		dynamicFrameset := seated.DynamicFrameset()
 		summary := assembly.BuildSummary{
-			FramesetSummary:     seated.DynamicFrameset().Summary(),
+			FramesetSummary:     dynamicFrameset.Summary(),
 			SeatAxisToPostTopMm: seated.DynamicSeatAxisToPostTopMm(),
 			BRPHeightMm:         seated.DynamicBRPHeightMm(),
 		}
 		setup = Setup{
-			FrameID:         item.frameID,
-			SizeName:        item.size.Name,
-			ForkID:          item.fork.ID,
-			SagPercent:      item.sagPct,
-			LowerCup:        fs.LowerCup(),
-			BRPAngleMissDeg: angleMiss,
-			BRPHeightMissMm: heightMiss,
-			PostInsertMm:    seated.Seatpost().Insertion().Value,
-			PostExposedMm:   seated.DynamicSeatpost().ExposedMm,
-			RailOffsetMm:    seated.RailHead().RailOffset().Value,
-			RailPitchDeg:    seated.DynamicRailPitchDeg(),
-			RailRoom:        rear.RailRoom(),
-			InsertionRoom:   rear.InsertionRoom(),
-			SaddleRoom:      saddleRoom,
-			Summary:         summary,
-			placer:          placer,
+			FrameID:          item.frameID,
+			SizeName:         item.size.Name,
+			ForkID:           item.fork.ID,
+			ForkEntryID:      item.fork.EntryID,
+			ForkTravel:       fs.ForkTravel(),
+			ForkOffsetMm:     dynamicFrameset.ForkRakeMm,
+			ForkStaticA2cMm:  fs.ForkStaticA2cMm(),
+			ForkDynamicA2cMm: dynamicFrameset.EffectiveA2cMm,
+			SagPercent:       item.sagPct,
+			LowerCup:         fs.LowerCup(),
+			BRPAngleMissDeg:  angleMiss,
+			BRPHeightMissMm:  heightMiss,
+			PostInsertMm:     seated.Seatpost().Insertion().Value,
+			PostExposedMm:    seated.DynamicSeatpost().ExposedMm,
+			RailOffsetMm:     seated.RailHead().RailOffset().Value,
+			RailPitchDeg:     seated.DynamicRailPitchDeg(),
+			RailRoom:         rear.RailRoom(),
+			InsertionRoom:    rear.InsertionRoom(),
+			SaddleRoom:       saddleRoom,
+			Summary:          summary,
+			placer:           placer,
 		}
 		err = rear.VisitCockpits(hands, req.GripOval, front, func(cockpit fit.Cockpit) {
 			setup.Status = cockpit.Status

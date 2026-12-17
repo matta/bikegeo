@@ -34,7 +34,11 @@ type Size struct {
 // headset cup the fork installs with; the zero value installs
 // Size.Frame.DefaultLowerCup().
 type Fork struct {
-	ID       string
+	// ID names this one variant.
+	ID string
+	// EntryID names the fork this is a variant of, so a fork's variants share
+	// it. It equals ID when the fork has only one.
+	EntryID  string
 	Travel   parts.ForkTravel
 	LowerCup parts.LowerCupSetup
 	// Build constructs the validated physical fork at sagPct (0 for rigid forks).

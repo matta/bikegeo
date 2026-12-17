@@ -840,12 +840,15 @@ func TestCompareRowReportedNumbersHaveColumns(t *testing.T) {
 		"room.saddle.back_deg":                         saddleRoomBackColumn,
 		"room.saddle.min_deg":                          saddleRoomMinColumn,
 		"placement.settings.sag_pct":                   forkSagPercentColumn,
+		"placement.settings.fork_a2c_mm":               forkStaticA2cColumn,
 		"placement.settings.post_insert_mm":            seatpostInsertionColumn,
 		"placement.settings.rail_offset_mm":            railOffsetColumn,
 		"placement.settings.rail_pitch_deg":            railPitchColumn,
 		"placement.settings.spacers_mm":                spacersColumn,
 		"placement.settings.stem_length_mm":            stemLengthColumn,
 		"placement.settings.stem_angle_deg":            stemAngleColumn,
+		"placement.frameset.effective_a2c_mm":          forkDynamicA2cColumn,
+		"placement.frameset.fork_rake_mm":              forkOffsetColumn,
 		"placement.seatpost.exposed_mm":                seatpostExposedColumn,
 		"placement.bounds.seatpost_insertion.value_mm": seatpostInsertionColumn,
 		"placement.bounds.saddle_rail_offset.value_mm": railOffsetColumn,
@@ -879,7 +882,7 @@ func TestCompareRowReportedNumbersHaveColumns(t *testing.T) {
 	// - drawing coordinates (poses) and target coordinates
 	// - signed misses (until phase 6b settles their signs)
 	// - placement.bounds.*.min_mm/max_mm endpoints (room columns cover distances)
-	// - part attributes arriving in Step 2 (fork) and Slice 6 (lower cup, wheel)
+	// - part attributes arriving in Slice 6 (lower cup, wheel)
 	exceptions := map[string]string{
 		"brp_target.x_mm":                            "target coordinate",
 		"brp_target.y_mm":                            "target coordinate",
@@ -895,12 +898,13 @@ func TestCompareRowReportedNumbersHaveColumns(t *testing.T) {
 		"placement.bounds.saddle_rail_offset.max_mm": "bound endpoint",
 		"placement.bounds.stem_spacers.min_mm":       "bound endpoint",
 		"placement.bounds.stem_spacers.max_mm":       "bound endpoint",
-		"placement.settings.fork_a2c_mm":             "part attribute arriving in Step 2 (fork.static_a2c_mm)",
-		"placement.frameset.effective_a2c_mm":        "part attribute arriving in Step 2 (fork.dynamic_a2c_mm)",
-		"placement.frameset.fork_rake_mm":            "part attribute arriving in Step 2 (fork.offset_mm)",
 		"placement.settings.lower_cup_mm":            "part attribute arriving in Slice 6 (lower cup slot)",
 		"placement.settings.wheel_radius_mm":         "part attribute arriving in Slice 6 (wheel slot)",
 		"placement.frameset.wheel_radius_mm":         "part attribute arriving in Slice 6 (wheel slot)",
+	}
+	// Columns a query can use though no row reports them.
+	unreportedColumns := map[string]string{
+		forkTravelColumn: "a row identifies its fork by ID and dimensions, not travel",
 	}
 	drawingPoses := []string{
 		"placement.frameset.bb",
@@ -1043,8 +1047,16 @@ func TestCompareRowReportedNumbersHaveColumns(t *testing.T) {
 			t.Errorf("exception %q (%s) was never seen in any marshaled CompareRow", path, reason)
 		}
 	}
+	for colName, reason := range unreportedColumns {
+		col, ok := lookupSetupColumnEntry(colName)
+		if !ok || col.readNumber == nil {
+			t.Errorf("unreportedColumns entry %q (%s) is not a numeric setup column", colName, reason)
+		} else if coveredColumns[colName] {
+			t.Errorf("unreportedColumns entry %q (%s) is now reported in CompareRow JSON", colName, reason)
+		}
+	}
 	for _, col := range setupColumns {
-		if col.readNumber != nil && !coveredColumns[col.Name()] {
+		if col.readNumber != nil && !coveredColumns[col.Name()] && unreportedColumns[col.Name()] == "" {
 			t.Errorf("numeric setup column %q is not reported in CompareRow JSON", col.Name())
 		}
 	}

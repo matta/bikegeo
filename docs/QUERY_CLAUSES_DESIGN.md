@@ -393,9 +393,9 @@ Each slice that touches the engine runs a benchmark per target and reports the t
      - **(DONE)** `condition.Column` sealed, so that only a constructor can build one and nothing can make ordering disagree with filtering;
      - **(DONE)** the setup columns in `internal/query` moved onto `condition.Column`, each number with its quantity, with `status` and `stem.id` added. Frame, size, fork, and stem IDs don't list their allowed values yet;
      - **(DONE)** near matches tuned on the real names: a name without its unit suggests the column it starts, and two equally close names suggest neither;
-     - split coverage's starting file from compare's and move `cmd/narrowing` and `internal/querytest` onto it;
-     - make `fork.id` name the catalog entry, add the fork's other columns, and group by entry, offset, and sag. `settings.sag_pct` and each row's `fork_id` keep the built IDs until the next step;
-     - settle the key that supplies sag with Matt, then give `/compare` one or more sags per fork entry under it, and name each row's fork by entry and configuration;
+     - **(DONE)** split coverage's starting file from compare's and move `cmd/narrowing` and `internal/querytest` onto it;
+     - **(DONE)** make `fork.id` name the catalog entry, add the fork's other columns, and group by entry, offset, and sag. A test fails if a catalog fork ever has two configurations with the same offset, because they would merge into one row. `settings.sag_pct` and each row's `fork_id` keep the built IDs until the next step;
+     - settle the key that supplies sag with Matt, then give `/compare` one or more sags per fork entry under it, and name each row's fork by entry and configuration. `fork.travel_mm` is the one number column no row reports, so decide then whether a row should;
      - wire the filter into `/compare`, with the early check on known part facts, the IDs of the catalog in use as the ID columns' allowed values, CLI help with each column's quantity, and the row cap. An unknown column in `order` gets no suggestion today, and could use the conditions' near matches;
      - add filters and a two-sag fork to the brute-force tests in `internal/clausetest` and `internal/query`;
      - run the CLI help check with fresh agents, settle fork type names (`parts.SuspensionFork` / `parts.BasisFork`), and run `review-architecture`.
