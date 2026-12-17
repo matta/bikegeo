@@ -785,3 +785,41 @@ func TestEstimatedInsertionAssumptionReportedPerFrameSize(t *testing.T) {
 		})
 	}
 }
+
+func TestCompareOrdersByNewFigureColumns(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		order []string
+		desc  bool
+		read  func(compare.Setup) float64
+	}{
+		{"bb_height_mm asc", []string{"bb_height_mm"}, false, func(s compare.Setup) float64 { return s.Summary.BBHeightMm }},
+		{"rail_room_min_mm desc", []string{"rail_room_min_mm desc"}, true, func(s compare.Setup) float64 { return s.RailRoom.MinMm() }},
+		{"saddle_room_min_deg desc", []string{"saddle_room_min_deg desc"}, true, func(s compare.Setup) float64 { return float64(s.SaddleRoom.MinDeg()) }},
+		{"grip_miss_distance_mm asc", []string{"grip_miss_distance_mm"}, false, func(s compare.Setup) float64 { return s.GripMissDistanceMm }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := compareWith(func(q *query.Compare) {
+				q.Order = tc.order
+				q.Limit.RowsPerFrame = document.Some(1)
+			})
+			res := mustSelectAndResolve(t, querytest.MustResolveCompare(t, q))
+			if len(res.Rows) < 2 {
+				t.Fatalf("got %d rows, want at least 2", len(res.Rows))
+			}
+			for i := 1; i < len(res.Rows); i++ {
+				prev, cur := res.Rows[i-1].Setup, res.Rows[i].Setup
+				if prev.Status != cur.Status {
+					continue
+				}
+				a, b := tc.read(prev), tc.read(cur)
+				if tc.desc && a < b {
+					t.Errorf("row %d (%v) came before row %d (%v) under %v", i-1, a, i, b, tc.order)
+				}
+				if !tc.desc && a > b {
+					t.Errorf("row %d (%v) came before row %d (%v) under %v", i-1, a, i, b, tc.order)
+				}
+			}
+		})
+	}
+}

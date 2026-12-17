@@ -35,8 +35,11 @@ type bikeFitJSON struct {
 	// GripMissRatio is how far the hands land from the HandGrip target,
 	// divided by how far the grip oval reaches in that direction: 0 at the
 	// target, 1 on the oval's edge, and more than 1 out of range.
-	GripMissRatio *float64   `json:"grip_miss_ratio,omitempty"`
-	GripMiss      *pointJSON `json:"grip_miss,omitempty"`
+	GripMissRatio *float64 `json:"grip_miss_ratio,omitempty"`
+	// GripMissDistanceMm is the straight-line distance from the placed
+	// HandGrip to its target.
+	GripMissDistanceMm *float64   `json:"grip_miss_distance_mm,omitempty"`
+	GripMiss           *pointJSON `json:"grip_miss,omitempty"`
 }
 
 // MarshalJSON serializes f as a status-tagged, null-free object carrying only
@@ -59,8 +62,11 @@ func (f BikeFit) MarshalJSON() ([]byte, error) {
 		gm := marshalVector(gripMiss)
 		gripMissRatio, _ := f.GripMissRatio()
 		gr := normalizeZero(gripMissRatio)
+		gripMissDistance, _ := f.GripMissDistanceMm()
+		gd := normalizeZero(gripMissDistance)
 		out.GripTarget = &gt
 		out.GripMissRatio = &gr
+		out.GripMissDistanceMm = &gd
 		out.GripMiss = &gm
 	}
 	switch status {
@@ -249,6 +255,55 @@ func newSaddleFit(rear fit.RearSetup, placement assembly.Placement) *SaddleFit {
 	return &SaddleFit{rear: rear, placement: placement, valid: true}
 }
 
+type railRoomJSON struct {
+	ForwardMm float64 `json:"forward_mm"`
+	BackMm    float64 `json:"back_mm"`
+	MinMm     float64 `json:"min_mm"`
+}
+
+type insertionRoomJSON struct {
+	DeeperMm    float64 `json:"deeper_mm"`
+	ShallowerMm float64 `json:"shallower_mm"`
+	MinMm       float64 `json:"min_mm"`
+}
+
+type saddleRoomJSON struct {
+	ForwardDeg pose.Deg `json:"forward_deg"`
+	BackDeg    pose.Deg `json:"back_deg"`
+	MinDeg     pose.Deg `json:"min_deg"`
+}
+
+type adjustmentRoomJSON struct {
+	Rail      railRoomJSON      `json:"rail"`
+	Insertion insertionRoomJSON `json:"insertion"`
+	Saddle    *saddleRoomJSON   `json:"saddle,omitempty"`
+}
+
+func marshalAdjustmentRoom(b fit.Build) adjustmentRoomJSON {
+	rail := b.RailRoom()
+	ins := b.InsertionRoom()
+	out := adjustmentRoomJSON{
+		Rail: railRoomJSON{
+			ForwardMm: normalizeZero(rail.ForwardMm),
+			BackMm:    normalizeZero(rail.BackMm),
+			MinMm:     normalizeZero(rail.MinMm()),
+		},
+		Insertion: insertionRoomJSON{
+			DeeperMm:    normalizeZero(ins.DeeperMm),
+			ShallowerMm: normalizeZero(ins.ShallowerMm),
+			MinMm:       normalizeZero(ins.MinMm()),
+		},
+	}
+	if saddle, ok := b.SaddleRoom(); ok {
+		out.Saddle = &saddleRoomJSON{
+			ForwardDeg: normalizeDeg(saddle.ForwardDeg),
+			BackDeg:    normalizeDeg(saddle.BackDeg),
+			MinDeg:     normalizeDeg(saddle.MinDeg()),
+		}
+	}
+	return out
+}
+
 // buildOutcomeJSON is the status-tagged, null-free wire representation of how a
 // fit.Build met its BRP and HandGrip targets.
 type buildOutcomeJSON struct {
@@ -266,9 +321,13 @@ type buildOutcomeJSON struct {
 	// GripMissRatio is how far the hands land from the HandGrip target,
 	// divided by how far the grip oval reaches in that direction: 0 at the
 	// target, 1 on the oval's edge, and more than 1 out of range.
-	GripMissRatio float64       `json:"grip_miss_ratio"`
-	GripMiss      pointJSON     `json:"grip_miss"`
-	Placement     placementJSON `json:"placement"`
+	GripMissRatio float64 `json:"grip_miss_ratio"`
+	// GripMissDistanceMm is the straight-line distance from the placed
+	// HandGrip to its target.
+	GripMissDistanceMm float64            `json:"grip_miss_distance_mm"`
+	GripMiss           pointJSON          `json:"grip_miss"`
+	Room               adjustmentRoomJSON `json:"room"`
+	Placement          placementJSON      `json:"placement"`
 }
 
 func marshalBuildOutcome(b fit.Build, assumptions []datafile.Assumption) (buildOutcomeJSON, error) {
@@ -285,14 +344,16 @@ func marshalBuildOutcome(b fit.Build, assumptions []datafile.Assumption) (buildO
 	}
 	status := b.Status()
 	outcome := buildOutcomeJSON{
-		AssumedInputs: assumptions,
-		StemID:        b.StemID(),
-		Status:        status,
-		BRPTarget:     marshalPoint(brpTarget),
-		GripTarget:    marshalPoint(b.GripTarget()),
-		GripMissRatio: normalizeZero(b.GripMissRatio()),
-		GripMiss:      marshalVector(b.GripMiss()),
-		Placement:     placement,
+		AssumedInputs:      assumptions,
+		StemID:             b.StemID(),
+		Status:             status,
+		BRPTarget:          marshalPoint(brpTarget),
+		GripTarget:         marshalPoint(b.GripTarget()),
+		GripMissRatio:      normalizeZero(b.GripMissRatio()),
+		GripMissDistanceMm: normalizeZero(b.GripMissDistanceMm()),
+		GripMiss:           marshalVector(b.GripMiss()),
+		Room:               marshalAdjustmentRoom(b),
+		Placement:          placement,
 	}
 	if outcome.StemID != "" {
 		if _, err := resolveFittedStem(b); err != nil {

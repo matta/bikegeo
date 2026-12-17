@@ -3,10 +3,13 @@ package query
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/clause"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
@@ -340,5 +343,171 @@ func TestCompareSetupLimits(t *testing.T) {
 				t.Errorf("error = %v, want a *clause.NegativeLimitError for the %s", err, tc.clause)
 			}
 		})
+	}
+}
+
+func TestResolveSetupOrderAvailability(t *testing.T) {
+	noTargetsNoSaddle := queryAvailability{}
+	brpOnly := queryAvailability{hasBRPTarget: true, hasSaddle: true}
+	gripWithSaddle := queryAvailability{hasGripTarget: true, hasSaddle: true}
+	gripNoSaddle := queryAvailability{hasGripTarget: true}
+
+	expectRejected := func(t *testing.T, col string, avail queryAvailability, wantSubstr string) {
+		t.Helper()
+		var errs document.Errors
+		resolveSetupOrder(compareOrderPath, []string{col}, avail, &errs)
+		if len(errs) != 1 {
+			t.Fatalf("resolveSetupOrder(%q, %+v): got %d errors (%v), want 1", col, avail, len(errs), errs)
+		}
+		fe := errs[0]
+		if fe.Path != "order[0]" {
+			t.Errorf("Path = %q, want order[0]", fe.Path)
+		}
+		if !strings.Contains(fe.Err.Error(), col) || !strings.Contains(fe.Err.Error(), wantSubstr) {
+			t.Errorf("Err = %q, want it to mention %q and %q", fe.Err, col, wantSubstr)
+		}
+	}
+	expectAccepted := func(t *testing.T, col string, avail queryAvailability) {
+		t.Helper()
+		var errs document.Errors
+		keys := resolveSetupOrder(compareOrderPath, []string{col}, avail, &errs)
+		if len(errs) != 0 || len(keys) != 1 {
+			t.Fatalf("resolveSetupOrder(%q, %+v): keys=%d errs=%v, want 1 key and no errors", col, avail, len(keys), errs)
+		}
+	}
+
+	brpCols := []string{
+		brpAngleMissMagnitudeColumn,
+		brpHeightMissMagnitudeColumn,
+		saddleRoomForwardColumn,
+		saddleRoomBackColumn,
+		saddleRoomMinColumn,
+	}
+	gripCols := []string{
+		gripMissRatioColumn,
+		gripMissDistanceColumn,
+	}
+	saddleCols := []string{
+		seatpostInsertionColumn,
+		seatpostExposedColumn,
+		railOffsetColumn,
+		railPitchColumn,
+		railRoomForwardColumn,
+		railRoomBackColumn,
+		railRoomMinColumn,
+		insertionRoomDeeperColumn,
+		insertionRoomShallowerColumn,
+		insertionRoomMinColumn,
+		seatAxisToPostTopColumn,
+		brpHeightColumn,
+		brpToGripDistanceColumn,
+		sitBonesToGripRiseColumn,
+	}
+	alwaysCols := []string{
+		frameIDColumn,
+		sizeNameColumn,
+		forkIDColumn,
+		forkSagPercentColumn,
+		spacersColumn,
+		stemLengthColumn,
+		stemAngleMagnitudeColumn,
+		stemAngleColumn,
+		framePitchColumn,
+		headTubeAngleColumn,
+		seatTubeAngleColumn,
+		wheelbaseColumn,
+		trailColumn,
+		rearCenterColumn,
+		rcWbRatioColumn,
+		bbDropColumn,
+		bbHeightColumn,
+		reachColumn,
+		stackColumn,
+		effectiveTopTubeColumn,
+	}
+
+	covered := make(map[string]bool, len(setupColumns))
+	for _, col := range brpCols {
+		covered[col] = true
+		expectRejected(t, col, gripWithSaddle, "BRP target")
+		expectRejected(t, col, noTargetsNoSaddle, "BRP target")
+		expectAccepted(t, col, brpOnly)
+		expectAccepted(t, col, allQueryFiguresAvailable)
+	}
+	for _, col := range gripCols {
+		covered[col] = true
+		expectRejected(t, col, brpOnly, "HandGrip target")
+		expectRejected(t, col, noTargetsNoSaddle, "HandGrip target")
+		expectAccepted(t, col, gripNoSaddle)
+		expectAccepted(t, col, allQueryFiguresAvailable)
+	}
+	for _, col := range saddleCols {
+		covered[col] = true
+		expectRejected(t, col, gripNoSaddle, "saddle position")
+		expectRejected(t, col, noTargetsNoSaddle, "saddle position")
+		expectAccepted(t, col, gripWithSaddle)
+		expectAccepted(t, col, brpOnly)
+		expectAccepted(t, col, allQueryFiguresAvailable)
+	}
+	for _, col := range alwaysCols {
+		covered[col] = true
+		expectAccepted(t, col, noTargetsNoSaddle)
+	}
+
+	for _, col := range setupColumns {
+		if !covered[col.Name()] {
+			t.Errorf("setup column %q is not classified in TestResolveSetupOrderAvailability", col.Name())
+		}
+	}
+}
+
+func TestSaddleRoomColumnsMissingOnHeightOutOfRangeSortLast(t *testing.T) {
+	noOutcomeTable := clause.NewTable(func(*compare.Setup, *compare.Setup) int { return 0 })
+	for _, colName := range []string{saddleRoomForwardColumn, saddleRoomBackColumn, saddleRoomMinColumn} {
+		for _, tc := range []struct {
+			name string
+			dir  clause.Direction
+		}{
+			{"asc", clause.Ascending},
+			{"desc", clause.Descending},
+		} {
+			t.Run(colName+"/"+tc.name, func(t *testing.T) {
+				low := plainSetup("low")
+				low.ForkID = "low"
+				low.SaddleRoom = assembly.SaddleRoom{ForwardDeg: 1, BackDeg: 2}
+				high := plainSetup("high")
+				high.ForkID = "high"
+				high.SaddleRoom = assembly.SaddleRoom{ForwardDeg: 4, BackDeg: 5}
+				missing := plainSetup("missing")
+				missing.ForkID = "missing"
+				missing.Status = fit.StatusHeightOutOfRange
+				// Populate a non-zero value to verify height_out_of_range
+				// ignores it and treats the column as missing.
+				missing.SaddleRoom = assembly.SaddleRoom{ForwardDeg: 99, BackDeg: 99}
+
+				sel, err := noOutcomeTable.Select(clause.Query[compare.Setup]{
+					Order: []clause.OrderKey[compare.Setup]{{Column: mustSetupColumn(colName), Direction: tc.dir}},
+				})
+				if err != nil {
+					t.Fatalf("Select: %v", err)
+				}
+				sel.Add(&missing)
+				sel.Add(&low)
+				sel.Add(&high)
+				got := sel.Finish()
+				if len(got) != 3 {
+					t.Fatalf("got %d rows, want 3", len(got))
+				}
+				want := []string{"low", "high", "missing"}
+				if tc.dir == clause.Descending {
+					want = []string{"high", "low", "missing"}
+				}
+				for i, s := range got {
+					if s.Stem.ID != want[i] {
+						t.Errorf("row %d = %q, want %q (full order: %q, %q, %q)", i, s.Stem.ID, want[i], got[0].Stem.ID, got[1].Stem.ID, got[2].Stem.ID)
+					}
+				}
+			})
+		}
 	}
 }

@@ -3,6 +3,7 @@ package query
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"math"
 	"strings"
@@ -223,7 +224,7 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 		}
 	})
 
-	t.Run("placement summary trail_mm", func(t *testing.T) {
+	t.Run("placement summary trail_mm and bb_height_mm", func(t *testing.T) {
 		qQuery := readoutBike("surly-krampus", "L", "fox34_120-534x44", "setback_15")
 		qQuery.Target = BikeTarget{}
 		q, err := resolveTestBike(qQuery)
@@ -235,12 +236,31 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 			t.Fatalf("Evaluate: %v", err)
 		}
 		res.Placement.Summary.TrailMm = negZero
+		res.Placement.Summary.BBHeightMm = negZero
 		raw, err := json.Marshal(res)
 		if err != nil {
 			t.Fatalf("json.Marshal: %v", err)
 		}
 		if !strings.Contains(string(raw), `"trail_mm":0,`) {
 			t.Errorf("BikeResult JSON did not normalize trail_mm -0.0 to 0: %s", raw)
+		}
+		if !strings.Contains(string(raw), `"bb_height_mm":0,`) {
+			t.Errorf("BikeResult JSON did not normalize bb_height_mm -0.0 to 0: %s", raw)
+		}
+	})
+
+	t.Run("adjustment room", func(t *testing.T) {
+		room := adjustmentRoomJSON{
+			Rail:      railRoomJSON{ForwardMm: normalizeZero(negZero), BackMm: normalizeZero(negZero), MinMm: normalizeZero(negZero)},
+			Insertion: insertionRoomJSON{DeeperMm: normalizeZero(negZero), ShallowerMm: normalizeZero(negZero), MinMm: normalizeZero(negZero)},
+			Saddle:    &saddleRoomJSON{ForwardDeg: normalizeDeg(pose.Deg(negZero)), BackDeg: normalizeDeg(pose.Deg(negZero)), MinDeg: normalizeDeg(pose.Deg(negZero))},
+		}
+		raw, err := json.Marshal(room)
+		if err != nil {
+			t.Fatalf("json.Marshal(room): %v", err)
+		}
+		if strings.Contains(string(raw), "-0") {
+			t.Errorf("adjustmentRoomJSON contains -0: %s", raw)
 		}
 	})
 
@@ -275,6 +295,9 @@ func TestReadoutJSONNormalizesNegativeZero(t *testing.T) {
 		}
 		if !strings.Contains(string(raw), `"grip_miss_ratio":0`) {
 			t.Errorf("BikeFit JSON missing exact grip_miss_ratio 0: %s", raw)
+		}
+		if !strings.Contains(string(raw), `"grip_miss_distance_mm":0`) {
+			t.Errorf("BikeFit JSON missing exact grip_miss_distance_mm 0: %s", raw)
 		}
 	})
 
@@ -722,4 +745,307 @@ func resolveTestBike(q Bike) (ResolvedBike, error) {
 	}
 	q.Settings.SagPct = sags
 	return q.Resolve()
+}
+
+// TestCompareRowReportedNumbersHaveColumns enforces the rule in
+// docs/QUERY_CLAUSES_DESIGN.md: every numeric leaf marshaled on a CompareRow
+// of each outcome is either mapped to a column in setupColumns whose value on
+// that row's Setup equals the marshaled JSON number, or is a documented
+// exception (drawing/target coordinates, signed misses, bound endpoints, or
+// part attributes arriving in later slices). It fails closed if any outcome is
+// missing, if any exception is never seen, or if any numeric column in
+// setupColumns is left uncovered.
+func TestCompareRowReportedNumbersHaveColumns(t *testing.T) {
+	selectOneRow := func(t *testing.T, frameID, sizeName, forkID, postID string, brp, grip TargetPoint) CompareRow {
+		t.Helper()
+		q := StartCompare()
+		q.Build.Seatpost = postID
+		q.Target.BRP = brp
+		q.Target.Grip = grip
+		q.Limit.RowsPerFrame = document.Some(0)
+		resolved, err := q.Resolve()
+		if err != nil {
+			t.Fatalf("Compare.Resolve: %v", err)
+		}
+		var trimmed []compare.Frame
+		for _, f := range resolved.Request.Frames {
+			if f.ID != frameID {
+				continue
+			}
+			var sizes []compare.Size
+			for _, sz := range f.Sizes {
+				if sz.Name == sizeName {
+					sizes = append(sizes, sz)
+				}
+			}
+			var forks []compare.Fork
+			for _, fk := range f.Forks {
+				if fk.ID == forkID {
+					forks = append(forks, fk)
+				}
+			}
+			trimmed = append(trimmed, compare.Frame{ID: f.ID, Sizes: sizes, Forks: forks})
+		}
+		if len(trimmed) != 1 || len(trimmed[0].Sizes) != 1 || len(trimmed[0].Forks) != 1 {
+			t.Fatalf("failed to isolate %s/%s/%s", frameID, sizeName, forkID)
+		}
+		resolved.Request.Frames = trimmed
+		placed, err := SelectCompareSetups(resolved.Request, resolved.Clauses)
+		if err != nil {
+			t.Fatalf("SelectCompareSetups: %v", err)
+		}
+		res, err := resolved.ResolveResult(placed)
+		if err != nil {
+			t.Fatalf("ResolveResult: %v", err)
+		}
+		if len(res.Rows) != 1 {
+			t.Fatalf("got %d rows for %s/%s/%s, want 1", len(res.Rows), frameID, sizeName, forkID)
+		}
+		return res.Rows[0]
+	}
+
+	rows := []CompareRow{
+		selectOneRow(t, "surly-krampus", "XL", "fox34_120-534x44", "setback_15",
+			TargetPoint{XMm: -216.2, YMm: 714.0}, TargetPoint{XMm: 472.7, YMm: 689.1}),
+		selectOneRow(t, "surly-krampus", "XL", "fox34_120-534x44", "setback_15",
+			TargetPoint{XMm: -216.2, YMm: 714.0}, TargetPoint{XMm: 900.0, YMm: 743.0}),
+		selectOneRow(t, "otso-fenrir-stainless", "L", "sid_d1_110", "redshift_shockstop_pro",
+			TargetPoint{XMm: -260.0, YMm: 714.0}, TargetPoint{XMm: 472.7, YMm: 689.1}),
+		selectOneRow(t, "otso-fenrir-stainless", "L", "sid_d1_110", "redshift_shockstop_pro",
+			TargetPoint{XMm: -216.0, YMm: 1400.0}, TargetPoint{XMm: 472.7, YMm: 689.1}),
+	}
+
+	seenOutcomes := map[fit.Status]bool{}
+	for _, row := range rows {
+		seenOutcomes[row.Setup.Status] = true
+	}
+	for _, want := range fit.AllStatuses() {
+		if !seenOutcomes[want] {
+			t.Fatalf("missing outcome %q in CompareRow test fixtures", want)
+		}
+	}
+
+	// Map every reported JSON numeric leaf to the setup column that reads it.
+	jsonPathToColumn := map[string]string{
+		"sag_pct":                                      forkSagPercentColumn,
+		"grip_miss_ratio":                              gripMissRatioColumn,
+		"grip_miss_distance_mm":                        gripMissDistanceColumn,
+		"room.rail.forward_mm":                         railRoomForwardColumn,
+		"room.rail.back_mm":                            railRoomBackColumn,
+		"room.rail.min_mm":                             railRoomMinColumn,
+		"room.insertion.deeper_mm":                     insertionRoomDeeperColumn,
+		"room.insertion.shallower_mm":                  insertionRoomShallowerColumn,
+		"room.insertion.min_mm":                        insertionRoomMinColumn,
+		"room.saddle.forward_deg":                      saddleRoomForwardColumn,
+		"room.saddle.back_deg":                         saddleRoomBackColumn,
+		"room.saddle.min_deg":                          saddleRoomMinColumn,
+		"placement.settings.sag_pct":                   forkSagPercentColumn,
+		"placement.settings.post_insert_mm":            seatpostInsertionColumn,
+		"placement.settings.rail_offset_mm":            railOffsetColumn,
+		"placement.settings.rail_pitch_deg":            railPitchColumn,
+		"placement.settings.spacers_mm":                spacersColumn,
+		"placement.settings.stem_length_mm":            stemLengthColumn,
+		"placement.settings.stem_angle_deg":            stemAngleColumn,
+		"placement.seatpost.exposed_mm":                seatpostExposedColumn,
+		"placement.bounds.seatpost_insertion.value_mm": seatpostInsertionColumn,
+		"placement.bounds.saddle_rail_offset.value_mm": railOffsetColumn,
+		"placement.bounds.stem_spacers.value_mm":       spacersColumn,
+		"placement.summary.pitch_deg":                  framePitchColumn,
+		"placement.summary.leveled_head_tube_deg":      headTubeAngleColumn,
+		"placement.summary.leveled_seat_tube_deg":      seatTubeAngleColumn,
+		"placement.summary.wheelbase_mm":               wheelbaseColumn,
+		"placement.summary.trail_mm":                   trailColumn,
+		"placement.summary.rear_center_mm":             rearCenterColumn,
+		"placement.summary.rc_wb_ratio_pct":            rcWbRatioColumn,
+		"placement.summary.leveled_bb_drop_mm":         bbDropColumn,
+		"placement.summary.bb_height_mm":               bbHeightColumn,
+		"placement.summary.leveled_reach_mm":           reachColumn,
+		"placement.summary.leveled_stack_mm":           stackColumn,
+		"placement.summary.ett_mm":                     effectiveTopTubeColumn,
+		"placement.summary.seat_axis_to_post_top_mm":   seatAxisToPostTopColumn,
+		"placement.summary.brp_height_mm":              brpHeightColumn,
+		"placement.summary.brp_to_grip_dist_mm":        brpToGripDistanceColumn,
+		"placement.summary.sit_bones_to_grip_rise_mm":  sitBonesToGripRiseColumn,
+	}
+
+	// Magnitude columns derived from a signed JSON number.
+	signedPathToMagnitudeColumn := map[string]string{
+		"brp_angle_miss_deg":                brpAngleMissMagnitudeColumn,
+		"brp_height_miss_mm":                brpHeightMissMagnitudeColumn,
+		"placement.settings.stem_angle_deg": stemAngleMagnitudeColumn,
+	}
+
+	// Documented exceptions per docs/QUERY_CLAUSES_DESIGN.md:
+	// - drawing coordinates (poses) and target coordinates
+	// - signed misses (until phase 6b settles their signs)
+	// - placement.bounds.*.min_mm/max_mm endpoints (room columns cover distances)
+	// - part attributes arriving in Step 2 (fork) and Slice 6 (lower cup, wheel)
+	exceptions := map[string]string{
+		"brp_target.x_mm":                            "target coordinate",
+		"brp_target.y_mm":                            "target coordinate",
+		"grip_target.x_mm":                           "target coordinate",
+		"grip_target.y_mm":                           "target coordinate",
+		"grip_miss.x_mm":                             "signed miss vector",
+		"grip_miss.y_mm":                             "signed miss vector",
+		"brp_angle_miss_deg":                         "signed miss (magnitude is a column)",
+		"brp_height_miss_mm":                         "signed miss (magnitude is a column)",
+		"placement.bounds.seatpost_insertion.min_mm": "bound endpoint",
+		"placement.bounds.seatpost_insertion.max_mm": "bound endpoint",
+		"placement.bounds.saddle_rail_offset.min_mm": "bound endpoint",
+		"placement.bounds.saddle_rail_offset.max_mm": "bound endpoint",
+		"placement.bounds.stem_spacers.min_mm":       "bound endpoint",
+		"placement.bounds.stem_spacers.max_mm":       "bound endpoint",
+		"placement.settings.fork_a2c_mm":             "part attribute arriving in Step 2 (fork.static_a2c_mm)",
+		"placement.frameset.effective_a2c_mm":        "part attribute arriving in Step 2 (fork.dynamic_a2c_mm)",
+		"placement.frameset.fork_rake_mm":            "part attribute arriving in Step 2 (fork.offset_mm)",
+		"placement.settings.lower_cup_mm":            "part attribute arriving in Slice 6 (lower cup slot)",
+		"placement.settings.wheel_radius_mm":         "part attribute arriving in Slice 6 (wheel slot)",
+		"placement.frameset.wheel_radius_mm":         "part attribute arriving in Slice 6 (wheel slot)",
+	}
+	drawingPoses := []string{
+		"placement.frameset.bb",
+		"placement.frameset.rear_axle",
+		"placement.frameset.rear_tire_contact",
+		"placement.frameset.seat_axis",
+		"placement.frameset.seat_tube_top",
+		"placement.frameset.head_tube_top",
+		"placement.frameset.head_tube_bottom",
+		"placement.frameset.lower_cup_bottom",
+		"placement.frameset.fork_steerer_base",
+		"placement.frameset.front_axle",
+		"placement.frameset.front_tire_contact",
+		"placement.seatpost.seat_tube_top",
+		"placement.seatpost.shaft_top",
+		"placement.seatpost.rail_pivot",
+		"placement.saddle.rail_pivot",
+		"placement.saddle.rail_clamp",
+		"placement.saddle.rail_center",
+		"placement.saddle.brp",
+		"placement.saddle.sit_bones",
+		"placement.stem.head_tube_top",
+		"placement.stem.cover_top",
+		"placement.stem.spacer_top",
+		"placement.stem.steerer_clamp",
+		"placement.stem.bar_clamp",
+		"placement.handlebar.bar_clamp",
+		"placement.handlebar.bar_center",
+		"placement.handlebar.hand_grip",
+	}
+	for _, posePrefix := range drawingPoses {
+		exceptions[posePrefix+".origin.x_mm"] = "drawing coordinate"
+		exceptions[posePrefix+".origin.y_mm"] = "drawing coordinate"
+		exceptions[posePrefix+".heading_deg"] = "drawing coordinate"
+	}
+
+	seenMappedPaths := map[string]bool{}
+	seenExceptions := map[string]bool{}
+	coveredColumns := map[string]bool{}
+
+	var walkJSON func(prefix string, value any, out map[string]float64)
+	walkJSON = func(prefix string, value any, out map[string]float64) {
+		switch v := value.(type) {
+		case map[string]any:
+			for k, child := range v {
+				path := k
+				if prefix != "" {
+					path = prefix + "." + k
+				}
+				walkJSON(path, child, out)
+			}
+		case []any:
+			for i, child := range v {
+				walkJSON(fmt.Sprintf("%s[%d]", prefix, i), child, out)
+			}
+		case float64:
+			out[prefix] = v
+		}
+	}
+
+	for _, row := range rows {
+		raw, err := json.Marshal(row)
+		if err != nil {
+			t.Fatalf("%s: json.Marshal: %v", row.Setup.Status, err)
+		}
+		var tree any
+		if err := json.Unmarshal(raw, &tree); err != nil {
+			t.Fatalf("%s: json.Unmarshal: %v", row.Setup.Status, err)
+		}
+		leaves := map[string]float64{}
+		walkJSON("", tree, leaves)
+
+		for path, jsonVal := range leaves {
+			colName, isMapped := jsonPathToColumn[path]
+			_, isException := exceptions[path]
+			if isMapped && isException {
+				t.Errorf("%s: path %q is in both jsonPathToColumn and exceptions", row.Setup.Status, path)
+			}
+			if !isMapped && !isException {
+				t.Errorf("%s: reported numeric leaf %q (%v) has no setup column and is not a documented exception", row.Setup.Status, path, jsonVal)
+				continue
+			}
+			if isMapped {
+				seenMappedPaths[path] = true
+				coveredColumns[colName] = true
+				col, ok := lookupSetupColumnEntry(colName)
+				if !ok || col.readNumber == nil {
+					t.Errorf("mapped column %q is not a numeric setup column", colName)
+					continue
+				}
+				gotVal, ok := col.readNumber(&row.Setup)
+				if !ok {
+					t.Errorf("%s: column %q returned missing for reported leaf %q = %v", row.Setup.Status, colName, path, jsonVal)
+				} else if gotVal != jsonVal {
+					t.Errorf("%s: column %q = %.17g, marshaled %q = %.17g", row.Setup.Status, colName, gotVal, path, jsonVal)
+				}
+			}
+			if isException {
+				seenExceptions[path] = true
+			}
+			if magColName, hasMag := signedPathToMagnitudeColumn[path]; hasMag {
+				coveredColumns[magColName] = true
+				col, ok := lookupSetupColumnEntry(magColName)
+				if !ok || col.readNumber == nil {
+					t.Errorf("magnitude column %q is not a numeric setup column", magColName)
+					continue
+				}
+				gotVal, ok := col.readNumber(&row.Setup)
+				want := math.Abs(jsonVal)
+				if !ok || gotVal != want {
+					t.Errorf("%s: magnitude column %q = (%v, %v), want (%v, true)", row.Setup.Status, magColName, gotVal, ok, want)
+				}
+			}
+		}
+
+		// Verify height_out_of_range omits room.saddle and leaves saddle room columns missing.
+		if row.Setup.Status == fit.StatusHeightOutOfRange {
+			for _, colName := range []string{saddleRoomForwardColumn, saddleRoomBackColumn, saddleRoomMinColumn} {
+				col, _ := lookupSetupColumnEntry(colName)
+				if gotVal, ok := col.readNumber(&row.Setup); ok {
+					t.Errorf("height_out_of_range: column %q = %v, want missing", colName, gotVal)
+				}
+			}
+			for path := range leaves {
+				if strings.HasPrefix(path, "room.saddle.") {
+					t.Errorf("height_out_of_range: unexpectedly emitted %q", path)
+				}
+			}
+		}
+	}
+
+	// Fail closed on stale mappings, stale exceptions, or uncovered numeric columns.
+	for path := range jsonPathToColumn {
+		if !seenMappedPaths[path] {
+			t.Errorf("jsonPathToColumn entry %q was never seen in any marshaled CompareRow", path)
+		}
+	}
+	for path, reason := range exceptions {
+		if !seenExceptions[path] {
+			t.Errorf("exception %q (%s) was never seen in any marshaled CompareRow", path, reason)
+		}
+	}
+	for _, col := range setupColumns {
+		if col.readNumber != nil && !coveredColumns[col.Name()] {
+			t.Errorf("numeric setup column %q is not reported in CompareRow JSON", col.Name())
+		}
+	}
 }

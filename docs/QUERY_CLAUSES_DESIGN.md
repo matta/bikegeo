@@ -381,9 +381,10 @@ Each slice that touches the engine runs a benchmark per target and reports the t
    - **`TestParseCompareDefaultAllFrames`** checks the order of `/compare`'s rows with `fit.CompareBuilds`, so it needs another way to check it before that function goes.
    - **"A `/compare` row is the build `/bike` ranks first"** goes with the list. The brute-force test covers the order.
 3. **Figures and the filter,** in two steps.
-   - **Expected next commits (provisional):**
-     - settle how `compare.Setup` holds its parts so stem fields are not stated twice;
-     - add the full figure list with both-direction room figures, the reported-number column test, and parse-time errors for unavailable figures;
+   - **The commits (remaining are provisional):**
+     - **(DONE)** hold the stem option directly on `compare.Setup` so stem fields are not stated twice;
+     - **(DONE)** compute setup figures, both-direction adjustment rooms, and estimated seatpost insertion assumptions once at the level each varies;
+     - **(DONE)** register the 30 setup figure columns with parse-time availability checks, emit `bb_height_mm`, `grip_miss_distance_mm`, and `room` in JSON readouts, and enforce reported-number column coverage;
      - split coverage's starting file from compare's and move `cmd/narrowing` and `internal/querytest` onto it;
      - extend `clause.Column` so one column list serves filters alongside order and grouping;
      - add the filter condition parser, evaluator, errors, missing-value rule, and CLI help;

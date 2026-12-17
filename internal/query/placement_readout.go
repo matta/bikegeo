@@ -265,6 +265,7 @@ type buildSummaryJSON struct {
 	RearCenterMm         float64  `json:"rear_center_mm"`
 	RcWbRatioPct         float64  `json:"rc_wb_ratio_pct"`
 	LeveledBbDropMm      float64  `json:"leveled_bb_drop_mm"`
+	BBHeightMm           float64  `json:"bb_height_mm"`
 	LeveledReachMm       float64  `json:"leveled_reach_mm"`
 	LeveledStackMm       float64  `json:"leveled_stack_mm"`
 	EttMm                float64  `json:"ett_mm"`
@@ -284,6 +285,7 @@ func marshalBuildSummary(s assembly.BuildSummary) buildSummaryJSON {
 		RearCenterMm:         normalizeZero(s.RearCenterMm),
 		RcWbRatioPct:         normalizeZero(s.RcWbRatioPct),
 		LeveledBbDropMm:      normalizeZero(s.LeveledBbDropMm),
+		BBHeightMm:           normalizeZero(s.BBHeightMm),
 		LeveledReachMm:       normalizeZero(s.LeveledReachMm),
 		LeveledStackMm:       normalizeZero(s.LeveledStackMm),
 		EttMm:                normalizeZero(s.EttMm),

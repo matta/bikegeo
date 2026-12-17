@@ -723,7 +723,7 @@ func assertPlacementJSONContract(t *testing.T, path string, raw any) {
 	}
 
 	assertKeys(path+".summary", requireObj(path+".summary", p["summary"]), []string{
-		"brp_height_mm", "brp_to_grip_dist_mm", "ett_mm", "leveled_bb_drop_mm",
+		"bb_height_mm", "brp_height_mm", "brp_to_grip_dist_mm", "ett_mm", "leveled_bb_drop_mm",
 		"leveled_head_tube_deg", "leveled_reach_mm", "leveled_seat_tube_deg", "leveled_stack_mm",
 		"pitch_deg", "rc_wb_ratio_pct", "rear_center_mm", "seat_axis_to_post_top_mm",
 		"sit_bones_to_grip_rise_mm", "trail_mm", "wheelbase_mm",
@@ -849,21 +849,21 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			name:          "brp off, hands reached",
 			query:         withTargets(withKrampusFittedFront(krampusBase()), nil, &reachableHnd, query.HandsFixed),
 			wantTopKeys:   []string{"assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "size", "stem_id"},
-			wantFitKeys:   []string{"grip_miss", "grip_miss_ratio", "grip_target", "status"},
+			wantFitKeys:   []string{"grip_miss", "grip_miss_distance_mm", "grip_miss_ratio", "grip_target", "status"},
 			wantFitStatus: "reached",
 		},
 		{
 			name:          "brp off, hands_out_of_range",
 			query:         withTargets(fenrirBase(), nil, &farHnd, query.HandsFixed),
 			wantTopKeys:   []string{"assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "size", "stem_id"},
-			wantFitKeys:   []string{"grip_miss", "grip_miss_ratio", "grip_target", "status"},
+			wantFitKeys:   []string{"grip_miss", "grip_miss_distance_mm", "grip_miss_ratio", "grip_target", "status"},
 			wantFitStatus: "hands_out_of_range",
 		},
 		{
 			name:             "both targets active, unfitted saddle_off_target",
 			query:            withTargets(krampusBase(), &reachableBRP, &reachableHnd, query.HandsCoupled),
 			wantTopKeys:      []string{"assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
-			wantFitKeys:      []string{"brp_miss", "brp_target", "grip_miss", "grip_miss_ratio", "grip_target", "status"},
+			wantFitKeys:      []string{"brp_miss", "brp_target", "grip_miss", "grip_miss_distance_mm", "grip_miss_ratio", "grip_target", "status"},
 			wantFitStatus:    "saddle_off_target",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
 			wantSaddleStatus: "reached",
@@ -872,7 +872,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			name:             "both targets active, fitted reached",
 			query:            withTargets(withKrampusFittedFront(withKrampusFittedRear(krampusBase())), &reachableBRP, &reachableHnd, query.HandsCoupled),
 			wantTopKeys:      []string{"assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
-			wantFitKeys:      []string{"brp_target", "grip_miss", "grip_miss_ratio", "grip_target", "status"},
+			wantFitKeys:      []string{"brp_target", "grip_miss", "grip_miss_distance_mm", "grip_miss_ratio", "grip_target", "status"},
 			wantFitStatus:    "reached",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
 			wantSaddleStatus: "reached",
@@ -881,7 +881,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			name:             "both targets active, fitted hands_out_of_range",
 			query:            withTargets(withKrampusFittedRear(krampusBase()), &reachableBRP, &farHnd, query.HandsCoupled),
 			wantTopKeys:      []string{"assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
-			wantFitKeys:      []string{"brp_target", "grip_miss", "grip_miss_ratio", "grip_target", "status"},
+			wantFitKeys:      []string{"brp_target", "grip_miss", "grip_miss_distance_mm", "grip_miss_ratio", "grip_target", "status"},
 			wantFitStatus:    "hands_out_of_range",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
 			wantSaddleStatus: "reached",
@@ -890,7 +890,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			name:             "both targets active, fitted rear_limit",
 			query:            withTargets(withFenrirFittedRear(fenrirBase()), &clampedBRP, &reachableHnd, query.HandsCoupled),
 			wantTopKeys:      []string{"assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
-			wantFitKeys:      []string{"brp_angle_miss_deg", "brp_target", "grip_miss", "grip_miss_ratio", "grip_target", "rear_limited_by", "status"},
+			wantFitKeys:      []string{"brp_angle_miss_deg", "brp_target", "grip_miss", "grip_miss_distance_mm", "grip_miss_ratio", "grip_target", "rear_limited_by", "status"},
 			wantFitStatus:    "rear_limit",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_angle_miss_deg", "brp_target", "limited_by", "placement", "status"},
 			wantSaddleStatus: "rear_limit",
@@ -900,7 +900,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			name:             "both targets active, unfitted saddle at height_out_of_range",
 			query:            withTargets(fenrirBase(), &query.TargetPoint{XMm: -216, YMm: 1000}, &reachableHnd, query.HandsCoupled),
 			wantTopKeys:      []string{"assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
-			wantFitKeys:      []string{"brp_miss", "brp_target", "grip_miss", "grip_miss_ratio", "grip_target", "status"},
+			wantFitKeys:      []string{"brp_miss", "brp_target", "grip_miss", "grip_miss_distance_mm", "grip_miss_ratio", "grip_target", "status"},
 			wantFitStatus:    "saddle_off_target",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_height_miss_mm", "brp_target", "limited_by", "placement", "status"},
 			wantSaddleStatus: "height_out_of_range",
@@ -952,28 +952,39 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		return q
 	}
 	compareCases := []struct {
-		name        string
-		query       query.Compare
-		wantStatus  string
-		wantRowKeys []string
+		name         string
+		query        query.Compare
+		wantStatus   string
+		wantRowKeys  []string
+		wantRoomKeys []string
 	}{
 		{
-			name:        "reached",
-			query:       compareWith("setback_15", reachableBRP, reachableHnd),
-			wantStatus:  "reached",
-			wantRowKeys: []string{"assumed_inputs", "brp_target", "fork_id", "frame_id", "grip_miss", "grip_miss_ratio", "grip_target", "placement", "sag_pct", "size", "status", "stem_id"},
+			name:         "reached",
+			query:        compareWith("setback_15", reachableBRP, reachableHnd),
+			wantStatus:   "reached",
+			wantRowKeys:  []string{"assumed_inputs", "brp_target", "fork_id", "frame_id", "grip_miss", "grip_miss_distance_mm", "grip_miss_ratio", "grip_target", "placement", "room", "sag_pct", "size", "status", "stem_id"},
+			wantRoomKeys: []string{"insertion", "rail", "saddle"},
 		},
 		{
-			name:        "hands_out_of_range",
-			query:       compareWith("setback_15", reachableBRP, farHnd),
-			wantStatus:  "hands_out_of_range",
-			wantRowKeys: []string{"assumed_inputs", "brp_target", "fork_id", "frame_id", "grip_miss", "grip_miss_ratio", "grip_target", "placement", "sag_pct", "size", "status", "stem_id"},
+			name:         "hands_out_of_range",
+			query:        compareWith("setback_15", reachableBRP, farHnd),
+			wantStatus:   "hands_out_of_range",
+			wantRowKeys:  []string{"assumed_inputs", "brp_target", "fork_id", "frame_id", "grip_miss", "grip_miss_distance_mm", "grip_miss_ratio", "grip_target", "placement", "room", "sag_pct", "size", "status", "stem_id"},
+			wantRoomKeys: []string{"insertion", "rail", "saddle"},
 		},
 		{
-			name:        "rear_limit",
-			query:       compareWith("redshift_shockstop_pro", query.TargetPoint{XMm: -320.0, YMm: 714.0}, reachableHnd),
-			wantStatus:  "rear_limit",
-			wantRowKeys: []string{"assumed_inputs", "brp_angle_miss_deg", "brp_target", "fork_id", "frame_id", "grip_miss", "grip_miss_ratio", "grip_target", "placement", "rear_limited_by", "sag_pct", "size", "status", "stem_id"},
+			name:         "rear_limit",
+			query:        compareWith("redshift_shockstop_pro", query.TargetPoint{XMm: -320.0, YMm: 714.0}, reachableHnd),
+			wantStatus:   "rear_limit",
+			wantRowKeys:  []string{"assumed_inputs", "brp_angle_miss_deg", "brp_target", "fork_id", "frame_id", "grip_miss", "grip_miss_distance_mm", "grip_miss_ratio", "grip_target", "placement", "rear_limited_by", "room", "sag_pct", "size", "status", "stem_id"},
+			wantRoomKeys: []string{"insertion", "rail", "saddle"},
+		},
+		{
+			name:         "height_out_of_range",
+			query:        compareWith("redshift_shockstop_pro", query.TargetPoint{XMm: -216.0, YMm: 1400.0}, reachableHnd),
+			wantStatus:   "height_out_of_range",
+			wantRowKeys:  []string{"assumed_inputs", "brp_height_miss_mm", "brp_target", "fork_id", "frame_id", "grip_miss", "grip_miss_distance_mm", "grip_miss_ratio", "grip_target", "placement", "rear_limited_by", "room", "sag_pct", "size", "status", "stem_id"},
+			wantRoomKeys: []string{"insertion", "rail"},
 		},
 	}
 
@@ -998,6 +1009,10 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			}
 			if got, _ := first["status"].(string); got != tc.wantStatus {
 				t.Errorf("compare row status = %q, want %q", got, tc.wantStatus)
+			}
+			roomObj, _ := first["room"].(map[string]any)
+			if got := sortedKeys(roomObj); !slices.Equal(got, tc.wantRoomKeys) {
+				t.Errorf("compare row room keys = %v, want %v", got, tc.wantRoomKeys)
 			}
 			assertPlacementJSONContract(t, "rows[0].placement", first["placement"])
 		})

@@ -115,7 +115,7 @@ var comparisonOrder = []tableOrderKey{
 func mustSetupOrder(t *testing.T, entries []string) []clause.OrderKey[compare.Setup] {
 	t.Helper()
 	var errs document.Errors
-	keys := resolveSetupOrder(compareOrderPath, entries, &errs)
+	keys := resolveSetupOrder(compareOrderPath, entries, allQueryFiguresAvailable, &errs)
 	if err := errs.Err(); err != nil {
 		t.Fatalf("order %q: %v", entries, err)
 	}

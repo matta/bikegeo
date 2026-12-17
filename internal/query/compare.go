@@ -96,7 +96,7 @@ func (c Compare) Resolve() (ResolvedCompare, error) {
 	}
 	resolveSaddleTopPitch(c.Settings.SaddleTopPitchDeg, &errs)
 	sags := resolveSagPct(c.Settings.SagPct, SuspensionForks(), &errs)
-	order := resolveSetupOrder(compareOrderPath, c.Order, &errs)
+	order := resolveSetupOrder(compareOrderPath, c.Order, allQueryFiguresAvailable, &errs)
 	perFrame, total := c.Limit.resolve(1, 0, &errs)
 	brp, grip := c.Target.points()
 	target := resolveFitTarget(&brp, &grip, &c.Target.Hands, &errs)
