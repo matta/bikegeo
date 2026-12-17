@@ -389,7 +389,7 @@ func frameCockpits(t *testing.T, brp pose.Point, frameID, size, fork, sag string
 		if s.Status != fit.StatusReached {
 			return
 		}
-		stem := [2]float64{s.StemLengthMm, float64(s.StemAngleDeg)}
+		stem := [2]float64{s.Stem.Part.LengthMm(), float64(s.Stem.Part.AngleDeg())}
 		cockpits[stem] = append(cockpits[stem], s.SpacersMm)
 	}); err != nil {
 		t.Fatal(err)

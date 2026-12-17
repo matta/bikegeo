@@ -8,6 +8,7 @@ import (
 	"github.com/matta/bikegeo/internal/clause"
 	"github.com/matta/bikegeo/internal/compare"
 	"github.com/matta/bikegeo/internal/fit"
+	"github.com/matta/bikegeo/internal/parts"
 	"github.com/matta/bikegeo/internal/pose"
 )
 
@@ -58,6 +59,14 @@ func TestSetupColumnsLookup(t *testing.T) {
 	}
 }
 
+func testStem(id string, lengthMm float64, angleDeg pose.Deg) fit.StemOption {
+	stem, err := parts.NewStem(40, lengthMm, angleDeg)
+	if err != nil {
+		panic(err)
+	}
+	return fit.StemOption{ID: id, Part: stem}
+}
+
 // plainSetup is one setup of a single frame, size, and fork. Tests change the
 // fields they are about.
 func plainSetup(stemID string) compare.Setup {
@@ -66,9 +75,7 @@ func plainSetup(stemID string) compare.Setup {
 		Status:        fit.StatusReached,
 		GripMissRatio: 0.5,
 		SpacersMm:     10,
-		StemID:        stemID,
-		StemLengthMm:  80,
-		StemAngleDeg:  6,
+		Stem:          testStem(stemID, 80, 6),
 	}
 }
 
@@ -83,12 +90,12 @@ func assertBestOfPair(t *testing.T, order []clause.OrderKey[compare.Setup], bett
 	for _, offered := range [][]compare.Setup{{better, worse}, {worse, better}} {
 		for range trials {
 			kept := selectSetups(t, order, 0, 0, offered...)
-			if len(kept) != 1 || kept[0].StemID != better.StemID {
+			if len(kept) != 1 || kept[0].Stem.ID != better.Stem.ID {
 				ids := make([]string, len(kept))
 				for i, s := range kept {
-					ids[i] = s.StemID
+					ids[i] = s.Stem.ID
 				}
-				t.Fatalf("offered %s then %s, kept %v, want only %s", offered[0].StemID, offered[1].StemID, ids, better.StemID)
+				t.Fatalf("offered %s then %s, kept %v, want only %s", offered[0].Stem.ID, offered[1].Stem.ID, ids, better.Stem.ID)
 			}
 		}
 	}
@@ -113,30 +120,35 @@ func TestStartCompareOrderKeys(t *testing.T) {
 		{"BRP angle miss size ignores sign", func(better, worse *compare.Setup) {
 			better.Status, worse.Status = fit.StatusRearLimit, fit.StatusRearLimit
 			better.BRPAngleMissDeg, worse.BRPAngleMissDeg = 1, -2
-			worse.GripMissRatio, worse.SpacersMm, worse.StemLengthMm, worse.StemAngleDeg = 0.1, 0, 60, 0
+			worse.GripMissRatio, worse.SpacersMm = 0.1, 0
+			worse.Stem = testStem(worse.Stem.ID, 60, 0)
 		}},
 		{"BRP height miss size ignores sign", func(better, worse *compare.Setup) {
 			better.Status, worse.Status = fit.StatusHeightOutOfRange, fit.StatusHeightOutOfRange
 			better.BRPHeightMissMm, worse.BRPHeightMissMm = 1, -3
-			worse.GripMissRatio, worse.SpacersMm, worse.StemLengthMm, worse.StemAngleDeg = 0.1, 0, 60, 0
+			worse.GripMissRatio, worse.SpacersMm = 0.1, 0
+			worse.Stem = testStem(worse.Stem.ID, 60, 0)
 		}},
 		{"grip_miss_ratio", func(better, worse *compare.Setup) {
 			better.GripMissRatio, worse.GripMissRatio = 0.2, 0.5
-			worse.SpacersMm, worse.StemLengthMm, worse.StemAngleDeg = 0, 60, 0
+			worse.SpacersMm = 0
+			worse.Stem = testStem(worse.Stem.ID, 60, 0)
 		}},
 		{"spacers", func(better, worse *compare.Setup) {
 			better.SpacersMm, worse.SpacersMm = 0, 5
-			worse.StemLengthMm, worse.StemAngleDeg = 60, 0
+			worse.Stem = testStem(worse.Stem.ID, 60, 0)
 		}},
 		{"stem length", func(better, worse *compare.Setup) {
-			better.StemLengthMm, worse.StemLengthMm = 60, 80
-			worse.StemAngleDeg = 0
+			better.Stem = testStem(better.Stem.ID, 60, better.Stem.Part.AngleDeg())
+			worse.Stem = testStem(worse.Stem.ID, 80, 0)
 		}},
 		{"stem angle size ignores sign", func(better, worse *compare.Setup) {
-			better.StemAngleDeg, worse.StemAngleDeg = -3, 6
+			better.Stem = testStem(better.Stem.ID, better.Stem.Part.LengthMm(), -3)
+			worse.Stem = testStem(worse.Stem.ID, worse.Stem.Part.LengthMm(), 6)
 		}},
 		{"stem angle, positive first", func(better, worse *compare.Setup) {
-			better.StemAngleDeg, worse.StemAngleDeg = 6, -6
+			better.Stem = testStem(better.Stem.ID, better.Stem.Part.LengthMm(), 6)
+			worse.Stem = testStem(worse.Stem.ID, worse.Stem.Part.LengthMm(), -6)
 		}},
 	}
 	for _, tc := range cases {
@@ -162,7 +174,7 @@ func TestCompareSetupOutcomeSortsBeforeEveryKey(t *testing.T) {
 		s.Status = status
 		s.GripMissRatio = 0.9 - 0.2*float64(i)
 		s.SpacersMm = 20 - 5*float64(i)
-		s.StemLengthMm = 100 - 10*float64(i)
+		s.Stem = testStem(s.Stem.ID, 100-10*float64(i), s.Stem.Part.AngleDeg())
 		offered = append(offered, s)
 	}
 	for rotation := range offered {
@@ -268,7 +280,8 @@ func TestCompareSetupGroupsAreFrameSizeForkAndSag(t *testing.T) {
 	}
 	t.Run("stem and spacers do not", func(t *testing.T) {
 		other := plainSetup("other")
-		other.SpacersMm, other.StemLengthMm, other.GripMissRatio = 5, 60, 0.4
+		other.SpacersMm, other.GripMissRatio = 5, 0.4
+		other.Stem = testStem("other", 60, other.Stem.Part.AngleDeg())
 		if got := len(selectSetups(t, comparisonOrderKeys(t), 0, 0, base, other)); got != 1 {
 			t.Errorf("setups of one row kept %d rows, want 1", got)
 		}
@@ -290,7 +303,7 @@ func TestCompareSetupLimits(t *testing.T) {
 	ids := func(setups []compare.Setup) []string {
 		var out []string
 		for _, s := range setups {
-			out = append(out, s.StemID)
+			out = append(out, s.Stem.ID)
 		}
 		return out
 	}

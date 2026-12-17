@@ -398,7 +398,7 @@ var (
 	}
 	tableStemID = &tableColumn{
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Text(row.StemID) },
-		Engine: clause.NewTextColumn(stemIDColumn, func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.StemID) }),
+		Engine: clause.NewTextColumn(stemIDColumn, func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.Stem.ID) }),
 	}
 	tableStemLength = &tableColumn{
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.StemLengthMm) },

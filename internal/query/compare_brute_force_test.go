@@ -57,7 +57,7 @@ func visitSetups(t *testing.T, req compare.Request) []compare.Setup {
 // setupIdentity names a setup's parts and spacer stack as tableRow.identity
 // names a row's.
 func setupIdentity(setup compare.Setup) string {
-	return fmt.Sprintf("%s/%s/%s@%v%%/%vmm/%s", setup.FrameID, setup.SizeName, setup.ForkID, setup.SagPercent, setup.SpacersMm, setup.StemID)
+	return fmt.Sprintf("%s/%s/%s@%v%%/%vmm/%s", setup.FrameID, setup.SizeName, setup.ForkID, setup.SagPercent, setup.SpacersMm, setup.Stem.ID)
 }
 
 // setupAnswerKey joins the identities of an answer's setups, in order, as
@@ -78,8 +78,8 @@ func sameFigures(setup compare.Setup, row tableRow) bool {
 		setup.BRPAngleMissDeg == row.BRPAngleMissDeg &&
 		setup.BRPHeightMissMm == row.BRPHeightMissMm &&
 		setup.GripMissRatio == row.GripMissRatio &&
-		setup.StemLengthMm == row.StemLengthMm &&
-		setup.StemAngleDeg == row.StemAngleDeg
+		setup.Stem.Part.LengthMm() == row.StemLengthMm &&
+		setup.Stem.Part.AngleDeg() == row.StemAngleDeg
 }
 
 // runPipeline offers setups, in the order given, to the comparison's table

@@ -116,12 +116,12 @@ var setupColumns = []setupColumn{
 	}), "how far BRP is above or below its target; 0 unless the outcome is height_out_of_range"},
 	{clause.NewNumberColumn(gripMissRatioColumn, func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.GripMissRatio) }), "how far the hands are from the HandGrip target, divided by how far the grip oval reaches in that direction; 0 is the target, 1 is the oval's edge, and more than 1 is out of range"},
 	{clause.NewNumberColumn(spacersColumn, func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.SpacersMm) }), "the spacer stack under the stem"},
-	{clause.NewNumberColumn(stemLengthColumn, func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.StemLengthMm) }), "the stem's length"},
+	{clause.NewNumberColumn(stemLengthColumn, func(s *compare.Setup) clause.Optional[float64] { return clause.Present(s.Stem.Part.LengthMm()) }), "the stem's length"},
 	{clause.NewNumberColumn(stemAngleMagnitudeColumn, func(s *compare.Setup) clause.Optional[float64] {
-		return clause.Present(math.Abs(float64(s.StemAngleDeg)))
+		return clause.Present(math.Abs(float64(s.Stem.Part.AngleDeg())))
 	}), "the size of stem.angle_deg, up or down alike"},
 	{clause.NewNumberColumn(stemAngleColumn, func(s *compare.Setup) clause.Optional[float64] {
-		return clause.Present(float64(s.StemAngleDeg))
+		return clause.Present(float64(s.Stem.Part.AngleDeg()))
 	}), "the stem's angle from perpendicular to the steerer, positive up and negative down"},
 }
 

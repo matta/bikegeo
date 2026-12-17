@@ -42,15 +42,12 @@ type Setup struct {
 	// it.
 	GripMissRatio float64
 
-	SpacersMm    float64
-	StemID       string
-	StemLengthMm float64
-	StemAngleDeg pose.Deg
+	SpacersMm float64
+	Stem      fit.StemOption
 
-	// placer and stem are what Place needs beyond the figures above. A setup
-	// written by hand leaves them empty.
+	// placer is what Place needs beyond the figures above. A setup written by
+	// hand leaves it empty.
 	placer *setupPlacer
-	stem   fit.StemOption
 }
 
 // setupPlacer is what every setup of one frame, size, and fork shares for
@@ -70,7 +67,7 @@ func (s *Setup) Place() (fit.Build, error) {
 		panic("compare: Setup.Place needs a setup from VisitSetups; a hand-written setup has no bike to place")
 	}
 	p := s.placer
-	build, err := p.rear.PlaceCockpit(p.hands, p.oval, p.handlebar, s.SpacersMm, s.stem)
+	build, err := p.rear.PlaceCockpit(p.hands, p.oval, p.handlebar, s.SpacersMm, s.Stem)
 	if err != nil {
 		return fit.Build{}, fmt.Errorf("frame %q size %q fork %q at %v%% sag: %w", s.FrameID, s.SizeName, s.ForkID, s.SagPercent, err)
 	}
@@ -125,10 +122,7 @@ func VisitSetups(req Request, visit func(*Setup)) error {
 			setup.Status = cockpit.Status
 			setup.GripMissRatio = cockpit.GripMissRatio
 			setup.SpacersMm = cockpit.SpacersMm
-			setup.StemID = cockpit.Stem.ID
-			setup.StemLengthMm = cockpit.Stem.Part.LengthMm()
-			setup.StemAngleDeg = cockpit.Stem.Part.AngleDeg()
-			setup.stem = cockpit.Stem
+			setup.Stem = cockpit.Stem
 			visit(&setup)
 		})
 		if err != nil {

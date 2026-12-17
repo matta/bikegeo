@@ -314,7 +314,7 @@ func TestCompareOrderChoosesTheShownCockpit(t *testing.T) {
 		if row.Setup.Status != fit.StatusReached {
 			t.Fatalf("order %q: outcome %s, want reached", order, row.Setup.Status)
 		}
-		return row.Setup.StemLengthMm
+		return row.Setup.Stem.Part.LengthMm()
 	}
 	shortest, longest := stemLength("stem.length_mm"), stemLength("stem.length_mm desc")
 	closest := stemLength("grip_miss_ratio")
@@ -614,9 +614,9 @@ func compareStartOrder(a, b compare.Setup) int {
 		cmp.Compare(math.Abs(a.BRPHeightMissMm), math.Abs(b.BRPHeightMissMm)),
 		cmp.Compare(a.GripMissRatio, b.GripMissRatio),
 		cmp.Compare(a.SpacersMm, b.SpacersMm),
-		cmp.Compare(a.StemLengthMm, b.StemLengthMm),
-		cmp.Compare(math.Abs(float64(a.StemAngleDeg)), math.Abs(float64(b.StemAngleDeg))),
-		cmp.Compare(float64(b.StemAngleDeg), float64(a.StemAngleDeg)),
+		cmp.Compare(a.Stem.Part.LengthMm(), b.Stem.Part.LengthMm()),
+		cmp.Compare(math.Abs(float64(a.Stem.Part.AngleDeg())), math.Abs(float64(b.Stem.Part.AngleDeg()))),
+		cmp.Compare(float64(b.Stem.Part.AngleDeg()), float64(a.Stem.Part.AngleDeg())),
 	)
 }
 

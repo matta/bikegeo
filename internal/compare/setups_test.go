@@ -69,7 +69,7 @@ func TestVisitSetupsVisitsEveryCombinationOnce(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			got := map[setupKey]bool{}
 			for _, s := range visitedSetups(t, req) {
-				key := setupKey{s.FrameID, s.SizeName, s.ForkID, s.SpacersMm, s.StemID}
+				key := setupKey{s.FrameID, s.SizeName, s.ForkID, s.SpacersMm, s.Stem.ID}
 				if got[key] {
 					t.Fatalf("setup %+v visited twice", key)
 				}
@@ -107,10 +107,10 @@ func TestVisitSetupsFiguresEqualTheirPlacedBuilds(t *testing.T) {
 				}
 				settings := build.Placement().Settings
 				if build.Status() != setup.Status || build.GripMissRatio() != setup.GripMissRatio ||
-					settings.SpacersMm != setup.SpacersMm || build.StemID() != setup.StemID ||
-					settings.StemLengthMm != setup.StemLengthMm || settings.StemAngleDeg != setup.StemAngleDeg {
+					settings.SpacersMm != setup.SpacersMm || build.StemID() != setup.Stem.ID ||
+					settings.StemLengthMm != setup.Stem.Part.LengthMm() || settings.StemAngleDeg != setup.Stem.Part.AngleDeg() {
 					t.Fatalf("setup %s %s %s %v mm %s: figures differ from its placed build (%s, R=%v, %v mm, %q, %v mm, %v deg)",
-						setup.FrameID, setup.SizeName, setup.ForkID, setup.SpacersMm, setup.StemID,
+						setup.FrameID, setup.SizeName, setup.ForkID, setup.SpacersMm, setup.Stem.ID,
 						build.Status(), build.GripMissRatio(), settings.SpacersMm, build.StemID(), settings.StemLengthMm, settings.StemAngleDeg)
 				}
 				angleMiss, hasAngle := build.BRPAngleMiss()
@@ -136,7 +136,7 @@ func TestSetupPlaceNeedsAGeometricSetup(t *testing.T) {
 			t.Fatalf("Place on a hand-written setup panicked with %v, want a message saying so", got)
 		}
 	}()
-	handWritten := compare.Setup{FrameID: "f", StemID: "s"}
+	handWritten := compare.Setup{FrameID: "f", Stem: fit.StemOption{ID: "s"}}
 	_, _ = handWritten.Place()
 }
 
