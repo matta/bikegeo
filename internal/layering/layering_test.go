@@ -40,6 +40,7 @@ var layers = map[string]int{
 	"internal/cliout":        0,
 	"internal/clause":        0,
 	"internal/clausetest":    1, // the literal reference that tests check clause against
+	"internal/condition":     1,
 	"internal/bounds":        1,
 	"internal/survey":        1,
 	"internal/parts":         2,
@@ -90,6 +91,7 @@ func TestImportLayering(t *testing.T) {
 var generalPackages = []string{
 	"internal/clause",
 	"internal/clausetest",
+	"internal/condition",
 }
 
 // TestGeneralPackagesImportOnlyEachOther fails when a general package
@@ -120,6 +122,7 @@ var corePackages = []string{
 	"internal/fit",
 	"internal/compare",
 	"internal/clause",
+	"internal/condition",
 }
 
 // coreStandardImports are the standard packages the core may import: pure
@@ -136,9 +139,11 @@ var coreStandardImports = map[string]bool{
 	"runtime":      true,
 	"slices":       true,
 	"sort":         true,
+	"strconv":      true,
 	"strings":      true,
 	"sync":         true,
 	"sync/atomic":  true,
+	"unicode/utf8": true,
 }
 
 // TestPureCoreImports fails when a core package imports a standard package

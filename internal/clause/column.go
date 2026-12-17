@@ -41,6 +41,10 @@ func Missing[Value any]() Optional[Value] {
 	return Optional[Value]{}
 }
 
+// Get returns the value and whether it is present; a missing value comes back
+// as the zero Value.
+func (o Optional[Value]) Get() (Value, bool) { return o.value, o.present }
+
 // Direction says which end of a column's values sorts first. A missing value
 // sorts after every present one in both directions.
 type Direction int
