@@ -141,7 +141,7 @@ func readForks(files fs.FS, sources datafile.Sources, fenrirA2cMm float64) (fork
 
 func reservedForkID(id string) bool {
 	switch id {
-	case BasisForkID, "all", "rigid", "suspension":
+	case "all", "rigid", "suspension":
 		return true
 	default:
 		travel, err := strconv.Atoi(id)

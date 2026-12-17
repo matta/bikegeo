@@ -118,13 +118,7 @@ func TestResolveBikeAllFramesAndSlidingDropouts(t *testing.T) {
 		t.Errorf("havok = %s chainstay %v cup %s ins %v", b.ForkID, frameChainstay(t, b), cupString(b.LowerCup()), b.Params.PostInsertMm)
 	}
 
-	b = querytest.MustResolveBike(t, bikeOn("binary-havok", "L", query.BasisForkID))
-	if frameChainstay(t, b) != 445 || cupString(b.LowerCup()) != "EC44 10" || b.Params.ForkA2cMm != 485 ||
-		b.SagPct() != 0 || !b.IsBasisFork() {
-		t.Errorf("havok basis = chainstay %v cup %s a2c %v sag %v basis %v", frameChainstay(t, b), cupString(b.LowerCup()), b.Params.ForkA2cMm, b.SagPct(), b.IsBasisFork())
-	}
-
-	q = bikeOn("salsa-fargo", "XS", query.BasisForkID)
+	q = bikeOn("salsa-fargo", "XS", "firestarter_deluxe_483")
 	q.Build.Seatpost = "setback_0"
 	b = querytest.MustResolveBike(t, q)
 	insBounds, _, err := b.RearBounds()
@@ -137,10 +131,9 @@ func TestResolveBikeAllFramesAndSlidingDropouts(t *testing.T) {
 
 	for _, f := range catalog.Frames() {
 		for _, sz := range f.Sizes {
-			for _, fork := range append([]string{query.BasisForkID}, f.ForkOptions()[0].ID()) {
-				if _, err := querytest.BikeWithEntrySags(bikeOn(f.ID, sz.Name, fork)).Resolve(); err != nil {
-					t.Errorf("frame %s size %s fork %s: %v", f.ID, sz.Name, fork, err)
-				}
+			fork := f.ForkOptions()[0].ID()
+			if _, err := querytest.BikeWithEntrySags(bikeOn(f.ID, sz.Name, fork)).Resolve(); err != nil {
+				t.Errorf("frame %s size %s fork %s: %v", f.ID, sz.Name, fork, err)
 			}
 		}
 	}
@@ -288,17 +281,10 @@ func TestBikeRejectionsNameTheirPath(t *testing.T) {
 			q.Frame = "surly-ecr"
 			q.Build.Fork = "lithic_carbon_mountain-495x44"
 		}), "build.fork", "has no fork"},
+		{"chart basis as a fork", bikeWith(func(q *query.Bike) { q.Build.Fork = "basis" }), "build.fork", "has no fork"},
 		{"fork model with variants", bikeWith(func(q *query.Bike) { q.Build.Fork = "fox34_120" }), "build.fork", "multiple variants"},
 		{"unknown seatpost", bikeWith(func(q *query.Bike) { q.Build.Seatpost = "nope" }), "build.seatpost", "unknown seatpost"},
 		{"unknown stem", bikeWith(func(q *query.Bike) { q.Build.Stem = "not-in-catalog" }), "build.stem", "unknown stem"},
-		{"basis fork with a cup", bikeWith(func(q *query.Bike) {
-			q.Build.Fork = query.BasisForkID
-			q.Build.LowerCupMm = document.Some(10.0)
-		}), "build.lower_cup_mm", "chart basis fork"},
-		{"basis fork with an A2C", bikeWith(func(q *query.Bike) {
-			q.Build.Fork = query.BasisForkID
-			q.Build.ForkA2cMm = document.Some(495.0)
-		}), "build.fork_a2c_mm", "chart basis fork"},
 		{"BRP target at BB height", withBRPHeight(0), "target.brp.y_mm", "must be above BB"},
 		{"BRP target below BB", withBRPHeight(-5), "target.brp.y_mm", "must be above BB"},
 		{"grip target without hands", bikeWith(func(q *query.Bike) { q.Target.Hands = document.Optional[string]{} }), "target.hands", "a grip target needs target.hands"},
@@ -563,13 +549,12 @@ func TestResolveBikeOpenForkChoice(t *testing.T) {
 
 func TestBikeReportsOnlySelectedGeometryAssumptions(t *testing.T) {
 	for _, test := range []struct {
-		name                  string
-		edit                  func(q *query.Bike)
-		typical, level, basis bool
+		name           string
+		edit           func(q *query.Bike)
+		typical, level bool
 	}{
 		{name: "unset adjustments", edit: func(*query.Bike) {}, typical: true, level: true},
 		{name: "entered same numbers", edit: func(q *query.Bike) { q.Build.LowerCupMm = document.Some(12.0) }, level: true},
-		{name: "chart basis", edit: func(q *query.Bike) { q.Build.Fork = query.BasisForkID }, level: true, basis: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			q := bikeWithoutTargets()
@@ -583,15 +568,14 @@ func TestBikeReportsOnlySelectedGeometryAssumptions(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var typical, level, basis bool
+			var typical, level bool
 			for _, input := range readout.AssumedInputs {
 				typical = typical || input.PartID == "EC44" && input.Field == "stack_mm"
 				level = level || input.PartID == "sqlab_610" && input.Field == "level_rail_pitch_deg"
-				basis = basis || input.Field == "basis_lower_cup.stack_mm"
 			}
-			if typical != test.typical || level != test.level || basis != test.basis {
-				t.Errorf("typical lower cup, level saddle, chart basis = %t, %t, %t, want %t, %t, %t",
-					typical, level, basis, test.typical, test.level, test.basis)
+			if typical != test.typical || level != test.level {
+				t.Errorf("typical lower cup, level saddle = %t, %t, want %t, %t",
+					typical, level, test.typical, test.level)
 			}
 		})
 	}

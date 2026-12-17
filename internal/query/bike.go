@@ -21,10 +21,6 @@ import (
 	"github.com/matta/bikegeo/internal/pose"
 )
 
-// BasisForkID is the reserved fork value selecting the frame's chart basis
-// fork and basis lower cup.
-const BasisForkID = catalog.BasisForkID
-
 // Fork options setting values.
 const (
 	ForkOptionsSelected = "selected"
@@ -58,15 +54,13 @@ func (b Bike) MarshalJSON() ([]byte, error) { return document.MarshalJSON(b) }
 // choices are required; each adjustment may be unset, taking the value the
 // part choices give it.
 type BikeSetup struct {
-	// Fork is a fork variant ID the frame offers, or "basis" for the frame
-	// chart's basis fork and lower cup.
+	// Fork is a fork variant ID the frame offers.
 	Fork string `json:"fork"`
 	// ForkA2cMm is the fork's static axle-to-crown length. Unset, it is the
-	// fork variant's. The basis fork takes the chart's, so it must be unset.
+	// fork variant's.
 	ForkA2cMm document.Optional[float64] `json:"fork_a2c_mm"`
 	// LowerCupMm is the lower headset cup's stack. Unset, it is the cup the
-	// fork installs with on the frame. The basis fork takes the chart's, so it
-	// must be unset.
+	// fork installs with on the frame.
 	LowerCupMm document.Optional[float64] `json:"lower_cup_mm"`
 	// SpacersMm is the spacer stack under the stem.
 	SpacersMm float64 `json:"spacers_mm"`
@@ -111,15 +105,6 @@ type BikeSettings struct {
 	ForkOptions string `json:"fork_options"`
 }
 
-// WithBasisFork returns a copy of b on the frame chart's basis fork, which
-// takes the chart's A2C and lower cup.
-func (b Bike) WithBasisFork() Bike {
-	b.Build.Fork = BasisForkID
-	b.Build.ForkA2cMm = document.Optional[float64]{}
-	b.Build.LowerCupMm = document.Optional[float64]{}
-	return b
-}
-
 // WithoutTargets returns a copy of b with both fit targets unset.
 func (b Bike) WithoutTargets() Bike {
 	b.Target = BikeTarget{}
@@ -159,8 +144,8 @@ type ResolvedBike struct {
 	Completed  Bike
 	Frame      catalog.Frame
 	Size       catalog.FrameSize
-	ForkID     string             // concrete fork variant ID or BasisForkID
-	ForkOption catalog.ForkOption // zero when ForkID == BasisForkID
+	ForkID     string // concrete fork variant ID
+	ForkOption catalog.ForkOption
 	Bar        catalog.Handlebar
 	Post       catalog.Seatpost
 	Stem       fit.StemOption
@@ -316,7 +301,7 @@ func (b Bike) Resolve() (ResolvedBike, error) {
 	r.fitTarget = resolveFitTarget(r.BrpTarget, r.GripTarget, hands, &errs)
 
 	if frameOK && forkOK {
-		r.resolveForkFit(&errs)
+		r.resolveForkFit()
 		r.ForkSagPct = resolveBikeSagPct(b.Settings.SagPct, r.SagForks(), &errs)
 	}
 	if frameOK && sizeOK && forkOK && postOK {
@@ -335,10 +320,6 @@ func (b Bike) Resolve() (ResolvedBike, error) {
 // resolveFork looks up the fork the frame offers.
 func (r *ResolvedBike) resolveFork(errs *document.Errors) bool {
 	id := r.Query.Build.Fork
-	if id == BasisForkID {
-		r.ForkID = BasisForkID
-		return true
-	}
 	matches, ok := r.Frame.LookupFork(id)
 	switch {
 	case ok && len(matches) == 1:
@@ -352,23 +333,9 @@ func (r *ResolvedBike) resolveFork(errs *document.Errors) bool {
 	return false
 }
 
-// resolveForkFit fills the fork's A2C and lower cup stack. The basis fork
-// takes the chart's, so a value entered for it is rejected.
-func (r *ResolvedBike) resolveForkFit(errs *document.Errors) {
+// resolveForkFit fills the fork's A2C and lower cup stack.
+func (r *ResolvedBike) resolveForkFit() {
 	build := r.Query.Build
-	if r.IsBasisFork() {
-		for _, field := range []struct {
-			path  string
-			value document.Optional[float64]
-		}{{forkA2cPath, build.ForkA2cMm}, {lowerCupPath, build.LowerCupMm}} {
-			if _, set := field.value.Get(); set {
-				*errs = append(*errs, fieldError(field.path, "the chart basis fork takes the chart's value; leave it unset"))
-			}
-		}
-		r.Params.ForkA2cMm = r.Frame.BasisFork.BasisA2cMm()
-		r.Params.LowerCupMm = r.Frame.BasisLowerCup.StackMm
-		return
-	}
 	var set bool
 	if r.Params.ForkA2cMm, set = build.ForkA2cMm.Get(); !set {
 		r.Params.ForkA2cMm = r.ForkOption.Variant.StaticA2cMm
@@ -503,7 +470,7 @@ func (b ResolvedBike) SagForks() []catalog.ForkOption {
 	return slices.DeleteFunc(offered, func(opt catalog.ForkOption) bool { return !opt.Fork.Travel.IsSuspension() })
 }
 
-// SagPct returns the selected fork's seated sag, 0 for a rigid or basis fork.
+// SagPct returns the selected fork's seated sag, 0 for a rigid fork.
 func (b ResolvedBike) SagPct() float64 {
 	return b.ForkSagPct[b.ForkID]
 }
@@ -521,25 +488,14 @@ func (b ResolvedBike) sagFor(opt catalog.ForkOption) (float64, error) {
 	return pct, nil
 }
 
-// IsBasisFork reports whether b selects the chart basis fork.
-func (b ResolvedBike) IsBasisFork() bool {
-	return b.ForkID == BasisForkID
-}
-
-// FramePart constructs b's validated bare parts.Frame (published chart
-// chainstay for the basis fork, max chainstay for physical forks).
+// FramePart constructs b's validated bare parts.Frame, with the sliding
+// dropouts of a frame that has them at their longest chainstay.
 func (b ResolvedBike) FramePart() (parts.Frame, error) {
-	if b.IsBasisFork() {
-		return b.Frame.ChartFrame(b.Size)
-	}
 	return b.Frame.InstalledFrame(b.Size)
 }
 
 // LowerCup returns b's lower headset cup specification.
 func (b ResolvedBike) LowerCup() parts.LowerCupSetup {
-	if b.IsBasisFork() {
-		return b.Frame.BasisLowerCup
-	}
 	return parts.LowerCupSetup{
 		Standard: b.ForkOption.LowerCup.Standard,
 		StackMm:  b.Params.LowerCupMm,
@@ -575,20 +531,15 @@ func (b ResolvedBike) Assemble() (*assembly.Build, error) {
 	if err != nil {
 		return nil, err
 	}
-	var fs *assembly.Frameset
-	if b.IsBasisFork() {
-		fs, err = assembly.MateFrameset(frame, b.Frame.BasisLowerCup, catalog.UpperHeadsetStackMm(), b.Frame.BasisFork, b.Wheels())
-	} else {
-		sagPct, sagErr := b.sagFor(b.ForkOption)
-		if sagErr != nil {
-			return nil, sagErr
-		}
-		fk, fkErr := b.ForkOption.PhysicalForkWithA2c(b.Params.ForkA2cMm, sagPct)
-		if fkErr != nil {
-			return nil, fkErr
-		}
-		fs, err = assembly.MateFrameset(frame, b.LowerCup(), catalog.UpperHeadsetStackMm(), fk, b.Wheels())
+	sagPct, err := b.sagFor(b.ForkOption)
+	if err != nil {
+		return nil, err
 	}
+	fork, err := b.ForkOption.PhysicalForkWithA2c(b.Params.ForkA2cMm, sagPct)
+	if err != nil {
+		return nil, err
+	}
+	fs, err := assembly.MateFrameset(frame, b.LowerCup(), catalog.UpperHeadsetStackMm(), fork, b.Wheels())
 	if err != nil {
 		return nil, err
 	}
@@ -747,8 +698,6 @@ func (b ResolvedBike) evaluate(limit int) (BikeResult, error) {
 			}
 		} else {
 			offeredForks = b.ForkOptions()
-			// Installed physical forks use the sliding-dropout max chainstay
-			// even when the submitted bike is on the basis fork.
 			installedFrame, err := b.Frame.InstalledFrame(b.Size)
 			if err != nil {
 				return BikeResult{}, err

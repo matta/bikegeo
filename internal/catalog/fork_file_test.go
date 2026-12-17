@@ -31,7 +31,6 @@ rigid_class = "495"
 variants = [{ static_a2c_mm = 495, rake_mm = 44 }]
 `
 	for _, test := range []struct{ id, field string }{
-		{"basis", "forks[1].id"},
 		{"suspension", "forks[1].id"},
 		{"100", "forks[1].id"},
 		{"sample-490x44", "forks[0].variants[0]"},

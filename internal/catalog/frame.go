@@ -76,10 +76,8 @@ type Frame struct {
 	// used to validate chart consistency. Their values may correspond to
 	// purchasable, installable parts (such as a rigid fork and EC44 cup) or may
 	// not (such as a sagged suspension A2C or a bare head tube with 0 mm cup);
-	// BasisFork itself is not a PhysicalFork. They are not used when fitting
-	// frames to BRP/HB targets in multi-frame comparison or all-fork build
-	// ranking (which only use physical ForkOptions), and appear on /bike only
-	// when fork=basis is explicitly selected for chart-basis inspection.
+	// BasisFork itself is not a PhysicalFork. No query places a bike on them:
+	// every fit and comparison uses a physical ForkOption.
 	BasisLowerCup parts.LowerCupSetup
 	BasisFork     parts.BasisFork
 	// ChartPrecision is the rounding half-width of each published column.

@@ -142,15 +142,15 @@ func frameIDs() []string {
 	return ids
 }
 
-// forkIDs lists the basis fork and every fork variant some frame offers.
+// forkIDs lists every fork variant some frame offers.
 func forkIDs() []string {
-	ids := []string{BasisForkID}
+	var ids []string
 	for _, frame := range catalog.Frames() {
 		for _, option := range frame.ForkOptions() {
 			ids = append(ids, option.ID())
 		}
 	}
-	slices.Sort(ids[1:])
+	slices.Sort(ids)
 	return slices.Compact(ids)
 }
 

@@ -11,9 +11,7 @@ func (b ResolvedBike) placementAssumptions() []datafile.Assumption {
 	inputs := catalog.BuildAssumptions(b.Post.ID)
 	inputs = append(inputs, catalog.StemAssumptions(b.StemID())...)
 	inputs = append(inputs, catalog.SaddlePitchAssumptions()...)
-	if b.IsBasisFork() {
-		inputs = append(inputs, b.Frame.BasisAssumptions()...)
-	} else if b.typicalCup {
+	if b.typicalCup {
 		inputs = append(inputs, catalog.LowerCupAssumptions(b.ForkOption.LowerCup)...)
 	}
 	return inputs
@@ -24,8 +22,6 @@ func (b ResolvedBike) fittedAssumptions(offeredCup *parts.LowerCupSetup) []dataf
 	inputs = append(inputs, catalog.SaddlePitchAssumptions()...)
 	if offeredCup != nil {
 		inputs = append(inputs, catalog.LowerCupAssumptions(*offeredCup)...)
-	} else if b.IsBasisFork() {
-		inputs = append(inputs, b.Frame.BasisAssumptions()...)
 	} else if b.typicalCup {
 		inputs = append(inputs, catalog.LowerCupAssumptions(b.ForkOption.LowerCup)...)
 	}

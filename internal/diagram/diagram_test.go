@@ -737,7 +737,6 @@ func TestDiagramZeroLabelCollisionsAndViewBoxContainment(t *testing.T) {
 		{"fitted_coincident", fitted},
 		{"spacers_zero", bikeWith(func(q *query.Bike) { q.Build.SpacersMm = 0 })},
 		{"rail_offset_zero", bikeWith(func(q *query.Bike) { q.Build.RailOffsetMm = document.Some(0.0) })},
-		{"basis_fork", query.StartBike().WithBasisFork()},
 		{"swept_bar_short_stem", bikeWith(func(q *query.Bike) {
 			q.Build.Stem = "generic-40--6"
 			q.Build.SpacersMm = 0
@@ -1376,9 +1375,11 @@ func TestNegativeZeroDisplaySuppression(t *testing.T) {
 		t.Errorf("0-decimal boundary -0.51 = %q, want -1°", got)
 	}
 
-	seedBasis := querytest.MustResolveBike(t, bikeOf("salsa-cutthroat", "60cm", query.BasisForkID))
-	physCupMm := seedBasis.Frame.InstalledDims(seedBasis.Size).DefaultLowerCup.StackMm
-	nearBasisA2cMm := seedBasis.Frame.BasisFork.BasisA2cMm() + seedBasis.Frame.BasisLowerCup.StackMm - physCupMm - 0.01
+	// A fork and cup together 0.01 mm shorter than the charted pair leave the
+	// frame's pitch nearly zero.
+	cutthroat := querytest.MustResolveBike(t, bikeOf("salsa-cutthroat", "60cm", "firestarter_deluxe_483"))
+	physCupMm := cutthroat.Frame.InstalledDims(cutthroat.Size).DefaultLowerCup.StackMm
+	nearBasisA2cMm := cutthroat.Frame.BasisFork.BasisA2cMm() + cutthroat.Frame.BasisLowerCup.StackMm - physCupMm - 0.01
 	seedBike := bikeOf("salsa-cutthroat", "60cm", "firestarter_deluxe_483")
 	seedBike.Build.ForkA2cMm = document.Some(nearBasisA2cMm)
 	seedBike.Build.LowerCupMm = document.Some(physCupMm)
@@ -1400,8 +1401,7 @@ func TestNegativeZeroDisplaySuppression(t *testing.T) {
 		name  string
 		query query.Bike
 	}{
-		{"basis_near_zero", bikeWith(func(q *query.Bike) {
-			*q = q.WithBasisFork()
+		{"targets_near_zero", bikeWith(func(q *query.Bike) {
 			q.Build.RailOffsetMm = document.Some(-0.01)
 			q.Settings.SaddleTopPitchDeg = -5.01
 			q.Target.Grip = document.Some(query.TargetPoint{XMm: -0.01, YMm: 700})

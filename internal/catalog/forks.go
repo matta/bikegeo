@@ -11,9 +11,6 @@ import (
 	"github.com/matta/bikegeo/internal/parts"
 )
 
-// BasisForkID selects the chart's reference fork geometry in bike queries.
-const BasisForkID = "basis"
-
 // ForkVariant is one axle-to-crown and rake configuration of a Fork.
 // StaticA2cMm is the fork's one static length, chosen at ingestion: geometry
 // places the fork at it and frame limits judge the fork by it.
