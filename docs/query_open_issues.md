@@ -25,7 +25,7 @@ One saddle position is a setting, while two would be rows in values.
   - `saddle_position`, if it is added, would pair every position with every bike, as `CROSS JOIN` does.
 - **The query can't choose what to join on.** The usual sags are four facts about fork travel, but `fork_sag` joins only on fork ID, so the starting query needs a row for each of ten forks.
 - **A query can't name a table of its own.** Each new kind of table needs a new name and a new joining rule in the engine.
-- **The design doesn't mention the gap.** Its [pipeline](QUERY_CLAUSES_DESIGN.md#overview) starts from a finished table, `Setups`, and never says how `values` changes it. That conflicts with the [principle](query_language_design_principles.md) that every clause corresponds to a named relational operation, with each departure from SQL stated and justified.
+- **The design doesn't mention the gap.** Its [pipeline](QUERY_CLAUSES_DESIGN.md#overview) starts from a finished table, `Setups`, and never says how `values` changes it. That conflicts with the [principle](query_design_principles.md) that every clause corresponds to a named relational operation, with each departure from SQL stated and justified.
 
 For comparison, this is roughly what the starting query means in SQL, leaving rigid forks aside. Every source of rows is visible, and so is the way it is combined:
 

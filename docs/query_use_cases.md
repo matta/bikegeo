@@ -2,7 +2,7 @@
 
 **Status:** Draft. Matt has not set any priorities yet.
 
-This is the companion to [Query Language Design Principles](query_language_design_principles.md). The principles say what a good design looks like. This document lists the questions the language should be able to answer, so that a design can be tested against real questions instead of ones chosen to suit it.
+This is the companion to [Query Language Design Principles](query_design_principles.md). The principles say what a good design looks like. This document lists the questions the language should be able to answer, so that a design can be tested against real questions instead of ones chosen to suit it.
 
 ## How to use this list
 
