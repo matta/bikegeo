@@ -390,10 +390,7 @@ func TestRunCoverageGeometryMatchesBike(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if evaluated.Builds == nil || len(evaluated.Builds.Builds) == 0 {
-				t.Fatal("bike returned no ranked builds")
-			}
-			placed := evaluated.Builds.Builds[0].Placement()
+			placed := evaluated.Placement
 			travel := bike.ForkOption.Fork.Travel
 			if build.Fork.TravelMm != travel.Mm() || build.Fork.SagPct != placed.Settings.SagPct || build.Fork.Rigid != !travel.IsSuspension() {
 				t.Errorf("coverage fork = %+v, bike uses %g mm travel at %g%% sag", build.Fork, travel.Mm(), placed.Settings.SagPct)
@@ -713,7 +710,7 @@ func TestRunCoverageOrdersByAnchorOverlap(t *testing.T) {
 	}
 }
 
-func TestRunCoverageTargetFitParityWithBike(t *testing.T) {
+func TestRunCoverageTargetFitParityWithCompare(t *testing.T) {
 	frames := func() []compare.Frame {
 		var out []compare.Frame
 		for _, f := range query.CatalogFrames() {
@@ -739,44 +736,56 @@ func TestRunCoverageTargetFitParityWithBike(t *testing.T) {
 		return out
 	}
 
-	parityQuery := func(gripXMm float64) query.Coverage {
-		q := query.StartCoverage()
-		q.Build.Seatpost = "redshift_shockstop_pro"
-		q.Target = query.NominalTarget{
+	parityQuery := func(gripXMm float64) (query.Coverage, query.Compare) {
+		cov := query.StartCoverage()
+		cov.Build.Seatpost = "redshift_shockstop_pro"
+		cov.Target = query.NominalTarget{
 			BRP:  query.TargetPoint{XMm: -216.2, YMm: 714.0},
 			Grip: query.TargetPoint{XMm: gripXMm, YMm: 689.1},
 		}
-		return q
+		cmp := query.StartCompare()
+		cmp.Build.Seatpost = cov.Build.Seatpost
+		cmp.Target.BRP = cov.Target.BRP
+		cmp.Target.Grip = cov.Target.Grip
+		cmp.Limit.RowsPerFrame = document.Some(0)
+		return cov, cmp
 	}
-	reachedQuery, farHandsQuery := parityQuery(472.7), parityQuery(650.0)
+	type parityPair struct {
+		cov query.Coverage
+		cmp query.Compare
+	}
+	reachedCov, reachedCmp := parityQuery(472.7)
+	farHandsCov, farHandsCmp := parityQuery(650.0)
 
-	type bikeParityOut struct {
-		Builds *struct {
-			Builds []struct {
-				Status    fit.Status `json:"status"`
-				Placement struct {
-					Settings struct {
-						SagPct float64 `json:"sag_pct"`
-					} `json:"settings"`
-					Frameset struct {
-						EffectiveA2cMm float64 `json:"effective_a2c_mm"`
-						ForkRakeMm     float64 `json:"fork_rake_mm"`
-					} `json:"frameset"`
-					Summary struct {
-						TrailMm         float64 `json:"trail_mm"`
-						LeveledBbDropMm float64 `json:"leveled_bb_drop_mm"`
-						RearCenterMm    float64 `json:"rear_center_mm"`
-						WheelbaseMm     float64 `json:"wheelbase_mm"`
-					} `json:"summary"`
-				} `json:"placement"`
-			} `json:"builds"`
-		} `json:"builds"`
+	type compareParityRow struct {
+		FrameID   string     `json:"frame_id"`
+		Size      string     `json:"size"`
+		ForkID    string     `json:"fork_id"`
+		Status    fit.Status `json:"status"`
+		Placement struct {
+			Settings struct {
+				SagPct float64 `json:"sag_pct"`
+			} `json:"settings"`
+			Frameset struct {
+				EffectiveA2cMm float64 `json:"effective_a2c_mm"`
+				ForkRakeMm     float64 `json:"fork_rake_mm"`
+			} `json:"frameset"`
+			Summary struct {
+				TrailMm         float64 `json:"trail_mm"`
+				LeveledBbDropMm float64 `json:"leveled_bb_drop_mm"`
+				RearCenterMm    float64 `json:"rear_center_mm"`
+				WheelbaseMm     float64 `json:"wheelbase_mm"`
+			} `json:"summary"`
+		} `json:"placement"`
+	}
+	type compareParityOut struct {
+		Rows []compareParityRow `json:"rows"`
 	}
 
 	seenStatus := make(map[fit.Status]bool)
-	for _, q := range []query.Coverage{reachedQuery, farHandsQuery} {
-		raw := coverageRaw(q)
-		parsed := querytest.MustResolveCoverage(t, q)
+	for _, pair := range []parityPair{{reachedCov, reachedCmp}, {farHandsCov, farHandsCmp}} {
+		raw := coverageRaw(pair.cov)
+		parsed := querytest.MustResolveCoverage(t, pair.cov)
 		parsed.Request.Frames = frames()
 		coreResult, err := compare.CompareCoverage(parsed.Request)
 		if err != nil {
@@ -787,9 +796,26 @@ func TestRunCoverageTargetFitParityWithBike(t *testing.T) {
 			nominalPassesByKey[row.Key()] = row.Directions.NominalCenterPasses
 		}
 
-		covOut := runCoverageWithFrames(t, q, frames)
+		covOut := runCoverageWithFrames(t, pair.cov, frames)
 		if len(covOut.Builds) == 0 {
 			t.Fatalf("%q: coverage returned no builds", raw)
+		}
+
+		cmpJSON, err := document.MarshalJSON(pair.cmp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var stdout, stderr bytes.Buffer
+		if code := runWith(frames, []string{"compare", "-"}, bytes.NewReader(cmpJSON), &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+			t.Fatalf("compare: exit %d, stderr %q", code, stderr.String())
+		}
+		var cmpOut compareParityOut
+		if err := json.Unmarshal(stdout.Bytes(), &cmpOut); err != nil {
+			t.Fatalf("decode compare JSON: %v", err)
+		}
+		cmpByKey := make(map[compare.RowKey]compareParityRow, len(cmpOut.Rows))
+		for _, row := range cmpOut.Rows {
+			cmpByKey[compare.RowKey{FrameID: row.FrameID, Size: row.Size, ForkID: row.ForkID}] = row
 		}
 
 		for _, b := range covOut.Builds {
@@ -798,33 +824,24 @@ func TestRunCoverageTargetFitParityWithBike(t *testing.T) {
 			if !ok {
 				t.Fatalf("missing core row for %+v", key)
 			}
-
-			var stdout, stderr bytes.Buffer
-			if code := runWith(frames, []string{"bike", "-"}, bytes.NewReader(b.BikeQuery), &stdout, &stderr); code != 0 || stderr.Len() != 0 {
-				t.Fatalf("bike %s: exit %d, stderr %q", b.BikeQuery, code, stderr.String())
+			row, ok := cmpByKey[key]
+			if !ok {
+				t.Fatalf("missing compare row for %+v", key)
 			}
-			var bikeOut bikeParityOut
-			if err := json.Unmarshal(stdout.Bytes(), &bikeOut); err != nil {
-				t.Fatalf("decode bike JSON for %+v: %v", key, err)
-			}
-			if bikeOut.Builds == nil || len(bikeOut.Builds.Builds) == 0 {
-				t.Fatalf("bike %s returned no ranked builds", b.BikeQuery)
-			}
-			top := bikeOut.Builds.Builds[0]
-			seenStatus[top.Status] = true
+			seenStatus[row.Status] = true
 
-			assertNear(t, b.Size+"/"+b.ForkID+" sag", b.Fork.SagPct, top.Placement.Settings.SagPct, 1e-9)
-			assertNear(t, b.Size+"/"+b.ForkID+" A2C", b.Fork.A2cMm, top.Placement.Frameset.EffectiveA2cMm, 1e-9)
-			assertNear(t, b.Size+"/"+b.ForkID+" offset", b.Fork.OffsetMm, top.Placement.Frameset.ForkRakeMm, 1e-9)
-			assertNear(t, b.Size+"/"+b.ForkID+" trail", b.Handling.TrailMm, top.Placement.Summary.TrailMm, 1e-9)
-			assertNear(t, b.Size+"/"+b.ForkID+" BB drop", b.Handling.BbDropMm, top.Placement.Summary.LeveledBbDropMm, 1e-9)
-			assertNear(t, b.Size+"/"+b.ForkID+" rear center", b.Handling.RearCenterMm, top.Placement.Summary.RearCenterMm, 1e-9)
-			assertNear(t, b.Size+"/"+b.ForkID+" wheelbase", b.Handling.WheelbaseMm, top.Placement.Summary.WheelbaseMm, 1e-9)
+			assertNear(t, b.Size+"/"+b.ForkID+" sag", b.Fork.SagPct, row.Placement.Settings.SagPct, 1e-9)
+			assertNear(t, b.Size+"/"+b.ForkID+" A2C", b.Fork.A2cMm, row.Placement.Frameset.EffectiveA2cMm, 1e-9)
+			assertNear(t, b.Size+"/"+b.ForkID+" offset", b.Fork.OffsetMm, row.Placement.Frameset.ForkRakeMm, 1e-9)
+			assertNear(t, b.Size+"/"+b.ForkID+" trail", b.Handling.TrailMm, row.Placement.Summary.TrailMm, 1e-9)
+			assertNear(t, b.Size+"/"+b.ForkID+" BB drop", b.Handling.BbDropMm, row.Placement.Summary.LeveledBbDropMm, 1e-9)
+			assertNear(t, b.Size+"/"+b.ForkID+" rear center", b.Handling.RearCenterMm, row.Placement.Summary.RearCenterMm, 1e-9)
+			assertNear(t, b.Size+"/"+b.ForkID+" wheelbase", b.Handling.WheelbaseMm, row.Placement.Summary.WheelbaseMm, 1e-9)
 
-			wantPasses := top.Status == fit.StatusReached
+			wantPasses := row.Status == fit.StatusReached
 			if nominalPasses != wantPasses {
-				t.Errorf("%s/%s/%s (%s): coverage nominal pass = %t, bike top status = %q (want %t)",
-					b.FrameID, b.Size, b.ForkID, raw, nominalPasses, top.Status, wantPasses)
+				t.Errorf("%s/%s/%s (%s): coverage nominal pass = %t, compare status = %q (want %t)",
+					b.FrameID, b.Size, b.ForkID, raw, nominalPasses, row.Status, wantPasses)
 			}
 		}
 	}

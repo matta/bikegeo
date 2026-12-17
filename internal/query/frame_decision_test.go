@@ -358,36 +358,41 @@ func frameSizeCoverage(t *testing.T, brp pose.Point, frameID, size string, forkI
 
 // frameCockpits returns, for each catalog stem, the spacer stacks that put the
 // grip inside the fit oval on one frame size with fork at sag (empty for the
-// entry sag), the saddle at brp and the hands at the measured HandGrip. It goes
-// through bikegeo bike's ranked builds, not coverage.
+// entry sag), the saddle at brp and the hands at the measured HandGrip.
 func frameCockpits(t *testing.T, brp pose.Point, frameID, size, fork, sag string) map[[2]float64][]float64 {
 	t.Helper()
-	sagPct := document.Optional[float64]{}
+	q := query.StartCompare()
+	q.Build.Seatpost = "redshift_shockstop_pro"
+	q.Target.BRP = query.TargetPoint{XMm: brp.X(), YMm: brp.Y()}
 	if sag != "" {
 		pct, err := strconv.ParseFloat(sag, 64)
 		if err != nil {
 			t.Fatalf("sag %q: %v", sag, err)
 		}
-		sagPct = document.Some(pct)
+		q.Settings.SagPct = maps.Clone(q.Settings.SagPct)
+		q.Settings.SagPct[fork] = pct
 	}
-	// Builds that reach the fit rank first. Keeping every build is slow, since
-	// each is inserted in rank order.
-	const limit = 1000
-	result, err := querytest.MustResolveBike(t, frameCockpitsQuery(brp, frameID, size, fork, sagPct)).Evaluate(limit)
-	if err != nil {
-		t.Fatal(err)
+	parsed := querytest.MustResolveCompare(t, q)
+	i := slices.IndexFunc(parsed.Request.Frames, func(f compare.Frame) bool { return f.ID == frameID })
+	if i < 0 {
+		t.Fatalf("the catalog has no %s", frameID)
 	}
-	if n := len(result.Builds.Builds); n == 0 || n == limit && result.Builds.Builds[n-1].Status() == fit.StatusReached {
-		t.Fatalf("%s %s, %s: the first %d builds may leave out some that reach the fit", frameID, size, fork, n)
+	frame := parsed.Request.Frames[i]
+	frame.Sizes = slices.DeleteFunc(slices.Clone(frame.Sizes), func(s compare.Size) bool { return s.Name != size })
+	frame.Forks = slices.DeleteFunc(slices.Clone(frame.Forks), func(f compare.Fork) bool { return f.ID != fork })
+	if len(frame.Sizes) != 1 || len(frame.Forks) != 1 {
+		t.Fatalf("%s offers %d sizes matching %q and %d forks matching %q", frameID, len(frame.Sizes), size, len(frame.Forks), fork)
 	}
+	parsed.Request.Frames = []compare.Frame{frame}
 	cockpits := make(map[[2]float64][]float64)
-	for _, build := range result.Builds.Builds {
-		if build.Status() != fit.StatusReached {
-			continue
+	if err := compare.VisitSetups(parsed.Request, func(s *compare.Setup) {
+		if s.Status != fit.StatusReached {
+			return
 		}
-		settings := build.Placement().Settings
-		stem := [2]float64{settings.StemLengthMm, float64(settings.StemAngleDeg)}
-		cockpits[stem] = append(cockpits[stem], settings.SpacersMm)
+		stem := [2]float64{s.StemLengthMm, float64(s.StemAngleDeg)}
+		cockpits[stem] = append(cockpits[stem], s.SpacersMm)
+	}); err != nil {
+		t.Fatal(err)
 	}
 	label := fork + " at its entry sag"
 	if sag != "" {
@@ -398,23 +403,6 @@ func frameCockpits(t *testing.T, brp pose.Point, frameID, size, fork, sag string
 		t.Logf("%s %s, %s: %.0f mm %+.0f° stem with %.0f to %.0f mm of spacers", frameID, size, label, stem[0], stem[1], spacers[0], spacers[len(spacers)-1])
 	}
 	return cockpits
-}
-
-// frameCockpitsQuery is frameCockpits' bike query, the starting query with
-// the frame, fork, seatpost and BRP target replaced, which leaves the HandGrip
-// target, the stem, and the spacers that ranking ignores. An unset sag leaves
-// the fork at its entry sag.
-func frameCockpitsQuery(brp pose.Point, frameID, size, fork string, sag document.Optional[float64]) query.Bike {
-	q := query.StartBike()
-	q.Frame = frameID
-	q.Size = size
-	q.Build.Fork = fork
-	q.Build.Seatpost = "redshift_shockstop_pro"
-	q.Target.BRP = document.Some(query.TargetPoint{XMm: brp.X(), YMm: brp.Y()})
-	if pct, ok := sag.Get(); ok {
-		q.Settings.SagPct = map[string]float64{fork: pct}
-	}
-	return q
 }
 
 // countCockpits returns how many stem and spacer stacks pass.
