@@ -15,6 +15,7 @@ import (
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/clause"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/datafile"
 	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/query"
@@ -742,5 +743,45 @@ func TestParseCompareOpenForkChoice(t *testing.T) {
 	}
 	if forks != wantForks {
 		t.Errorf("catalog frames carry %d fork variants, want %d", forks, wantForks)
+	}
+}
+
+func TestEstimatedInsertionAssumptionReportedPerFrameSize(t *testing.T) {
+	hasInsertionAssumption := func(inputs []datafile.Assumption, frameID string) bool {
+		for _, a := range inputs {
+			if a.PartID == frameID && a.Field == "max_post_insertion_mm" {
+				return true
+			}
+		}
+		return false
+	}
+	cases := []struct {
+		name     string
+		row      bikeRow
+		wantNote bool
+	}{
+		{"undeclared insertion (Surly Krampus XL)", bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20}, true},
+		{"published insertion (Otso Fenrir L)", bikeRow{"otso-fenrir-stainless", "L", "sid_d1_110", 15}, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, _, row := selectRow(t, query.StartCompare(), tc.row)
+			gotCompare := hasInsertionAssumption(c.RowAssumptions(row), tc.row.frame)
+			if gotCompare != tc.wantNote {
+				t.Errorf("RowAssumptions has max_post_insertion_mm = %v, want %v", gotCompare, tc.wantNote)
+			}
+			bikeQ, err := c.BikeForRow(row)
+			if err != nil {
+				t.Fatalf("BikeForRow: %v", err)
+			}
+			bikeRes, err := querytest.MustResolveBike(t, bikeQ).Evaluate()
+			if err != nil {
+				t.Fatalf("Evaluate: %v", err)
+			}
+			gotBike := hasInsertionAssumption(bikeRes.AssumedInputs, tc.row.frame)
+			if gotBike != tc.wantNote {
+				t.Errorf("BikeResult.AssumedInputs has max_post_insertion_mm = %v, want %v", gotBike, tc.wantNote)
+			}
+		})
 	}
 }

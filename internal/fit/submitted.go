@@ -281,6 +281,17 @@ func (f SubmittedFit) GripMiss() (pose.Vector, bool) {
 	return f.gripMiss, true
 }
 
+// GripMissDistanceMm returns the Euclidean distance in millimeters between
+// GripTarget and the placed HandGrip, and true when a HandGrip target is
+// active.
+func (f SubmittedFit) GripMissDistanceMm() (float64, bool) {
+	f.requireValid()
+	if !f.hasGrip {
+		return 0, false
+	}
+	return f.gripMiss.Norm(), true
+}
+
 func rearMatchesFitted(subSeated *assembly.SeatedFrameset, fitted RearSetup) bool {
 	return math.Abs(subSeated.Seatpost().Insertion().Value-fitted.seated.Seatpost().Insertion().Value) <= rearMatchTol &&
 		math.Abs(subSeated.RailHead().RailOffset().Value-fitted.seated.RailHead().RailOffset().Value) <= rearMatchTol &&

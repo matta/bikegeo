@@ -143,9 +143,22 @@ func TestVisitedCockpitsEqualTheirPlacedBuilds(t *testing.T) {
 					t.Fatalf("PlaceCockpit: %v", err)
 				}
 				if placed.Status() != c.Status || placed.GripMissRatio() != c.GripMissRatio ||
+					placed.GripMissDistanceMm() != c.GripMissDistanceMm ||
+					placed.Placement().Summary.BrpToGripDistMm != c.BrpToGripDistMm ||
+					placed.Placement().Summary.SitBonesToGripRiseMm != c.SitBonesToGripRiseMm ||
 					placed.Placement().Settings.SpacersMm != c.SpacersMm || placed.StemID() != c.Stem.ID {
-					t.Errorf("%v mm %s: cockpit (%s, R=%v) differs from its placed build (%s, R=%v, stem %q)",
-						c.SpacersMm, c.Stem.ID, c.Status, c.GripMissRatio, placed.Status(), placed.GripMissRatio(), placed.StemID())
+					t.Errorf("%v mm %s: cockpit (%s, R=%v, dist=%v, brp-grip=%v, rise=%v) differs from its placed build (%s, R=%v, dist=%v, brp-grip=%v, rise=%v, stem %q)",
+						c.SpacersMm, c.Stem.ID, c.Status, c.GripMissRatio, c.GripMissDistanceMm, c.BrpToGripDistMm, c.SitBonesToGripRiseMm,
+						placed.Status(), placed.GripMissRatio(), placed.GripMissDistanceMm(), placed.Placement().Summary.BrpToGripDistMm, placed.Placement().Summary.SitBonesToGripRiseMm, placed.StemID())
+				}
+				if placed.RailRoom() != tc.rear.RailRoom() || placed.InsertionRoom() != tc.rear.InsertionRoom() {
+					t.Errorf("build joint rooms (%+v, %+v) differ from rear (%+v, %+v)",
+						placed.RailRoom(), placed.InsertionRoom(), tc.rear.RailRoom(), tc.rear.InsertionRoom())
+				}
+				gotSaddle, gotHas := placed.SaddleRoom()
+				wantSaddle, wantHas := tc.rear.SaddleRoom()
+				if gotHas != wantHas || gotSaddle != wantSaddle {
+					t.Errorf("build SaddleRoom = (%+v, %v), want (%+v, %v)", gotSaddle, gotHas, wantSaddle, wantHas)
 				}
 			}
 		})
@@ -193,5 +206,49 @@ func TestVisitCockpitsRejectsInvalidInput(t *testing.T) {
 		if visited, err := visit(assembly.FixedHands(dynPt(460, 740)), front); err == nil || visited != 0 {
 			t.Errorf("%s: got (%d visited, %v), want (0, error)", tc.name, visited, err)
 		}
+	}
+}
+
+func TestSubmittedFitGripMissDistance(t *testing.T) {
+	fx := newFixture(t, 20)
+	seated, err := fx.rear.Clamp(180, 0)
+	if err != nil {
+		t.Fatalf("Clamp: %v", err)
+	}
+	buildObj, err := seated.AttachFront(10, fx.stems[0].Part, fx.handlebar)
+	if err != nil {
+		t.Fatalf("AttachFront: %v", err)
+	}
+	brp := seated.DynamicSaddle().BRP.Origin()
+	grip := buildObj.DynamicHandlebar().HandGrip.Origin()
+	targetGrip := dynPt(grip.X()+3, grip.Y()+4)
+
+	withGrip, err := assembly.NewFitTarget(nil, &targetGrip, assembly.HandsFixed)
+	if err != nil {
+		t.Fatalf("NewFitTarget(grip): %v", err)
+	}
+	subGrip, err := fit.EvaluateSubmitted(buildObj, withGrip, standardOval(), nil)
+	if err != nil {
+		t.Fatalf("EvaluateSubmitted(grip): %v", err)
+	}
+	dist, ok := subGrip.GripMissDistanceMm()
+	if !ok || math.Abs(dist-5) > 1e-9 {
+		t.Errorf("GripMissDistanceMm = (%v, %v), want (5, true)", dist, ok)
+	}
+
+	brpOnly, err := assembly.NewFitTarget(&brp, nil, assembly.HandsNone)
+	if err != nil {
+		t.Fatalf("NewFitTarget(brp): %v", err)
+	}
+	fittedRear, err := fit.FitRear(fx.rear, brp)
+	if err != nil {
+		t.Fatalf("FitRear: %v", err)
+	}
+	subBRP, err := fit.EvaluateSubmitted(buildObj, brpOnly, standardOval(), &fittedRear)
+	if err != nil {
+		t.Fatalf("EvaluateSubmitted(brp): %v", err)
+	}
+	if dist, ok := subBRP.GripMissDistanceMm(); ok || dist != 0 {
+		t.Errorf("BRP-only GripMissDistanceMm = (%v, %v), want (0, false)", dist, ok)
 	}
 }

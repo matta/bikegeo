@@ -134,6 +134,42 @@ const (
 	RearHeightOutOfRange
 )
 
+// RailRoom is how far the saddle can still slide along its rails from the
+// placed offset, in millimeters.
+type RailRoom struct {
+	ForwardMm float64
+	BackMm    float64
+}
+
+// MinMm returns the smaller of forward and back rail room.
+func (r RailRoom) MinMm() float64 {
+	return min(r.ForwardMm, r.BackMm)
+}
+
+// InsertionRoom is how far the seatpost can still move deeper or shallower in
+// the seat tube from the placed insertion, in millimeters.
+type InsertionRoom struct {
+	DeeperMm    float64
+	ShallowerMm float64
+}
+
+// MinMm returns the smaller of deeper and shallower insertion room.
+func (r InsertionRoom) MinMm() float64 {
+	return min(r.DeeperMm, r.ShallowerMm)
+}
+
+// SaddleRoom is how far BRP can still move forward or back along the target
+// BRP-height circle about BB from the placed BRP, in degrees.
+type SaddleRoom struct {
+	ForwardDeg pose.Deg
+	BackDeg    pose.Deg
+}
+
+// MinDeg returns the smaller of forward and back saddle room.
+func (r SaddleRoom) MinDeg() pose.Deg {
+	return min(r.ForwardDeg, r.BackDeg)
+}
+
 // RearFit is a rear cockpit fitted to a BRP target. Construct it with
 // RearCockpitDoF.FitToBRP.
 type RearFit struct {
@@ -149,6 +185,10 @@ type RearFit struct {
 	// HeightMissMm, on RearHeightOutOfRange, is the target BRP height minus the
 	// placed one.
 	HeightMissMm float64
+	// SaddleRoom, on RearExact and RearLimit, is how far BRP can still move
+	// forward or back along the target BRP-height circle from the placed BRP.
+	// It is unset on RearHeightOutOfRange.
+	SaddleRoom SaddleRoom
 }
 
 // FitToBRP places the saddle for target in polar coordinates about BB, so a
@@ -180,7 +220,12 @@ func (d *RearCockpitDoF) FitToBRP(target pose.Point) (RearFit, error) {
 		return RearFit{}, err
 	}
 	placed := seated.dynSaddle.BRP.Origin()
-	fitted := RearFit{Seated: seated, Outcome: sheetFit.outcome, LimitedBy: sheetFit.limited}
+	fitted := RearFit{
+		Seated:     seated,
+		Outcome:    sheetFit.outcome,
+		LimitedBy:  sheetFit.limited,
+		SaddleRoom: sheetFit.saddleRoom,
+	}
 	targetPolar, placedPolar := bounds.NewBRPPolar(target), bounds.NewBRPPolar(placed)
 	switch sheetFit.outcome {
 	case RearExact:
@@ -195,19 +240,37 @@ func (d *RearCockpitDoF) FitToBRP(target pose.Point) (RearFit, error) {
 	return fitted, nil
 }
 
+// saddleRoomRoundoffDeg clamps tiny negative round-off when a placed BRP sits
+// right on a boundary of the reachable parallelogram without hiding a real
+// negative discrepancy.
+const saddleRoomRoundoffDeg pose.Deg = 1e-6
+
+func saddleRoomFromReach(angles BRPAngleRange) (SaddleRoom, error) {
+	forward := -angles.FrontDelta
+	back := angles.RearDelta
+	if forward < -saddleRoomRoundoffDeg || back < -saddleRoomRoundoffDeg {
+		return SaddleRoom{}, fmt.Errorf("placed BRP lies outside its reachable arc (%v° to %v°)", angles.FrontDelta, angles.RearDelta)
+	}
+	if forward < 0 {
+		forward = 0
+	}
+	if back < 0 {
+		back = 0
+	}
+	return SaddleRoom{ForwardDeg: forward, BackDeg: back}, nil
+}
+
 // sheetFit is where fitSheetToBRP places a landmark on a Planar2DoF.
 type sheetFit struct {
 	valA, valB float64
 	outcome    RearOutcome
 	limited    []bounds.InputField
+	saddleRoom SaddleRoom
 }
 
 // fitSheetToBRP places sheet's landmark for target as FitToBRP describes,
 // with BB at its world's origin.
 func fitSheetToBRP(sheet Planar2DoF, target pose.Point) (sheetFit, error) {
-	if valA, valB, ok := SolvePlanar2DoF(sheet, target); ok {
-		return sheetFit{valA: valA, valB: valB, outcome: RearExact}, nil
-	}
 	corners := sheet.Corners()
 	for _, corner := range corners {
 		if !isFinitePoint(corner) {
@@ -215,6 +278,21 @@ func fitSheetToBRP(sheet Planar2DoF, target pose.Point) (sheetFit, error) {
 		}
 	}
 	bb := bounds.WorldOriginPose(target.CoordinateSystem(), 0).Origin()
+	if valA, valB, ok := SolvePlanar2DoF(sheet, target); ok {
+		placedPolar := bounds.NewBRPPolar(sheet.pointAt(valA, valB))
+		reach, err := IntersectBRPCircle(bb, placedPolar.HeightMm, placedPolar.Heading, corners)
+		if err != nil {
+			return sheetFit{}, err
+		}
+		if !reach.InRange {
+			return sheetFit{}, fmt.Errorf("placed BRP height %v mm missed the saddle region", placedPolar.HeightMm)
+		}
+		room, err := saddleRoomFromReach(reach.BRPAngleRange)
+		if err != nil {
+			return sheetFit{}, err
+		}
+		return sheetFit{valA: valA, valB: valB, outcome: RearExact, saddleRoom: room}, nil
+	}
 	polar := bounds.NewBRPPolar(target)
 	reach, err := IntersectBRPCircle(bb, polar.HeightMm, polar.Heading, corners)
 	if err != nil {
@@ -222,11 +300,18 @@ func fitSheetToBRP(sheet Planar2DoF, target pose.Point) (sheetFit, error) {
 	}
 	outcome := RearHeightOutOfRange
 	var placed pose.Point
+	var room SaddleRoom
 	if reach.InRange {
 		outcome = RearLimit
+		span := reach.RearDelta - reach.FrontDelta
+		if span < 0 {
+			return sheetFit{}, fmt.Errorf("invalid reachable BRP arc (%v° to %v°)", reach.FrontDelta, reach.RearDelta)
+		}
 		end := reach.FrontDelta
+		room = SaddleRoom{ForwardDeg: 0, BackDeg: span}
 		if math.Abs(float64(reach.RearDelta.Wrapped())) < math.Abs(float64(end.Wrapped())) {
 			end = reach.RearDelta
+			room = SaddleRoom{ForwardDeg: span, BackDeg: 0}
 		}
 		placed = bounds.BRPPolar{HeightMm: polar.HeightMm, Heading: polar.Heading.Turn(end)}.Point()
 	} else {
@@ -236,7 +321,7 @@ func fitSheetToBRP(sheet Planar2DoF, target pose.Point) (sheetFit, error) {
 	if !ok {
 		return sheetFit{}, fmt.Errorf("saddle fitting could not place BRP at (%v, %v) mm", placed.X(), placed.Y())
 	}
-	return sheetFit{valA: valA, valB: valB, outcome: outcome, limited: limited}, nil
+	return sheetFit{valA: valA, valB: valB, outcome: outcome, limited: limited, saddleRoom: room}, nil
 }
 
 // SeatedFrameset is an immutable frameset with its seatpost and rail-clamp head
@@ -303,6 +388,36 @@ func (s *SeatedFrameset) DynamicSeatpost() parts.SeatpostPlacement {
 func (s *SeatedFrameset) DynamicSaddle() parts.SaddlePlacement {
 	s.requireValid()
 	return s.dynSaddle
+}
+
+// RailRoom returns how far the saddle can still slide along its rails from the
+// clamped offset.
+func (s *SeatedFrameset) RailRoom() RailRoom {
+	s.requireValid()
+	rail := s.railHead.RailOffset()
+	return RailRoom{ForwardMm: rail.Max - rail.Value, BackMm: rail.Value - rail.Min}
+}
+
+// InsertionRoom returns how far the seatpost can still slide deeper or
+// shallower from the clamped insertion.
+func (s *SeatedFrameset) InsertionRoom() InsertionRoom {
+	s.requireValid()
+	ins := s.seatpost.Insertion()
+	return InsertionRoom{DeeperMm: ins.Max - ins.Value, ShallowerMm: ins.Value - ins.Min}
+}
+
+// DynamicSeatAxisToPostTopMm returns the axial distance from BB along the seat
+// tube axis to the top of the exposed seatpost shaft in DynamicWorld.
+func (s *SeatedFrameset) DynamicSeatAxisToPostTopMm() float64 {
+	s.requireValid()
+	return SeatAxisToPostTopMm(s.dynFrameset.SeatAxis.Origin(), s.dynSeatpost.ShaftTop.Origin())
+}
+
+// DynamicBRPHeightMm returns the radial distance from BB to the saddle BRP in
+// DynamicWorld.
+func (s *SeatedFrameset) DynamicBRPHeightMm() float64 {
+	s.requireValid()
+	return BRPHeightMm(s.dynFrameset.BB.Origin(), s.dynSaddle.BRP.Origin())
 }
 
 // AttachFront mounts spacers, stem, and handlebar onto s's steerer port,
@@ -539,17 +654,7 @@ type BuildBounds struct {
 
 // BuildSummary holds derived geometric readouts computed from a Placement.
 type BuildSummary struct {
-	PitchDeg             pose.Deg
-	LeveledHeadTubeDeg   pose.Deg
-	LeveledSeatTubeDeg   pose.Deg
-	WheelbaseMm          float64
-	TrailMm              float64
-	RearCenterMm         float64
-	RcWbRatioPct         float64
-	LeveledBbDropMm      float64
-	LeveledReachMm       float64
-	LeveledStackMm       float64
-	EttMm                float64
+	FramesetSummary
 	SeatAxisToPostTopMm  float64
 	BRPHeightMm          float64
 	BrpToGripDistMm      float64
@@ -558,17 +663,7 @@ type BuildSummary struct {
 
 func summarizePlacement(p Placement) BuildSummary {
 	return BuildSummary{
-		PitchDeg:             p.Frameset.PitchDeg(),
-		LeveledHeadTubeDeg:   p.Frameset.LeveledHeadTubeAngleDeg(),
-		LeveledSeatTubeDeg:   p.Frameset.LeveledSeatTubeAngleDeg(),
-		WheelbaseMm:          p.Frameset.WheelbaseMm(),
-		TrailMm:              p.Frameset.TrailMm(),
-		RearCenterMm:         p.Frameset.RearCenterMm(),
-		RcWbRatioPct:         p.Frameset.RcWbRatioPct(),
-		LeveledBbDropMm:      p.Frameset.LeveledBbDropMm(),
-		LeveledReachMm:       p.Frameset.LeveledReachMm(),
-		LeveledStackMm:       p.Frameset.LeveledStackMm(),
-		EttMm:                p.Frameset.EttMm(),
+		FramesetSummary:      p.Frameset.Summary(),
 		SeatAxisToPostTopMm:  p.SeatAxisToPostTopMm(),
 		BRPHeightMm:          p.BRPHeightMm(),
 		BrpToGripDistMm:      p.BrpToGripDistMm(),
@@ -593,25 +688,49 @@ type Placement struct {
 }
 
 // SeatAxisToPostTopMm returns the axial distance from BB along the seat tube
+// axis to the top of the exposed seatpost shaft (shaftTop).
+func SeatAxisToPostTopMm(seatAxis, shaftTop pose.Point) float64 {
+	return seatAxis.DistanceTo(shaftTop)
+}
+
+// BRPHeightMm returns the radial distance from BB to the saddle BRP.
+func BRPHeightMm(bb, brp pose.Point) float64 {
+	return bb.DistanceTo(brp)
+}
+
+// BrpToGripDistMm returns the sagittal Euclidean distance from saddle BRP to
+// HandGrip (the cockpit reach-distance reference anchor).
+func BrpToGripDistMm(brp, handGrip pose.Point) float64 {
+	return brp.DistanceTo(handGrip)
+}
+
+// SitBonesToGripRiseMm returns the vertical rise of HandGrip above SitBones.
+// Measured from SitBones rather than BRP so rider-fit cockpit elevation carries
+// consistently across saddles through the sit-bone contact point.
+func SitBonesToGripRiseMm(sitBones, handGrip pose.Point) float64 {
+	return sitBones.VerticalOffsetTo(handGrip)
+}
+
+// SeatAxisToPostTopMm returns the axial distance from BB along the seat tube
 // axis to the top of the exposed seatpost shaft (ShaftTop).
 func (b Placement) SeatAxisToPostTopMm() float64 {
-	return b.Frameset.SeatAxis.Origin().DistanceTo(b.Seatpost.ShaftTop.Origin())
+	return SeatAxisToPostTopMm(b.Frameset.SeatAxis.Origin(), b.Seatpost.ShaftTop.Origin())
 }
 
 // BRPHeightMm returns the radial distance from BB to the saddle BRP (|BRP - BB|).
 func (b Placement) BRPHeightMm() float64 {
-	return b.Frameset.BB.Origin().DistanceTo(b.Saddle.BRP.Origin())
+	return BRPHeightMm(b.Frameset.BB.Origin(), b.Saddle.BRP.Origin())
 }
 
 // BrpToGripDistMm returns the sagittal Euclidean distance from saddle BRP to HandGrip
 // (the cockpit reach-distance reference anchor).
 func (b Placement) BrpToGripDistMm() float64 {
-	return b.Saddle.BRP.Origin().DistanceTo(b.Handlebar.HandGrip.Origin())
+	return BrpToGripDistMm(b.Saddle.BRP.Origin(), b.Handlebar.HandGrip.Origin())
 }
 
 // SitBonesToGripRiseMm returns the vertical rise of HandGrip above SitBones.
 // Measured from SitBones rather than BRP so rider-fit cockpit elevation carries
 // consistently across saddles through the sit-bone contact point.
 func (b Placement) SitBonesToGripRiseMm() float64 {
-	return b.Saddle.SitBones.Origin().VerticalOffsetTo(b.Handlebar.HandGrip.Origin())
+	return SitBonesToGripRiseMm(b.Saddle.SitBones.Origin(), b.Handlebar.HandGrip.Origin())
 }

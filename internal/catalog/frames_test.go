@@ -175,6 +175,36 @@ func TestFrameStructure(t *testing.T) {
 	}
 }
 
+func TestFrameSizeEstimatedInsertionAssumptions(t *testing.T) {
+	var undeclared, published int
+	for _, f := range catalog.Frames() {
+		for _, sz := range f.Sizes {
+			assumptions := sz.Assumptions()
+			byLookup := catalog.FrameSizeAssumptions(f.ID, sz.Name)
+			if len(assumptions) != len(byLookup) {
+				t.Fatalf("%s %s: FrameSizeAssumptions returned %d, size.Assumptions() returned %d", f.ID, sz.Name, len(byLookup), len(assumptions))
+			}
+			if sz.ChartDims.MaxPostInsertionMm == 0 {
+				undeclared++
+				if len(assumptions) != 1 || assumptions[0].PartID != f.ID || assumptions[0].Field != "max_post_insertion_mm" || assumptions[0].Source == "" || assumptions[0].Note == "" {
+					t.Errorf("%s %s (undeclared max_post_insertion_mm): assumptions = %+v, want one max_post_insertion_mm assumption", f.ID, sz.Name, assumptions)
+				}
+			} else {
+				published++
+				if len(assumptions) != 0 {
+					t.Errorf("%s %s (published max_post_insertion_mm): assumptions = %+v, want none", f.ID, sz.Name, assumptions)
+				}
+			}
+		}
+	}
+	if undeclared == 0 || published == 0 {
+		t.Fatalf("expected both undeclared and published sizes, got undeclared=%d published=%d", undeclared, published)
+	}
+	if got := catalog.FrameSizeAssumptions("no-such-frame", "L"); len(got) != 0 {
+		t.Errorf("unknown frame assumptions = %+v, want empty", got)
+	}
+}
+
 // TestFrameProblemsCatchMistakes shows frameProblems catches each mistake.
 func TestFrameProblemsCatchMistakes(t *testing.T) {
 	for _, tc := range []struct {

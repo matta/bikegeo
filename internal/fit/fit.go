@@ -169,7 +169,9 @@ type RearSetup struct {
 	hasBRP    bool
 	brpTarget pose.Point
 	rearMiss
-	limitedBy []bounds.InputField
+	limitedBy     []bounds.InputField
+	saddleRoom    assembly.SaddleRoom
+	hasSaddleRoom bool
 }
 
 // rearMiss is how a rear fit missed its BRP target: a status, with the angle
@@ -204,12 +206,19 @@ func FitRear(rear *assembly.RearCockpitDoF, brpTarget pose.Point) (RearSetup, er
 	if (miss.rearStatus == StatusReached) != (len(fitted.LimitedBy) == 0) {
 		panic("fit: rear fit limits disagree with its outcome")
 	}
+	hasSaddleRoom := fitted.Outcome != assembly.RearHeightOutOfRange
+	if hasSaddleRoom && (!isFinite(float64(fitted.SaddleRoom.ForwardDeg)) || !isFinite(float64(fitted.SaddleRoom.BackDeg)) ||
+		fitted.SaddleRoom.ForwardDeg < 0 || fitted.SaddleRoom.BackDeg < 0) {
+		return RearSetup{}, fmt.Errorf("rear saddle room is invalid (%v° forward, %v° back)", fitted.SaddleRoom.ForwardDeg, fitted.SaddleRoom.BackDeg)
+	}
 	return RearSetup{
-		seated:    fitted.Seated,
-		hasBRP:    true,
-		brpTarget: brpTarget,
-		rearMiss:  miss,
-		limitedBy: slices.Clone(fitted.LimitedBy),
+		seated:        fitted.Seated,
+		hasBRP:        true,
+		brpTarget:     brpTarget,
+		rearMiss:      miss,
+		limitedBy:     slices.Clone(fitted.LimitedBy),
+		saddleRoom:    fitted.SaddleRoom,
+		hasSaddleRoom: hasSaddleRoom,
 	}, nil
 }
 
@@ -286,6 +295,31 @@ func (r RearSetup) LimitedBy() []bounds.InputField {
 	return slices.Clone(r.limitedBy)
 }
 
+// RailRoom returns how far the saddle can still slide forward or back along
+// its rails from the placed offset.
+func (r RearSetup) RailRoom() assembly.RailRoom {
+	r.requireValid()
+	return r.seated.RailRoom()
+}
+
+// InsertionRoom returns how far the seatpost can still move deeper or
+// shallower from the placed insertion.
+func (r RearSetup) InsertionRoom() assembly.InsertionRoom {
+	r.requireValid()
+	return r.seated.InsertionRoom()
+}
+
+// SaddleRoom returns how far BRP can still move forward or back along the
+// target BRP-height circle from the placed BRP, and true when r was fitted to
+// a reachable BRP height (StatusReached or StatusRearLimit).
+func (r RearSetup) SaddleRoom() (assembly.SaddleRoom, bool) {
+	r.requireValid()
+	if !r.hasSaddleRoom {
+		return assembly.SaddleRoom{}, false
+	}
+	return r.saddleRoom, true
+}
+
 // GripTarget returns the HandGrip target hands gives for r's placed saddle,
 // in DynamicWorld, or an input error when it is not finite. Panics if hands is
 // nil or its target is not in DynamicWorld.
@@ -355,6 +389,10 @@ type Build struct {
 	hasBRP    bool
 	brpTarget pose.Point
 	rearMiss
+	railRoom      assembly.RailRoom
+	insertionRoom assembly.InsertionRoom
+	saddleRoom    assembly.SaddleRoom
+	hasSaddleRoom bool
 }
 
 func newBuild(
@@ -396,6 +434,9 @@ func newBuild(
 	default:
 		panic(fmt.Sprintf("fit: invalid Status %q", status))
 	}
+	if rear.hasSaddleRoom != (rear.hasBRP && status != StatusHeightOutOfRange) {
+		panic("fit: rear saddle room disagrees with status")
+	}
 	return Build{
 		valid:         true,
 		status:        status,
@@ -407,6 +448,10 @@ func newBuild(
 		hasBRP:        rear.hasBRP,
 		brpTarget:     rear.brpTarget,
 		rearMiss:      rear.rearMiss,
+		railRoom:      rear.RailRoom(),
+		insertionRoom: rear.InsertionRoom(),
+		saddleRoom:    rear.saddleRoom,
+		hasSaddleRoom: rear.hasSaddleRoom,
 	}
 }
 
@@ -443,6 +488,13 @@ func (b Build) GripTarget() pose.Point {
 func (b Build) GripMiss() pose.Vector {
 	b.requireValid()
 	return b.gripMiss
+}
+
+// GripMissDistanceMm returns the Euclidean distance in millimeters between
+// GripTarget and the placed HandGrip.
+func (b Build) GripMissDistanceMm() float64 {
+	b.requireValid()
+	return b.gripMiss.Norm()
 }
 
 // GripMissRatio returns how far b's HandGrip lies from its target, divided by
@@ -490,6 +542,31 @@ func (b Build) BRPAngleMiss() (pose.Deg, bool) {
 func (b Build) BRPHeightMiss() (float64, bool) {
 	b.requireValid()
 	return b.heightMiss()
+}
+
+// RailRoom returns how far the saddle can still slide forward or back along
+// its rails from the placed offset.
+func (b Build) RailRoom() assembly.RailRoom {
+	b.requireValid()
+	return b.railRoom
+}
+
+// InsertionRoom returns how far the seatpost can still move deeper or
+// shallower from the placed insertion.
+func (b Build) InsertionRoom() assembly.InsertionRoom {
+	b.requireValid()
+	return b.insertionRoom
+}
+
+// SaddleRoom returns how far BRP can still move forward or back along the
+// target BRP-height circle from the placed BRP, and true when b has an active
+// BRP target whose height is reachable.
+func (b Build) SaddleRoom() (assembly.SaddleRoom, bool) {
+	b.requireValid()
+	if !b.hasSaddleRoom {
+		return assembly.SaddleRoom{}, false
+	}
+	return b.saddleRoom, true
 }
 
 // StemID reports the offered stem identity, if the build was enumerated.
@@ -542,7 +619,12 @@ func (r RearSetup) AttachAndEvaluate(
 		return Build{}, fmt.Errorf("build fit metric is not finite")
 	}
 	status := classifyStatus(r.rearStatus, gripMissRatio)
-	return newBuild(r, status, buildObj.Place(bounds.Dynamic), effectiveGrip, gripMiss, gripMissRatio), nil
+	placement := buildObj.Place(bounds.Dynamic)
+	// HandGrip's summary figures come from HandGripLine so PlaceCockpit agrees
+	// exactly with VisitCockpits.
+	placement.Summary.BrpToGripDistMm = assembly.BrpToGripDistMm(placement.Saddle.BRP.Origin(), placedGrip)
+	placement.Summary.SitBonesToGripRiseMm = assembly.SitBonesToGripRiseMm(placement.Saddle.SitBones.Origin(), placedGrip)
+	return newBuild(r, status, placement, effectiveGrip, gripMiss, gripMissRatio), nil
 }
 
 // classifyStatus classifies a build by its rear first: a missed BRP target is

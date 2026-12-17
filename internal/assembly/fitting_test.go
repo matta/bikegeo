@@ -524,7 +524,189 @@ func TestRearCockpitPlanar2DoFProbesMidpointAndZeroPlay(t *testing.T) {
 				assertNear(t, "zero-play clamped rail", fitted.Seated.RailHead().RailOffset().Value, 0, 0)
 				bb := dynPt(0, 0)
 				assertNear(t, "zero-play BRP height", bb.DistanceTo(fitted.Seated.DynamicSaddle().BRP.Origin()), bb.DistanceTo(offAxisTarget), 1e-6)
+				if fitted.SaddleRoom.ForwardDeg != 0 || fitted.SaddleRoom.BackDeg != 0 || fitted.SaddleRoom.MinDeg() != 0 {
+					t.Errorf("zero-play off-axis saddle room = %+v, want all 0", fitted.SaddleRoom)
+				}
 			}
 		})
 	}
+}
+
+func TestBBHeightAndFramesetSummary(t *testing.T) {
+	setup := fenrirFittingSetup()
+	fs, post, saddle, stem, bar, err := setupToParts(setup)
+	if err != nil {
+		t.Fatalf("setupToParts: %v", err)
+	}
+	rear, err := assembly.OpenRearCockpit(fs, post, saddle, setup.Saddle.RailPitchDeg)
+	if err != nil {
+		t.Fatalf("OpenRearCockpit: %v", err)
+	}
+	seated, err := rear.Clamp(180, 0)
+	if err != nil {
+		t.Fatalf("Clamp: %v", err)
+	}
+	build, err := seated.AttachFront(10, stem, bar)
+	if err != nil {
+		t.Fatalf("AttachFront: %v", err)
+	}
+	dyn := build.Place(bounds.Dynamic)
+	wantBBHeight := dyn.Frameset.WheelRadiusMm - dyn.Frameset.LeveledBbDropMm()
+	assertNear(t, "BBHeightMm vs wheel radius - drop", dyn.Frameset.BBHeightMm(), wantBBHeight, 1e-12)
+	if dyn.Summary.BBHeightMm != dyn.Frameset.BBHeightMm() {
+		t.Errorf("Summary.BBHeightMm = %v, want %v", dyn.Summary.BBHeightMm, dyn.Frameset.BBHeightMm())
+	}
+	if dyn.Summary.FramesetSummary != dyn.Frameset.Summary() {
+		t.Errorf("Summary.FramesetSummary = %+v, want %+v", dyn.Summary.FramesetSummary, dyn.Frameset.Summary())
+	}
+	if dyn.Summary.SeatAxisToPostTopMm != seated.DynamicSeatAxisToPostTopMm() {
+		t.Errorf("Summary.SeatAxisToPostTopMm = %v, want %v", dyn.Summary.SeatAxisToPostTopMm, seated.DynamicSeatAxisToPostTopMm())
+	}
+	if dyn.Summary.BRPHeightMm != seated.DynamicBRPHeightMm() {
+		t.Errorf("Summary.BRPHeightMm = %v, want %v", dyn.Summary.BRPHeightMm, seated.DynamicBRPHeightMm())
+	}
+}
+
+func TestRearAdjustmentRoom(t *testing.T) {
+	setup := fenrirFittingSetup()
+	fs, post, saddle, _, _, err := setupToParts(setup)
+	if err != nil {
+		t.Fatalf("setupToParts: %v", err)
+	}
+	rear, err := assembly.OpenRearCockpit(fs, post, saddle, setup.Saddle.RailPitchDeg)
+	if err != nil {
+		t.Fatalf("OpenRearCockpit: %v", err)
+	}
+	sheet := rear.Planar2DoF()
+	insRange := sheet.AxisA.Range
+	railRange := sheet.AxisB.Range
+
+	t.Run("rail and insertion room at interior and bounds", func(t *testing.T) {
+		midIns := insRange.Min() + 25
+		midRail := railRange.Min() + 6
+		seated, err := rear.Clamp(midIns, midRail)
+		if err != nil {
+			t.Fatalf("Clamp interior: %v", err)
+		}
+		rail := seated.RailRoom()
+		assertNear(t, "rail forward", rail.ForwardMm, railRange.Max()-midRail, 1e-12)
+		assertNear(t, "rail back", rail.BackMm, midRail-railRange.Min(), 1e-12)
+		assertNear(t, "rail min", rail.MinMm(), min(railRange.Max()-midRail, midRail-railRange.Min()), 1e-12)
+
+		ins := seated.InsertionRoom()
+		assertNear(t, "insertion deeper", ins.DeeperMm, insRange.Max()-midIns, 1e-12)
+		assertNear(t, "insertion shallower", ins.ShallowerMm, midIns-insRange.Min(), 1e-12)
+		assertNear(t, "insertion min", ins.MinMm(), min(insRange.Max()-midIns, midIns-insRange.Min()), 1e-12)
+
+		atMax, err := rear.Clamp(insRange.Max(), railRange.Max())
+		if err != nil {
+			t.Fatalf("Clamp max: %v", err)
+		}
+		if r := atMax.RailRoom(); r.ForwardMm != 0 || r.BackMm != railRange.Max()-railRange.Min() || r.MinMm() != 0 {
+			t.Errorf("rail room at max = %+v", r)
+		}
+		if i := atMax.InsertionRoom(); i.DeeperMm != 0 || i.ShallowerMm != insRange.Max()-insRange.Min() || i.MinMm() != 0 {
+			t.Errorf("insertion room at max = %+v", i)
+		}
+
+		atMin, err := rear.Clamp(insRange.Min(), railRange.Min())
+		if err != nil {
+			t.Fatalf("Clamp min: %v", err)
+		}
+		if r := atMin.RailRoom(); r.BackMm != 0 || r.ForwardMm != railRange.Max()-railRange.Min() || r.MinMm() != 0 {
+			t.Errorf("rail room at min = %+v", r)
+		}
+		if i := atMin.InsertionRoom(); i.ShallowerMm != 0 || i.DeeperMm != insRange.Max()-insRange.Min() || i.MinMm() != 0 {
+			t.Errorf("insertion room at min = %+v", i)
+		}
+	})
+
+	// Pick an interior BRP height and verify saddle room across RearExact,
+	// boundary RearExact, front-blocked RearLimit, rear-blocked RearLimit, and
+	// RearHeightOutOfRange.
+	midSeated, err := rear.Clamp(insRange.Midpoint(), railRange.Midpoint())
+	if err != nil {
+		t.Fatalf("Clamp mid: %v", err)
+	}
+	midBRP := midSeated.DynamicSaddle().BRP.Origin()
+	midPolar := bounds.NewBRPPolar(midBRP)
+	bb := dynPt(0, 0)
+	fullReach, err := assembly.IntersectBRPCircle(bb, midPolar.HeightMm, midPolar.Heading, sheet.Corners())
+	if err != nil || !fullReach.InRange {
+		t.Fatalf("IntersectBRPCircle at mid height: %+v, err=%v", fullReach, err)
+	}
+	fullSpan := fullReach.RearDelta - fullReach.FrontDelta
+	if fullSpan <= 0 {
+		t.Fatalf("expected positive reachable arc span, got %v°", fullSpan)
+	}
+
+	t.Run("RearExact interior", func(t *testing.T) {
+		fitted, err := rear.FitToBRP(midBRP)
+		if err != nil || fitted.Outcome != assembly.RearExact {
+			t.Fatalf("FitToBRP(mid): outcome=%v, err=%v", fitted.Outcome, err)
+		}
+		assertNear(t, "forward room", float64(fitted.SaddleRoom.ForwardDeg), float64(-fullReach.FrontDelta), 1e-9)
+		assertNear(t, "back room", float64(fitted.SaddleRoom.BackDeg), float64(fullReach.RearDelta), 1e-9)
+		assertNear(t, "sum equals span", float64(fitted.SaddleRoom.ForwardDeg+fitted.SaddleRoom.BackDeg), float64(fullSpan), 1e-9)
+		if fitted.SaddleRoom.ForwardDeg <= 0 || fitted.SaddleRoom.BackDeg <= 0 {
+			t.Errorf("interior saddle room should be positive both ways, got %+v", fitted.SaddleRoom)
+		}
+		assertNear(t, "min room", float64(fitted.SaddleRoom.MinDeg()), float64(min(fitted.SaddleRoom.ForwardDeg, fitted.SaddleRoom.BackDeg)), 0)
+	})
+
+	t.Run("RearExact on front boundary", func(t *testing.T) {
+		frontPoint := bounds.BRPPolar{HeightMm: midPolar.HeightMm, Heading: midPolar.Heading.Turn(fullReach.FrontDelta)}.Point()
+		fitted, err := rear.FitToBRP(frontPoint)
+		if err != nil || fitted.Outcome != assembly.RearExact {
+			t.Fatalf("FitToBRP(front boundary): outcome=%v, err=%v", fitted.Outcome, err)
+		}
+		assertNear(t, "front boundary forward room", float64(fitted.SaddleRoom.ForwardDeg), 0, 1e-9)
+		assertNear(t, "front boundary back room", float64(fitted.SaddleRoom.BackDeg), float64(fullSpan), 1e-9)
+		if fitted.SaddleRoom.ForwardDeg < 0 || fitted.SaddleRoom.BackDeg < 0 {
+			t.Errorf("negative room at front boundary: %+v", fitted.SaddleRoom)
+		}
+	})
+
+	t.Run("RearLimit front blocked", func(t *testing.T) {
+		// Target 5° further forward (clockwise = negative delta) than reachable.
+		tooSteep := bounds.BRPPolar{HeightMm: midPolar.HeightMm, Heading: midPolar.Heading.Turn(fullReach.FrontDelta - 5)}.Point()
+		fitted, err := rear.FitToBRP(tooSteep)
+		if err != nil || fitted.Outcome != assembly.RearLimit {
+			t.Fatalf("FitToBRP(too steep): outcome=%v, err=%v", fitted.Outcome, err)
+		}
+		if fitted.SaddleRoom.ForwardDeg != 0 {
+			t.Errorf("front-blocked forward room = %v°, want 0", fitted.SaddleRoom.ForwardDeg)
+		}
+		assertNear(t, "front-blocked back room", float64(fitted.SaddleRoom.BackDeg), float64(fullSpan), 1e-9)
+		if fitted.SaddleRoom.MinDeg() != 0 {
+			t.Errorf("front-blocked min room = %v°, want 0", fitted.SaddleRoom.MinDeg())
+		}
+	})
+
+	t.Run("RearLimit rear blocked", func(t *testing.T) {
+		// Target 5° further back (counter-clockwise = positive delta) than reachable.
+		tooSlack := bounds.BRPPolar{HeightMm: midPolar.HeightMm, Heading: midPolar.Heading.Turn(fullReach.RearDelta + 5)}.Point()
+		fitted, err := rear.FitToBRP(tooSlack)
+		if err != nil || fitted.Outcome != assembly.RearLimit {
+			t.Fatalf("FitToBRP(too slack): outcome=%v, err=%v", fitted.Outcome, err)
+		}
+		if fitted.SaddleRoom.BackDeg != 0 {
+			t.Errorf("rear-blocked back room = %v°, want 0", fitted.SaddleRoom.BackDeg)
+		}
+		assertNear(t, "rear-blocked forward room", float64(fitted.SaddleRoom.ForwardDeg), float64(fullSpan), 1e-9)
+		if fitted.SaddleRoom.MinDeg() != 0 {
+			t.Errorf("rear-blocked min room = %v°, want 0", fitted.SaddleRoom.MinDeg())
+		}
+	})
+
+	t.Run("RearHeightOutOfRange has zero saddle room", func(t *testing.T) {
+		tooHigh := dynPt(midBRP.X(), midBRP.Y()+400)
+		fitted, err := rear.FitToBRP(tooHigh)
+		if err != nil || fitted.Outcome != assembly.RearHeightOutOfRange {
+			t.Fatalf("FitToBRP(too high): outcome=%v, err=%v", fitted.Outcome, err)
+		}
+		if fitted.SaddleRoom != (assembly.SaddleRoom{}) {
+			t.Errorf("height-out-of-range saddle room = %+v, want zero", fitted.SaddleRoom)
+		}
+	})
 }

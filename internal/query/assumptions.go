@@ -9,6 +9,7 @@ import (
 
 func (b ResolvedBike) placementAssumptions() []datafile.Assumption {
 	inputs := catalog.BuildAssumptions(b.Post.ID)
+	inputs = append(inputs, b.Size.Assumptions()...)
 	inputs = append(inputs, catalog.StemAssumptions(b.StemID())...)
 	inputs = append(inputs, catalog.SaddlePitchAssumptions()...)
 	if b.typicalCup {
@@ -20,6 +21,7 @@ func (b ResolvedBike) placementAssumptions() []datafile.Assumption {
 // RowAssumptions describes the equipment the comparison placed for this row.
 func (c ResolvedCompare) RowAssumptions(row PlacedSetup) []datafile.Assumption {
 	inputs := catalog.BuildAssumptions(c.Post.ID)
+	inputs = append(inputs, catalog.FrameSizeAssumptions(row.Setup.FrameID, row.Setup.SizeName)...)
 	inputs = append(inputs, catalog.SaddlePitchAssumptions()...)
 	inputs = append(inputs, catalog.LowerCupAssumptions(row.Setup.LowerCup)...)
 	inputs = append(inputs, catalog.StemAssumptions(row.Build.StemID())...)

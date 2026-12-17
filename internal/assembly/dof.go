@@ -99,17 +99,24 @@ func (sheet Planar2DoF) travelTo(target pose.Point) (travelA, travelB float64, o
 	return travelA, travelB, true
 }
 
+// pointAt evaluates sheet's landmark at parameter values (valA, valB).
+func (sheet Planar2DoF) pointAt(valA, valB float64) pose.Point {
+	return sheet.Origin.
+		Add(pose.Along(sheet.AxisA.Heading, valA-sheet.AxisA.Probe)).
+		Add(pose.Along(sheet.AxisB.Heading, valB-sheet.AxisB.Probe))
+}
+
 // Corners returns the four corners of sheet's bounded box in order around it:
 // (AxisA min, AxisB min), (AxisA max, AxisB min), (AxisA max, AxisB max), and
 // (AxisA min, AxisB max).
 func (sheet Planar2DoF) Corners() [4]pose.Point {
-	corner := func(valA, valB float64) pose.Point {
-		return sheet.Origin.
-			Add(pose.Along(sheet.AxisA.Heading, valA-sheet.AxisA.Probe)).
-			Add(pose.Along(sheet.AxisB.Heading, valB-sheet.AxisB.Probe))
-	}
 	a, b := sheet.AxisA.Range, sheet.AxisB.Range
-	return [4]pose.Point{corner(a.Min(), b.Min()), corner(a.Max(), b.Min()), corner(a.Max(), b.Max()), corner(a.Min(), b.Max())}
+	return [4]pose.Point{
+		sheet.pointAt(a.Min(), b.Min()),
+		sheet.pointAt(a.Max(), b.Min()),
+		sheet.pointAt(a.Max(), b.Max()),
+		sheet.pointAt(a.Min(), b.Max()),
+	}
 }
 
 // boundaryParams returns the parameter values for point, a point on sheet's

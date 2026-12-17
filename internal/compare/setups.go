@@ -41,6 +41,26 @@ type Setup struct {
 	// request's GripOval, whose edge is 1, as fit.Build.GripMissRatio defines
 	// it.
 	GripMissRatio float64
+	// GripMissDistanceMm is the Euclidean distance in millimeters between the
+	// effective HandGrip target and HandGrip.
+	GripMissDistanceMm float64
+
+	// PostInsertMm, PostExposedMm, RailOffsetMm, and RailPitchDeg record where
+	// the saddle and seatpost sit in DynamicWorld.
+	PostInsertMm  float64
+	PostExposedMm float64
+	RailOffsetMm  float64
+	RailPitchDeg  pose.Deg
+
+	// RailRoom, InsertionRoom, and SaddleRoom hold how far each joint and BRP
+	// can still move from the placed position with everything else held fixed.
+	// SaddleRoom is set only when Status is not fit.StatusHeightOutOfRange.
+	RailRoom      assembly.RailRoom
+	InsertionRoom assembly.InsertionRoom
+	SaddleRoom    assembly.SaddleRoom
+
+	// Summary holds the dynamic frameset, handling, and rider-envelope scalars.
+	Summary assembly.BuildSummary
 
 	SpacersMm float64
 	Stem      fit.StemOption
@@ -106,8 +126,15 @@ func VisitSetups(req Request, visit func(*Setup)) error {
 			return item.wrap(err)
 		}
 		placer := &setupPlacer{rear: rear, hands: hands, oval: req.GripOval, handlebar: req.Handlebar}
+		seated := rear.Seated()
 		angleMiss, _ := rear.BRPAngleMiss()
 		heightMiss, _ := rear.BRPHeightMiss()
+		saddleRoom, _ := rear.SaddleRoom()
+		summary := assembly.BuildSummary{
+			FramesetSummary:     seated.DynamicFrameset().Summary(),
+			SeatAxisToPostTopMm: seated.DynamicSeatAxisToPostTopMm(),
+			BRPHeightMm:         seated.DynamicBRPHeightMm(),
+		}
 		setup = Setup{
 			FrameID:         item.frameID,
 			SizeName:        item.size.Name,
@@ -116,11 +143,22 @@ func VisitSetups(req Request, visit func(*Setup)) error {
 			LowerCup:        fs.LowerCup(),
 			BRPAngleMissDeg: angleMiss,
 			BRPHeightMissMm: heightMiss,
+			PostInsertMm:    seated.Seatpost().Insertion().Value,
+			PostExposedMm:   seated.DynamicSeatpost().ExposedMm,
+			RailOffsetMm:    seated.RailHead().RailOffset().Value,
+			RailPitchDeg:    seated.DynamicRailPitchDeg(),
+			RailRoom:        rear.RailRoom(),
+			InsertionRoom:   rear.InsertionRoom(),
+			SaddleRoom:      saddleRoom,
+			Summary:         summary,
 			placer:          placer,
 		}
 		err = rear.VisitCockpits(hands, req.GripOval, front, func(cockpit fit.Cockpit) {
 			setup.Status = cockpit.Status
 			setup.GripMissRatio = cockpit.GripMissRatio
+			setup.GripMissDistanceMm = cockpit.GripMissDistanceMm
+			setup.Summary.BrpToGripDistMm = cockpit.BrpToGripDistMm
+			setup.Summary.SitBonesToGripRiseMm = cockpit.SitBonesToGripRiseMm
 			setup.SpacersMm = cockpit.SpacersMm
 			setup.Stem = cockpit.Stem
 			visit(&setup)

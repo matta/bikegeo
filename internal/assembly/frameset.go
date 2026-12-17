@@ -418,6 +418,11 @@ func (f FramesetPlacement) LeveledBbDropMm() float64 {
 	return f.BB.Origin().VerticalOffsetTo(f.RearAxle.Origin())
 }
 
+// BBHeightMm returns the height of BB above the ground at RearTireContact.
+func (f FramesetPlacement) BBHeightMm() float64 {
+	return f.RearTireContact.Origin().VerticalOffsetTo(f.BB.Origin())
+}
+
 // TrailMm returns the ground trail: the horizontal distance on the ground from
 // the front tire contact back to where the leveled steering axis meets the
 // ground. Positive when the contact sits behind that point.
@@ -463,4 +468,39 @@ func (f FramesetPlacement) EttMm() float64 {
 		panic("assembly: horizontal seat axis in EttMm")
 	}
 	return ett
+}
+
+// FramesetSummary holds the scalar geometry readouts derived from a
+// FramesetPlacement.
+type FramesetSummary struct {
+	PitchDeg           pose.Deg
+	LeveledHeadTubeDeg pose.Deg
+	LeveledSeatTubeDeg pose.Deg
+	WheelbaseMm        float64
+	TrailMm            float64
+	RearCenterMm       float64
+	RcWbRatioPct       float64
+	LeveledBbDropMm    float64
+	BBHeightMm         float64
+	LeveledReachMm     float64
+	LeveledStackMm     float64
+	EttMm              float64
+}
+
+// Summary computes the scalar geometry readouts for f.
+func (f FramesetPlacement) Summary() FramesetSummary {
+	return FramesetSummary{
+		PitchDeg:           f.PitchDeg(),
+		LeveledHeadTubeDeg: f.LeveledHeadTubeAngleDeg(),
+		LeveledSeatTubeDeg: f.LeveledSeatTubeAngleDeg(),
+		WheelbaseMm:        f.WheelbaseMm(),
+		TrailMm:            f.TrailMm(),
+		RearCenterMm:       f.RearCenterMm(),
+		RcWbRatioPct:       f.RcWbRatioPct(),
+		LeveledBbDropMm:    f.LeveledBbDropMm(),
+		BBHeightMm:         f.BBHeightMm(),
+		LeveledReachMm:     f.LeveledReachMm(),
+		LeveledStackMm:     f.LeveledStackMm(),
+		EttMm:              f.EttMm(),
+	}
 }

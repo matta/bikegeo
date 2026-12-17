@@ -171,6 +171,14 @@ func readFrames(files fs.FS, sources datafile.Sources, forks forkInventory) ([]F
 				return nil, &datafile.Error{File: framesFile, Field: key, Err: err}
 			}
 			chart := size.frameSize(row.LowerBore, defaultCup)
+			if size.MaxPostInsertionMm == 0 {
+				chart.assumptions = []datafile.Assumption{{
+					PartID: row.ID,
+					Field:  "max_post_insertion_mm",
+					Source: sources[row.Source],
+					Note:   "no published maximum seatpost insertion; estimated as seat tube length less 20 mm",
+				}}
+			}
 			if _, err := frame.ChartFrame(chart); err != nil {
 				return nil, &datafile.Error{File: framesFile, Field: key, Err: err}
 			}

@@ -24,8 +24,16 @@ type Cockpit struct {
 	// GripMissRatio is how far HandGrip lands from its target relative to the
 	// GripOval, whose edge is 1, as Build.GripMissRatio defines it.
 	GripMissRatio float64
-	SpacersMm     float64
-	Stem          StemOption
+	// GripMissDistanceMm is the Euclidean distance in millimeters between the
+	// effective HandGrip target and HandGrip.
+	GripMissDistanceMm float64
+	// BrpToGripDistMm is the sagittal Euclidean distance from saddle BRP to
+	// HandGrip.
+	BrpToGripDistMm float64
+	// SitBonesToGripRiseMm is the vertical rise of HandGrip above SitBones.
+	SitBonesToGripRiseMm float64
+	SpacersMm            float64
+	Stem                 StemOption
 }
 
 // VisitCockpits calls visit once for every combination of a spacer stack and a
@@ -64,6 +72,9 @@ func (r RearSetup) VisitCockpits(
 		return err
 	}
 	frameset := r.seated.Frameset()
+	saddle := r.seated.DynamicSaddle()
+	placedBRP := saddle.BRP.Origin()
+	placedSitBones := saddle.SitBones.Origin()
 	lines := make([]assembly.HandGripLine, len(front.Stems))
 	for i, stem := range front.Stems {
 		if lines[i], err = frameset.HandGripLine(stem.Part, front.Handlebar); err != nil {
@@ -78,14 +89,20 @@ func (r RearSetup) VisitCockpits(
 				return err
 			}
 			gripMissRatio := oval.NormalizedRadius(effectiveGrip, placedGrip)
-			if !isFinite(gripMissRatio) {
+			gripMissDistanceMm := effectiveGrip.Sub(placedGrip).Norm()
+			brpToGripDistMm := assembly.BrpToGripDistMm(placedBRP, placedGrip)
+			sitBonesToGripRiseMm := assembly.SitBonesToGripRiseMm(placedSitBones, placedGrip)
+			if !isFinite(gripMissRatio) || !isFinite(gripMissDistanceMm) || !isFinite(brpToGripDistMm) || !isFinite(sitBonesToGripRiseMm) {
 				return fmt.Errorf("build fit metric is not finite")
 			}
 			visit(Cockpit{
-				Status:        classifyStatus(r.rearStatus, gripMissRatio),
-				GripMissRatio: gripMissRatio,
-				SpacersMm:     spacers,
-				Stem:          stem,
+				Status:               classifyStatus(r.rearStatus, gripMissRatio),
+				GripMissRatio:        gripMissRatio,
+				GripMissDistanceMm:   gripMissDistanceMm,
+				BrpToGripDistMm:      brpToGripDistMm,
+				SitBonesToGripRiseMm: sitBonesToGripRiseMm,
+				SpacersMm:            spacers,
+				Stem:                 stem,
 			})
 		}
 	}

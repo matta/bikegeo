@@ -98,6 +98,13 @@ type FrameSize struct {
 	// that ChartDims.ReachMm is derived from, for a chart that prints no reach.
 	// 0 means the chart publishes reach.
 	ReachFromEffectiveTopTubeMm float64
+	assumptions                 []datafile.Assumption
+}
+
+// Assumptions describes any unmeasured dimensions used to build this frame size,
+// such as an estimated seatpost insertion cap when the maker publishes none.
+func (s FrameSize) Assumptions() []datafile.Assumption {
+	return slices.Clone(s.assumptions)
 }
 
 // reachFromEffectiveTopTube derives reach for a chart that prints an effective

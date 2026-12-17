@@ -105,13 +105,40 @@ func TestVisitSetupsFiguresEqualTheirPlacedBuilds(t *testing.T) {
 				if err != nil {
 					t.Fatalf("Place: %v", err)
 				}
-				settings := build.Placement().Settings
+				placement := build.Placement()
+				settings := placement.Settings
 				if build.Status() != setup.Status || build.GripMissRatio() != setup.GripMissRatio ||
+					build.GripMissDistanceMm() != setup.GripMissDistanceMm ||
 					settings.SpacersMm != setup.SpacersMm || build.StemID() != setup.Stem.ID ||
 					settings.StemLengthMm != setup.Stem.Part.LengthMm() || settings.StemAngleDeg != setup.Stem.Part.AngleDeg() {
-					t.Fatalf("setup %s %s %s %v mm %s: figures differ from its placed build (%s, R=%v, %v mm, %q, %v mm, %v deg)",
+					t.Fatalf("setup %s %s %s %v mm %s: cockpit figures differ from its placed build (%s, R=%v, dist=%v, %v mm, %q, %v mm, %v deg)",
 						setup.FrameID, setup.SizeName, setup.ForkID, setup.SpacersMm, setup.Stem.ID,
-						build.Status(), build.GripMissRatio(), settings.SpacersMm, build.StemID(), settings.StemLengthMm, settings.StemAngleDeg)
+						build.Status(), build.GripMissRatio(), build.GripMissDistanceMm(), settings.SpacersMm, build.StemID(), settings.StemLengthMm, settings.StemAngleDeg)
+				}
+				if settings.PostInsertMm != setup.PostInsertMm || placement.Seatpost.ExposedMm != setup.PostExposedMm ||
+					settings.RailOffsetMm != setup.RailOffsetMm || settings.RailPitchDeg != setup.RailPitchDeg {
+					t.Fatalf("setup %s %s %s: rear position (%v, %v, %v, %v) differs from build's (%v, %v, %v, %v)",
+						setup.FrameID, setup.SizeName, setup.ForkID,
+						setup.PostInsertMm, setup.PostExposedMm, setup.RailOffsetMm, setup.RailPitchDeg,
+						settings.PostInsertMm, placement.Seatpost.ExposedMm, settings.RailOffsetMm, settings.RailPitchDeg)
+				}
+				if build.RailRoom() != setup.RailRoom || build.InsertionRoom() != setup.InsertionRoom {
+					t.Fatalf("setup %s %s %s: joint rooms (%+v, %+v) differ from build's (%+v, %+v)",
+						setup.FrameID, setup.SizeName, setup.ForkID,
+						setup.RailRoom, setup.InsertionRoom, build.RailRoom(), build.InsertionRoom())
+				}
+				saddleRoom, hasSaddleRoom := build.SaddleRoom()
+				if wantHas := setup.Status != fit.StatusHeightOutOfRange; hasSaddleRoom != wantHas {
+					t.Fatalf("setup %s %s %s (%s): build HasSaddleRoom = %v, want %v",
+						setup.FrameID, setup.SizeName, setup.ForkID, setup.Status, hasSaddleRoom, wantHas)
+				}
+				if (hasSaddleRoom && saddleRoom != setup.SaddleRoom) || (!hasSaddleRoom && setup.SaddleRoom != (assembly.SaddleRoom{})) {
+					t.Fatalf("setup %s %s %s: saddle room %+v differs from build's (%+v, %v)",
+						setup.FrameID, setup.SizeName, setup.ForkID, setup.SaddleRoom, saddleRoom, hasSaddleRoom)
+				}
+				if placement.Summary != setup.Summary {
+					t.Fatalf("setup %s %s %s %v mm %s: summary %+v differs from build's %+v",
+						setup.FrameID, setup.SizeName, setup.ForkID, setup.SpacersMm, setup.Stem.ID, setup.Summary, placement.Summary)
 				}
 				angleMiss, hasAngle := build.BRPAngleMiss()
 				heightMiss, hasHeight := build.BRPHeightMiss()

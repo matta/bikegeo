@@ -43,3 +43,17 @@ func LowerCupAssumptions(cup parts.LowerCupSetup) []datafile.Assumption {
 	}
 	return nil
 }
+
+// FrameSizeAssumptions describes any unmeasured dimensions used to build the
+// named catalog frame size.
+func FrameSizeAssumptions(frameID, sizeName string) []datafile.Assumption {
+	frame, ok := FrameByID(frameID)
+	if !ok {
+		return nil
+	}
+	size, ok := frame.Size(sizeName)
+	if !ok {
+		return nil
+	}
+	return size.Assumptions()
+}
