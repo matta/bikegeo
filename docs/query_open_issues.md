@@ -2,32 +2,39 @@
 
 What is unsettled about the query language as a whole. Questions about one key or slice are in the design's [Open Questions](QUERY_CLAUSES_DESIGN.md#open-questions).
 
+## How this file goes away
+
+This file is temporary, and [next-thing.md](next-thing.md) puts clearing it ahead of other work. Add no new issues here: put them in the design's Open Questions.
+
+1. **Settle each issue under "Open" with Matt,** one question at a time. An issue is finished here once its decisions are recorded where they belong and any work left is a step in the design's [Order of work](QUERY_CLAUSES_DESIGN.md#order-of-work). The work itself doesn't have to be done first.
+2. **Check that each decision under "Settled" is recorded somewhere else,** along with its reason, and move any that isn't.
+3. **Delete this file,** the bullet about it in [next-thing.md](next-thing.md), and every link to it. Find them with `grep -rn query_open_issues --include='*.md' .`, because `make md-links` doesn't notice a link to a missing file.
+
 ## Open
 
-### Two principles and a Scope line conflict with the new design
+### The repo says "build" where it means a setup
 
-The design lets a supplied part start from a catalog part, and lets one record stand for several rows. These lines say otherwise. Each needs Matt's decision on the wording:
+**The defect:** [QUERY_CLAUSES_DESIGN.md](QUERY_CLAUSES_DESIGN.md#terms) defines a *setup* as one way to build and adjust a bike. "Setup" should be the word for that everywhere, but the Go code, the query and result fields, the CLI help, and the older documents were written with "build", and many still use it. The two words read as two concepts where there is one.
 
-- **[Principles](query_design_principles.md), "Let a query bring its own data":** "A supplied part is defined in full, not as a patch on a catalog part."
-  - Proposed: "A supplied part is complete before anything uses it, whether the query states every dimension or starts from a catalog part and states what differs."
-- **[Principles](query_design_principles.md), "Write tables as lists of records":** "Each record is one row, each field holds one value".
-  - Proposed: "Each record is one row, or a rule that gives several by a condition or a range, and each field holds one value or one range".
-- **[DESIGN.md](DESIGN.md), Scope, "No partly specified parts":** every part is "either a catalog item (commercial product or generic stand-in) or defined in full by the query".
-  - Proposed: "or supplied by the query and complete, with every dimension reported in the result".
+**Corrected so far:** the query design documents and [DESIGN.md](DESIGN.md), except where they name existing code and fields, quote Matt, or describe coverage.
 
-### Three candidate principles (Matt, unvetted)
+**Why it isn't a search and replace:**
 
-The new design follows all three. Adopting them as principles is still Matt's decision.
+- **"Build" also means other things.** In coverage's `builds`, it is a frame, size, and fork at its sag, with no stem, spacer stack, or saddle position chosen. That isn't a setup and needs a name of its own. In a query, the `build` section holds most of a setup for `bike`, its part choices and adjustments, but only a seatpost for `compare` and `coverage`.
+- **"Setup" already means other things.** In `parts.LowerCupSetup`, `assembly.WheelSetup`, and `compare.CockpitSetup`, it means a part's dimensions or a collection of options. Those need other names, or the word stays ambiguous.
+- **Some types hold more than a setup.** `assembly.Build` is a setup's parts placed in space, and `fit.Build` adds how well it fits. Their names should say so.
+- **Renaming a field breaks saved queries.** The `build` section and coverage's `builds` are part of the query language and its results, so their names are settled with Matt first.
 
-- **A query shows where its rows come from and how they combine.** Followed in part: a record shows which parts it applies to, but how parts join each other is fixed and documented, not written in the query.
-- **Rows can be listed, generated, or derived. A query should be able to state the rule, not only its expansion.** Conditions, ranges, and `from` do this.
-- **Everything that can vary gets its range the same way.** Sag, spacers, and saddle position take one form.
-
-### What *must* means for building
-
-Of the 28 [use cases](query_use_cases.md), 23 are *must*, including varying a custom frame's angles, which [DESIGN.md](DESIGN.md) defers. The design reads *must* as "the language has to be able to say it", not "build it in this phase", to stay within the Goal's "simplicity over generality". Matt hasn't confirmed that reading.
+**To settle:** the name for coverage's frame, size, and fork; whether the `build` section is renamed or goes away as its keys move into other clauses; and when to make the change. New code and documents should say "setup" in the meantime.
 
 ## Settled
+
+### Rule wording, candidate principles, and *must* priorities (2026-12-17)
+
+- **Conflicting principles and Scope line:** updated "Let a query bring its own data" in [query_design_principles.md](query_design_principles.md) and "No partly specified parts" in [DESIGN.md](DESIGN.md) using observable-behavior framing so supplied parts derived from a catalog item are complete without leaving dimensions unspecified. Rewrote "Write tables as lists of records" in [query_design_principles.md](query_design_principles.md) as a pure document-schema rule ("Encode structured collections as arrays of objects, not ID-keyed maps"), separated from the abstract model and implementation concerns.
+- **Three candidate principles:** adopted all three into [query_design_principles.md](query_design_principles.md) as *"Avoid hidden rules for combining inputs"*, *"Let a query state rules, not only expansions"*, and *"Use one mechanism for every adjustment and every range"*, along with a decision-check note (SQL/BigQuery including false friends, plus TS/OpenAPI/JSON/TOML) and the separation of concerns (abstract model, document schema, implementation, product scope).
+- **What *must* means for building:** confirmed and recorded in [query_use_cases.md](query_use_cases.md) that *must* is a language-design requirement (the language must express the case cleanly without redesign), not a commitment to build every feature in the current phase.
+- **Slice 3 sag semantics and names:** settled overlapping sag entries as both-apply (SQL `JOIN ... ON`), and locked in `adjustments`, `fork_sag`, `on`, `sag_pct`, `sag_pct_range`, and inclusive `start`/`end`/`step` in [QUERY_CLAUSES_DESIGN.md](QUERY_CLAUSES_DESIGN.md).
 
 ### Rows a query supplies (2026-12-17)
 

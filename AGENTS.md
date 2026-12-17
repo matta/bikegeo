@@ -137,6 +137,8 @@ These rules cover every structured encoding: query and API input, files under `d
 
 ## Queries and Readouts
 
+Follow [docs/query_design_principles.md](docs/query_design_principles.md) when designing or naming query-language features.
+
 - **Parse strictly at the boundary:** decode TOML and JSON input once at the boundary (rejecting unknown keys and invalid combinations) into validated Go structs and closed enum types; keep untyped representations out of evaluation logic.
 - **One role per key:** every query key or scenario field plays exactly one role, stated in one sentence; a key that needs two roles is a design flaw, so split it. Like SQL's clauses, the roles apply in a fixed order, so their interactions follow without special cases:
   - **Rows:** the candidates the catalog offers, plus any parts and fork sags the query supplies; no key selects them.
@@ -146,7 +148,7 @@ These rules cover every structured encoding: query and API input, files under `d
   - **Order:** sorts the rows (bounded in step sizes and fan-out). Rows that tie on every key have no specified order, and the engine shuffles them so nobody relies on one.
   - **Distinct / Limit:** groups or cuts the sorted rows.
   Clauses stay independent: narrowing a filter makes an inapplicable setting unused rather than an error, and a query behaves as if `Filter` were applied to every candidate setup before `Order`, `Distinct`, or `Limit`. This defines the answer, not how the engine computes it.
-- **Key and field word order:** a field is its quantity, then its unit (`brp_height_mm`), and a dotted query key is its field's path with that unit (`target.brp.x_mm`), so a section such as `filter`, `anchor`, or `limit` carries the role.
+- **Key and field word order:** a scalar quantity field is its quantity, then its unit (`brp_height_mm`), a stepped range of that quantity appends `_range` (`sag_pct_range`), and a dotted query key is its field's path with that unit (`target.brp.x_mm`), so a section such as `filter`, `anchor`, or `limit` carries the role.
 - **Relative positions say `delta`:** a key or field that locates a position relative to a reference contains `delta`; an absolute one never does. A difference between two figures, such as a miss, is not a position and doesn't.
 - **Report what the query specifies:** every reported figure holds for the build as the query specifies it. A figure that assumes a different part or setting belongs to a second query, not a field.
 - **Three distinct outcomes, never silent drops:** fail with a typed error on invalid input or corrupt data, report incompatible part pairs explicitly by mismatched joint, and keep unreachable fit targets as normal inspectable rows.
@@ -180,4 +182,6 @@ Lead any readout of figures with its conclusion in plain English, and say what e
 
 ## Documentation
 
-Put Markdown files in `docs/`, except files like `AGENTS.md` and `README.md`.
+- Put Markdown files in `docs/`, except files like `AGENTS.md` and `README.md`.
+- Name new Markdown files in `lower_snake_case.md`, except where an upper-case name is the convention (`README.md`, `AGENTS.md`) or you are told otherwise. Don't rename a file that already exists just to fix its case, unless you are told otherwise.
+- **Specify observable behavior ("as if"), not implementation mechanics:** in specifications, design principles, and behavioral contracts, state what inputs are valid and what answers or errors a caller observes rather than internal execution order, memory layout, or when work runs. This applies to specification work, not implementation, debugging, or optimization discussions.

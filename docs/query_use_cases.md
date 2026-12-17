@@ -14,7 +14,7 @@ Each case opens with the question. Text in quotation marks is Matt's own words, 
 
 - **Source:** where the question came from. *Asked* means Matt asked it or described wanting it. *Plausible* means a review or a design document raised it.
 - **Tests:** what a design must be able to say.
-- **Priority:** for Matt to set. *Must* means a design that can't say it is rejected, *should* means a poor fit needs a reason, and *no* means it carries no weight.
+- **Priority:** for Matt to set. *Must* means a query-language design that can't express the case cleanly without redesign is rejected (it is a language-design requirement, not a commitment to build every feature in the current phase), *should* means a poor fit needs a reason, and *no* means it carries no weight.
 
 ## How to read the SQL
 
@@ -194,7 +194,7 @@ QUALIFY ROW_NUMBER() OVER (
 
 ### Several saddle positions at once
 
-Which frames work at my 455 mm and 460 mm saddle positions, and how does each build change between them?
+Which frames work at my 455 mm and 460 mm saddle positions, and how does each setup change between them?
 
 - **Source:** asked. Both positions come from ride tests, and [FRAME_DECISION.md](FRAME_DECISION.md#6-suggest-next-avenues-of-investigations) narrows frames by them.
 - **Tests:** alternatives that belong to no part. One position and two should be written the same way. A fore-aft move is an angle about the bottom bracket at a constant BRP height.
@@ -318,7 +318,7 @@ WHERE EXISTS (
 
 ### Each frame's best few
 
-What is each frame's best build? What are each frame and size's best two forks?
+What is each frame's best setup? What are each frame and size's best two forks?
 
 - **Source:** the first is asked, and is the starting compare query. The second is plausible, from the clause design.
 - **Tests:** keeping the best of each group, and then limiting each larger group. The query states what "best" means.
