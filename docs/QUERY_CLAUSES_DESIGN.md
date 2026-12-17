@@ -368,11 +368,11 @@ Each slice that touches the engine runs a benchmark per target and reports the t
    - **(DONE) Remove the counts** from the page and the CLI readout. They landed before the switch, so the new code never reproduces them.
 2. **Delete `/bike`'s list.** `bikegeo bike` loses `builds` and the count of placed combinations, and `settings.fork_options` goes with them, because it only chooses which forks the list tries. The chart basis goes as a fork to fit on. The list is not rebuilt on the new pipeline.
    - **Expected next commits (provisional):**
-     - the frame-decision cockpit counts and the test of coverage against `bike` read `compare.VisitSetups` and `bikegeo compare` instead of the list;
-     - coverage's parity tests in `internal/compare/reach_test.go` rebuilt on the new enumeration;
+     - **(DONE)** the frame-decision cockpit counts and the test of coverage against `bike` read `compare.VisitSetups`, `evaluated.Placement`, and `bikegeo compare` instead of the list;
+     - **(DONE)** coverage's parity tests in `internal/compare/reach_test.go` rebuilt on `RearSetup.VisitCockpits`, and `TestParseCompareDefaultAllFrames` moved off `fit.CompareBuilds`;
      - `builds`, `all_fork_options`, `settings.fork_options`, the chart basis as a fork to fit on, and the limit argument of `Evaluate` deleted, with the tests of the list;
      - `FitFrontBuilds`, `CompareBuilds`, and the rest of the ranking code in `internal/fit` deleted.
-   - **Settle first with Matt:** whether `compare.VisitSetups` and `fit.VisitCockpits` stay callbacks or become range-over-func iterators, since this slice's tests loop over setups directly.
+   - **Settled with Matt:** `compare.VisitSetups` and `fit.RearSetup.VisitCockpits` stay callbacks.
    - **Checks that read the list move first.** The frame-decision cockpit counts come from `compare.VisitSetups` instead, which gave the same stems and spacers in all 13 cases tried, including the 376 on the Krampus XL with a SID 110 at 15% sag. The test of coverage against `bike` in `cmd/bikegeo/coverage_test.go` reads the best row of `bikegeo compare`, with its frames limited as today. Tests of the list itself are deleted.
    - **`Evaluate` loses its limit argument.** A test that needs every cockpit loops over the enumeration, so slice 3's row cap doesn't affect it.
    - **Coverage's parity tests,** whose reference is `FitFrontBuilds` (`internal/compare/reach_test.go`), are rebuilt on the new enumeration.

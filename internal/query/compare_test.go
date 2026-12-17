@@ -1,6 +1,7 @@
 package query_test
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
@@ -599,8 +600,8 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 			t.Errorf("duplicate frame %q at row %d", row.Setup.FrameID, i)
 		}
 		seen[row.Setup.FrameID] = true
-		if i > 0 && fit.CompareBuilds(result.Rows[i-1].Build, row.Build) > 0 {
-			t.Errorf("rows %d and %d out of rank order: %+v before %+v", i-1, i, result.Rows[i-1].Build, row.Build)
+		if i > 0 && compareStartOrder(result.Rows[i-1].Setup, row.Setup) > 0 {
+			t.Errorf("rows %d and %d out of starting order: %+v before %+v", i-1, i, result.Rows[i-1].Setup, row.Setup)
 		}
 		if row.Build.Status() == fit.StatusReached && row.Build.GripMissRatio() > fit.MaxNormalizedRadius+1e-9 {
 			t.Errorf("row %d (%s): StatusReached with GripMissRatio = %v", i, row.Setup.FrameID, row.Build.GripMissRatio())
@@ -611,6 +612,36 @@ func TestParseCompareDefaultAllFrames(t *testing.T) {
 			t.Errorf("catalog frame %q missing from default ranking", f.ID)
 		}
 	}
+}
+
+// compareStartOrder compares two setups in data/start_compare.toml's order:
+// outcome first, then BRP angle and height miss magnitudes, grip miss ratio,
+// spacers, stem length, stem angle magnitude, and stem angle descending.
+func compareStartOrder(a, b compare.Setup) int {
+	statusRank := func(s fit.Status) int {
+		switch s {
+		case fit.StatusReached:
+			return 0
+		case fit.StatusHandsOutOfRange:
+			return 1
+		case fit.StatusRearLimit:
+			return 2
+		case fit.StatusHeightOutOfRange:
+			return 3
+		default:
+			panic(fmt.Sprintf("unexpected fit status %q", s))
+		}
+	}
+	return cmp.Or(
+		cmp.Compare(statusRank(a.Status), statusRank(b.Status)),
+		cmp.Compare(math.Abs(float64(a.BRPAngleMissDeg)), math.Abs(float64(b.BRPAngleMissDeg))),
+		cmp.Compare(math.Abs(a.BRPHeightMissMm), math.Abs(b.BRPHeightMissMm)),
+		cmp.Compare(a.GripMissRatio, b.GripMissRatio),
+		cmp.Compare(a.SpacersMm, b.SpacersMm),
+		cmp.Compare(a.StemLengthMm, b.StemLengthMm),
+		cmp.Compare(math.Abs(float64(a.StemAngleDeg)), math.Abs(float64(b.StemAngleDeg))),
+		cmp.Compare(float64(b.StemAngleDeg), float64(a.StemAngleDeg)),
+	)
 }
 
 func TestCompareBikeForRowJSONRoundTrip(t *testing.T) {

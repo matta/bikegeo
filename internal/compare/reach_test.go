@@ -65,8 +65,8 @@ func parityCases(t *testing.T) []parityCase {
 }
 
 // oracle decides fits the slow way: the saddle with RearCockpitDoF.FitToBRP,
-// and the hands by placing every stem on every spacer stack evaluated by
-// fit.FitFrontBuilds and measuring with the standard oval's Contains.
+// and the hands by placing every stem on every spacer stack visited by
+// RearSetup.VisitCockpits and measuring with the standard oval's Contains.
 type oracle struct {
 	rear  *assembly.RearCockpitDoF
 	sheet assembly.Planar2DoF
@@ -84,14 +84,10 @@ func newOracle(t *testing.T, c parityCase, reach compare.FramesetReach) oracle {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Derive the expected spacer stacks directly from fit.FitFrontBuilds rather
-	// than restating the ladder rule in the test.
-	ladder, err := fit.NewSpacerLadder(c.frameset.Steerer().AllowedSpacers().Max(), c.setup.SpacerStepMm)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ranking, err := fit.FitFrontBuilds(
-		fit.FixedRear(seated),
+	// Derive the expected spacer stacks directly from RearSetup.VisitCockpits
+	// rather than restating the ladder rule in the test.
+	var stacks []float64
+	err = fit.FixedRear(seated).VisitCockpits(
 		assembly.FixedHands(bounds.UnsafeDynamicPoint(500, 750)),
 		standardOval(),
 		fit.FrontOptions{
@@ -99,18 +95,16 @@ func newOracle(t *testing.T, c parityCase, reach compare.FramesetReach) oracle {
 			SpacerStepMm: c.setup.SpacerStepMm,
 			Handlebar:    c.setup.Handlebar,
 		},
-		ladder.Count(),
+		func(cockpit fit.Cockpit) {
+			stacks = append(stacks, cockpit.SpacersMm)
+		},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	stacks := make([]float64, len(ranking.Builds))
-	for i, b := range ranking.Builds {
-		stacks[i] = b.Placement().Settings.SpacersMm
-	}
 	slices.Sort(stacks)
 	if got := reach.SpacerStacks(); !slices.Equal(got, stacks) {
-		t.Fatalf("SpacerStacks = %v, want fit.FitFrontBuilds stacks %v", got, stacks)
+		t.Fatalf("SpacerStacks = %v, want VisitCockpits stacks %v", got, stacks)
 	}
 	o := oracle{rear: rear, sheet: sheet}
 	for i, spec := range c.setup.Stems {
@@ -396,8 +390,8 @@ func TestFramesetReachFineSpacerStep(t *testing.T) {
 }
 
 // TestFramesetReachFitParity checks FramesetReach.Passes directly against
-// fit.FitRear + fit.FitFrontBuilds across reachable, oval-boundary-adjacent,
-// hands-out-of-range, and rear-limited targets.
+// fit.FitRear + RearSetup.VisitCockpits across reachable,
+// oval-boundary-adjacent, hands-out-of-range, and rear-limited targets.
 func TestFramesetReachFitParity(t *testing.T) {
 	oval := standardOval()
 	ovalMajor := bounds.WorldHeading(bounds.DynamicWorld, oval.MajorAxisHeadingDeg())
@@ -440,14 +434,17 @@ func TestFramesetReachFitParity(t *testing.T) {
 				if err != nil {
 					t.Fatalf("%s: FitRear: %v", p.label, err)
 				}
-				ranking, err := fit.FitFrontBuilds(rearSetup, assembly.CoupledToBRP(p.brp, p.grip), oval, front, 1)
-				if err != nil {
-					t.Fatalf("%s: FitFrontBuilds: %v", p.label, err)
+				want := false
+				if err := rearSetup.VisitCockpits(assembly.CoupledToBRP(p.brp, p.grip), oval, front, func(c fit.Cockpit) {
+					if c.Status == fit.StatusReached {
+						want = true
+					}
+				}); err != nil {
+					t.Fatalf("%s: VisitCockpits: %v", p.label, err)
 				}
-				want := len(ranking.Builds) > 0 && ranking.Builds[0].Status() == fit.StatusReached
 				got := reach.Passes(p.brp, p.grip)
 				if got != want {
-					t.Errorf("%s: Passes = %v, fit.FitFrontBuilds top status = %q", p.label, got, ranking.Builds[0].Status())
+					t.Errorf("%s: Passes = %v, VisitCockpits reached = %v", p.label, got, want)
 				}
 				if want {
 					passedCount++
