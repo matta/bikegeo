@@ -730,7 +730,7 @@ func pointTarget(xMm, yMm float64) document.Optional[TargetPoint] {
 	return document.Some(TargetPoint{XMm: xMm, YMm: yMm})
 }
 
-// resolveTestBike resolves q, with the starting compare query's sag of every
+// resolveTestBike resolves q, with the starting coverage query's sag of every
 // suspension fork q does not set a sag for. This is what querytest does, which
 // this package's own tests cannot import without a cycle.
 func resolveTestBike(q Bike) (ResolvedBike, error) {
@@ -738,7 +738,7 @@ func resolveTestBike(q Bike) (ResolvedBike, error) {
 	if sags == nil {
 		sags = map[string]float64{}
 	}
-	for id, pct := range StartCompare().Settings.SagPct {
+	for id, pct := range StartCoverage().Settings.SagPct {
 		if _, set := sags[id]; !set {
 			sags[id] = pct
 		}

@@ -138,7 +138,7 @@ seatpost = "..."
 - Error pages:
   - Each rejected field is treated as unset for rendering, and echoes its raw text with its error.
   - If any required field is rejected, the page renders the form without a result. There is no retry loop.
-- The starting queries are `data/start_bike.toml` and `data/start_compare.toml`: complete queries that the entry links encode in full. They replace `DefaultBike`'s entry role and the entry-value builders.
+- The starting queries are `data/start_bike.toml`, `data/start_compare.toml`, and `data/start_coverage.toml`: complete queries that the entry links encode in full. They replace `DefaultBike`'s entry role and the entry-value builders.
 - `coverage`'s `bike_query` readout is the dotted query `bikegeo bike` accepts.
 
 **Generated docs:**

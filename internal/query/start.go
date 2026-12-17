@@ -1,5 +1,5 @@
-// The starting queries: complete bike and compare queries, kept as data
-// files.
+// The starting queries: complete bike, compare, and coverage queries, kept as
+// data files.
 
 package query
 
@@ -13,13 +13,15 @@ import (
 
 // The starting query files in the data directory.
 const (
-	StartBikeFile    = "start_bike.toml"
-	StartCompareFile = "start_compare.toml"
+	StartBikeFile     = "start_bike.toml"
+	StartCompareFile  = "start_compare.toml"
+	StartCoverageFile = "start_coverage.toml"
 )
 
 var (
-	startBike    = sync.OnceValue(func() Bike { return mustReadStart[Bike](StartBikeFile) })
-	startCompare = sync.OnceValue(func() Compare { return mustReadStart[Compare](StartCompareFile) })
+	startBike     = sync.OnceValue(func() Bike { return mustReadStart[Bike](StartBikeFile) })
+	startCompare  = sync.OnceValue(func() Compare { return mustReadStart[Compare](StartCompareFile) })
+	startCoverage = sync.OnceValue(func() Coverage { return mustReadStart[Coverage](StartCoverageFile) })
 )
 
 // StartBike returns the starting /bike query.
@@ -28,18 +30,8 @@ func StartBike() Bike { return startBike() }
 // StartCompare returns the starting /compare query.
 func StartCompare() Compare { return startCompare() }
 
-// StartCoverage returns the starting coverage query. Coverage has no starting
-// file of its own: it is the starting compare query, whose build, target,
-// settings and limit coverage shares, with every coverage-only field unset.
-func StartCoverage() Coverage {
-	compare := StartCompare()
-	return Coverage{
-		Build:    compare.Build,
-		Target:   compare.Target.Nominal(),
-		Settings: compare.Settings,
-		Limit:    compare.Limit,
-	}
-}
+// StartCoverage returns the starting coverage query.
+func StartCoverage() Coverage { return startCoverage() }
 
 // mustReadStart decodes an embedded starting query. The file ships with the
 // program, so a file that does not decode is a bug.

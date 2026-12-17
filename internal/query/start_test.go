@@ -14,40 +14,60 @@ import (
 	"github.com/matta/bikegeo/internal/query"
 )
 
-// TestStartingCompareQueryHasEverySag checks that the starting compare query
-// gives a sag for every suspension fork, which compare requires.
-func TestStartingCompareQueryHasEverySag(t *testing.T) {
+// TestStartingQueriesHaveEverySag checks that the starting compare and coverage
+// queries each give a sag for every suspension fork.
+func TestStartingQueriesHaveEverySag(t *testing.T) {
 	forks := query.SuspensionForks()
 	if len(forks) == 0 {
 		t.Fatal("catalog has no suspension forks")
 	}
-	sags := query.StartCompare().Settings.SagPct
-	for _, fork := range forks {
-		if _, ok := sags[fork.ID()]; !ok {
-			t.Errorf("starting compare query has no sag for %s", fork.ID())
-		}
-	}
-	if len(sags) != len(forks) {
-		t.Errorf("starting compare query has %d sags, want %d", len(sags), len(forks))
+	for _, tc := range []struct {
+		name string
+		sags map[string]float64
+	}{
+		{"compare", query.StartCompare().Settings.SagPct},
+		{"coverage", query.StartCoverage().Settings.SagPct},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, fork := range forks {
+				if _, ok := tc.sags[fork.ID()]; !ok {
+					t.Errorf("starting %s query has no sag for %s", tc.name, fork.ID())
+				}
+			}
+			if len(tc.sags) != len(forks) {
+				t.Errorf("starting %s query has %d sags, want %d", tc.name, len(tc.sags), len(forks))
+			}
+		})
 	}
 }
 
-// TestStartingCompareTargetsAreFenrirFit checks that the starting compare
-// query's targets are Matt's BRP and HandGrip as ridden on his Fenrir, from the
-// workshop session, rounded to the 0.1 mm bikegeo displays.
-func TestStartingCompareTargetsAreFenrirFit(t *testing.T) {
+// TestStartingTargetsAreFenrirFit checks that the starting compare and
+// coverage queries' targets are Matt's BRP and HandGrip as ridden on his
+// Fenrir, from the workshop session, rounded to the 0.1 mm bikegeo displays.
+func TestStartingTargetsAreFenrirFit(t *testing.T) {
 	fit := measurements.Fenrir2026_11_30().Fit
-	brp, grip := startCompareTargets()
-	for _, target := range []struct {
-		name            string
-		start, measured pose.Point
+	compareTarget := query.StartCompare().Target
+	coverageTarget := query.StartCoverage().Target
+	for _, tc := range []struct {
+		name      string
+		brp, grip query.TargetPoint
 	}{
-		{"BRP", brp, fit.BRP},
-		{"HandGrip", grip, fit.HandGrip},
+		{"compare", compareTarget.BRP, compareTarget.Grip},
+		{"coverage", coverageTarget.BRP, coverageTarget.Grip},
 	} {
-		if miss := target.measured.Sub(target.start).Norm(); miss > math.Sqrt2*0.05 {
-			t.Errorf("starting %s target %v is %.3f mm from the measured %v, more than rounding to 0.1 mm", target.name, target.start, miss, target.measured)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			for _, target := range []struct {
+				name            string
+				start, measured pose.Point
+			}{
+				{"BRP", dynPt(tc.brp.XMm, tc.brp.YMm), fit.BRP},
+				{"HandGrip", dynPt(tc.grip.XMm, tc.grip.YMm), fit.HandGrip},
+			} {
+				if miss := target.measured.Sub(target.start).Norm(); miss > math.Sqrt2*0.05 {
+					t.Errorf("starting %s %s target %v is %.3f mm from the measured %v, more than rounding to 0.1 mm", tc.name, target.name, target.start, miss, target.measured)
+				}
+			}
+		})
 	}
 }
 
@@ -97,6 +117,7 @@ func TestStartingQueryFilesRoundTrip(t *testing.T) {
 	}
 	check(query.StartBikeFile, &query.Bike{}, &query.Bike{}, &query.Bike{})
 	check(query.StartCompareFile, &query.Compare{}, &query.Compare{}, &query.Compare{})
+	check(query.StartCoverageFile, &query.Coverage{}, &query.Coverage{}, &query.Coverage{})
 }
 
 // TestStartingQueriesRoundTripJSON writes each starting query struct as JSON

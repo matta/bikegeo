@@ -129,10 +129,9 @@ func (b ComparisonBuild) resolve(errs *document.Errors) catalog.Seatpost {
 }
 
 // points returns the targets as dynamic-state points.
-func (t ComparisonTarget) points() (brp, grip pose.Point) { return t.Nominal().points() }
-
-// Nominal returns the targets without their hands, which coverage does not take.
-func (t ComparisonTarget) Nominal() NominalTarget { return NominalTarget{BRP: t.BRP, Grip: t.Grip} }
+func (t ComparisonTarget) points() (brp, grip pose.Point) {
+	return NominalTarget{BRP: t.BRP, Grip: t.Grip}.points()
+}
 
 // points returns the targets as dynamic-state points.
 func (t NominalTarget) points() (brp, grip pose.Point) {

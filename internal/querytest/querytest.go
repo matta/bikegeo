@@ -11,10 +11,10 @@ import (
 	"github.com/matta/bikegeo/internal/query"
 )
 
-// EntrySags returns the starting compare query's seated sag of every
+// EntrySags returns the starting coverage query's seated sag of every
 // suspension fork, by fork ID, for tests that build requests directly.
 func EntrySags() map[string]float64 {
-	return maps.Clone(query.StartCompare().Settings.SagPct)
+	return maps.Clone(query.StartCoverage().Settings.SagPct)
 }
 
 // IdmatchTargets returns the BRP and HandGrip of the idmatch fit-jig session

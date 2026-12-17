@@ -33,15 +33,14 @@ const (
 const krampusAnchorSagPct = 20
 
 // coverageQuery returns the coverage query every analysis here starts from:
-// the web entry's targets, grip oval, and seated sag of every suspension
-// fork, with sagOverride replacing a fork's sag.
+// the starting coverage query, with sagOverride replacing a fork's sag.
 func coverageQuery(post string, sagOverride map[string]float64) query.Coverage {
-	entry := query.StartCompare()
+	entry := query.StartCoverage()
 	sags := maps.Clone(entry.Settings.SagPct)
 	maps.Copy(sags, sagOverride)
 	entry.Settings.SagPct = sags
 	entry.Build.Seatpost = post
-	return query.Coverage{Build: entry.Build, Target: entry.Target.Nominal(), Settings: entry.Settings}
+	return entry
 }
 
 func main() {
