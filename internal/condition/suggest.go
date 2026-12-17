@@ -4,19 +4,49 @@ package condition
 
 import "strings"
 
-// nearest returns the candidate closest to name, or "" when none is close. Case
-// is ignored, so a name that differs only in case is always close. Otherwise at
-// most a third of the longer name may differ: enough for a missing ending such
-// as a unit, but not for one short name to suggest another.
+// nearest returns the candidate that name most likely means, or "" when none is
+// close or two are equally close, because a wrong suggestion is worse than none.
+// Case is ignored.
+//
+// A candidate is close when at most a third of the longer name differs, so one
+// short name doesn't suggest another. That misses a short name without its unit,
+// such as "trail" for "trail_mm", so failing that, name may be the first words of
+// a single candidate.
 func nearest(name string, candidates []string) string {
-	best, bestDistance := "", 0
+	best, bestDistance, tied := "", 0, false
+	extended, extensions := "", 0
 	for _, candidate := range candidates {
 		distance := editDistance(strings.ToLower(name), strings.ToLower(candidate))
-		if 3*distance <= max(len(name), len(candidate)) && (best == "" || distance < bestDistance) {
-			best, bestDistance = candidate, distance
+		if 3*distance <= max(len(name), len(candidate)) {
+			switch {
+			case best == "" || distance < bestDistance:
+				best, bestDistance, tied = candidate, distance, false
+			case distance == bestDistance:
+				tied = true
+			}
+		}
+		if startsWithWords(candidate, name) {
+			extended = candidate
+			extensions++
 		}
 	}
-	return best
+	switch {
+	case best != "" && !tied:
+		return best
+	case extensions == 1:
+		return extended
+	default:
+		return ""
+	}
+}
+
+// startsWithWords reports whether text is words followed by more words, so that
+// "stack" starts "stack_mm" but "sta" doesn't.
+func startsWithWords(text, words string) bool {
+	if words == "" || len(text) <= len(words) || !strings.EqualFold(text[:len(words)], words) {
+		return false
+	}
+	return strings.IndexByte("_.- ", text[len(words)]) >= 0
 }
 
 // editDistance is how many bytes must be added, removed, replaced, or swapped

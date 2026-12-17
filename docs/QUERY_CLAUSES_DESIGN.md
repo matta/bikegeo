@@ -313,6 +313,7 @@ Settled with Matt:
 
 - **A dot in a column name means a part's own attribute,** such as `stem.length_mm`. A figure of the whole setup has no dot.
 - **"Magnitude" marks a figure that ignores its sign,** since "size" already means frame size. The name without it stays free for a signed column.
+- **`status` is the fit outcome's column,** spelled as the results of `bikegeo bike` and `bikegeo compare` spell it, so a value can be copied from a row into a condition.
 - **The columns of today's order** are `brp_angle_miss_magnitude_deg`, `brp_height_miss_magnitude_mm`, `grip_miss_ratio`, `spacers_mm`, `stem.length_mm`, `stem.angle_magnitude_deg`, and `stem.angle_deg`. The grip miss ratio is how far the hands land from the HandGrip target, divided by how far the grip oval reaches in that direction: 1 is the oval's edge. The results of `bikegeo bike` and `bikegeo compare` use the same name.
 
 ## Order of work
@@ -387,11 +388,12 @@ Each slice that touches the engine runs a benchmark per target and reports the t
      - **(DONE)** register the 30 setup figure columns with parse-time availability checks, emit `bb_height_mm`, `grip_miss_distance_mm`, and `room` in JSON readouts, and enforce reported-number column coverage;
      - **(DONE)** `internal/condition`: columns, the parser, missing values, and errors, for comparisons with a number or text, `and`, `or`, `not`, parentheses, `is null`, and a yes-or-no column alone. Nothing calls it yet, so `make deadcode` lists it until `/compare` filters;
      - **(DONE)** the rest of the syntax in `internal/condition`: `in`, `between`, and one column against another, with errors for different quantities, upside-down ranges, and values outside a column's allowed list, and near matches for misspelled names;
-     - **next:** make `condition.NewColumns` reject a column that no constructor built, before `internal/query` depends on the type. `condition.Column` embeds an exported `clause.Column`, so another package can build one with no reader. `NewColumns` and `Parse` accept it, and `Holds` then panics on a nil function. `internal/clause` already refuses such a column in `checkColumns`. Also consider unexporting the embedded column, so nothing can replace it and make ordering disagree with filtering. Test that a half-built column is refused;
-     - move the setup columns in `internal/query` onto `condition.Column`, giving each number its quantity, and add the columns a filter needs, such as `status`. Tune near matches on the real names: one without its unit, such as `trail` for `trail_mm`, gets no suggestion, and `rail_room_rear_mm` suggests `rail_room_forward_mm`;
+     - **(DONE)** `condition.Column` sealed, so that only a constructor can build one and nothing can make ordering disagree with filtering;
+     - **(DONE)** the setup columns in `internal/query` moved onto `condition.Column`, each number with its quantity, with `status` and `stem.id` added. Frame, size, fork, and stem IDs don't list their allowed values yet;
+     - **(DONE)** near matches tuned on the real names: a name without its unit suggests the column it starts, and two equally close names suggest neither;
      - split coverage's starting file from compare's and move `cmd/narrowing` and `internal/querytest` onto it;
      - switch `/compare` to `fork.model` and configuration naming with per-entry sags;
-     - wire the filter into `/compare`, with the early check on known part facts, CLI help, and the row cap;
+     - wire the filter into `/compare`, with the early check on known part facts, the IDs of the catalog in use as the ID columns' allowed values, CLI help with each column's quantity, and the row cap;
      - add filters and a two-sag fork to the brute-force tests in `internal/clausetest` and `internal/query`;
      - run the CLI help check with fresh agents, settle fork type names (`parts.SuspensionFork` / `parts.BasisFork`), and run `review-architecture`.
    - **Figures.** The full figure list with the both-direction room figures, the test that every reported number is a column or a stated exception, and the parse-time error for a figure the query can't have.

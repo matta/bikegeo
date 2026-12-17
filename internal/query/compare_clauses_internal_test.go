@@ -528,6 +528,31 @@ func TestStatusConditionKnowsEveryOutcome(t *testing.T) {
 	}
 }
 
+// TestSetupColumnSuggestions holds near matches to slips a person is likely to
+// make with the real column names.
+func TestSetupColumnSuggestions(t *testing.T) {
+	for typed, want := range map[string]string{
+		"trail":             "trail_mm",
+		"stack":             "stack_mm",
+		"reach":             "reach_mm",
+		"size":              "size.name",
+		"wheelbase":         "wheelbase_mm",
+		"spacer_mm":         "spacers_mm",
+		"stem_length_mm":    "stem.length_mm",
+		"stem.angle":        "stem.angle_deg",
+		"head_angle_deg":    "head_tube_angle_deg",
+		"frame":             "", // frame.id or frame_pitch_deg
+		"grip_miss":         "", // grip_miss_ratio or grip_miss_distance_mm
+		"rail_room_rear_mm": "", // back means rear, but forward is spelled as closely
+	} {
+		_, err := parseSetupCondition(typed + " > 5")
+		mistake, ok := errors.AsType[*condition.Error](err)
+		if !ok || mistake.Problem != condition.UnknownColumn || mistake.Suggestion != want {
+			t.Errorf("%s: error = %v, want %s suggesting %q", typed, err, condition.UnknownColumn, want)
+		}
+	}
+}
+
 // TestSetupColumnsCompareOnlyWithTheirOwnKind tries every pair of number columns
 // in a condition. Columns in different units never compare, any two lengths do,
 // and columns in degrees or percent compare only within the groups listed here.

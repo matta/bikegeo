@@ -27,10 +27,12 @@ func sealed(b *box) clause.Optional[bool]   { return b.sealed }
 
 // boxes has columns of each type, of which kind allows only some texts, and
 // three yes-or-no columns that read the same from every row, for truth tables:
-// t is yes, f is no, and u is missing.
+// t is yes, f is no, and u is missing. The two sides have names one letter apart.
 var boxes = condition.NewColumns(
 	condition.NewNumberColumn("box.width_cm", "length", width),
 	condition.NewNumberColumn("depth", "length", func(b *box) clause.Optional[float64] { return b.depth }),
+	condition.NewNumberColumn("side_a", "length", width),
+	condition.NewNumberColumn("side_b", "length", width),
 	condition.NewNumberColumn("weight", "mass", func(b *box) clause.Optional[float64] { return b.weight }),
 	condition.NewTextColumn("label", nil, label),
 	condition.NewTextColumn("kind", []string{"plain", "striped"}, func(b *box) clause.Optional[string] { return b.kind }),
@@ -189,6 +191,10 @@ func TestSuggestions(t *testing.T) {
 		{"labels = 'a'", condition.UnknownColumn, 0, "label"},
 		{"depth > box.width", condition.UnknownColumn, 8, "box.width_cm"},
 		{"volume > 5", condition.UnknownColumn, 0, ""},
+		{"side_c > 5", condition.UnknownColumn, 0, ""}, // as close to side_a as to side_b
+		{"BOX > 5", condition.UnknownColumn, 0, "box.width_cm"},
+		{"bo > 5", condition.UnknownColumn, 0, ""},
+		{"side > 5", condition.UnknownColumn, 0, ""},
 		{"kind = 'Plain'", condition.UnknownValue, 7, "plain"},
 		{"'plan' != kind", condition.UnknownValue, 0, "plain"},
 		{"kind <> 'stripd'", condition.UnknownValue, 8, "striped"},
