@@ -393,7 +393,7 @@ Each slice that touches the engine runs a benchmark per target and reports the t
      - **(DONE)** near matches tuned on the real names: a name without its unit suggests the column it starts, and two equally close names suggest neither;
      - split coverage's starting file from compare's and move `cmd/narrowing` and `internal/querytest` onto it;
      - switch `/compare` to `fork.model` and configuration naming with per-entry sags;
-     - wire the filter into `/compare`, with the early check on known part facts, the IDs of the catalog in use as the ID columns' allowed values, CLI help with each column's quantity, and the row cap;
+     - wire the filter into `/compare`, with the early check on known part facts, the IDs of the catalog in use as the ID columns' allowed values, CLI help with each column's quantity, and the row cap. An unknown column in `order` gets no suggestion today, and could use the conditions' near matches;
      - add filters and a two-sag fork to the brute-force tests in `internal/clausetest` and `internal/query`;
      - run the CLI help check with fresh agents, settle fork type names (`parts.SuspensionFork` / `parts.BasisFork`), and run `review-architecture`.
    - **Figures.** The full figure list with the both-direction room figures, the test that every reported number is a column or a stated exception, and the parse-time error for a figure the query can't have.
