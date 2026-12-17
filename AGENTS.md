@@ -27,8 +27,15 @@ Write plain-language subjects (for example `Fix fork sag validation`). Conventio
   - **Doc comments (item, package):** record settled contracts, boundaries, and non-obvious "why" at the narrowest code scope that owns them.
   - **`docs/`:** hold what has no single code home—project goals, cross-package design rationale, active plans, and domain provenance. When planned work lands, move local details down into code and doc comments.
   - **`AGENTS.md`:** reserve for rules, terminology, and bans every session needs in context—not design specs or plans.
-- **One home for each package comment:** put it in `<pkg>.go` when that file exists, otherwise in `doc.go`; never create both.
+- **One home for each package comment:** put it in `<pkg>.go` when that file exists, otherwise in `doc.go`; never create both. Say what belongs in the package and what doesn't.
 - **File-level comments:** start each non-test `.go` file with a detached comment saying what the file holds and why it exists, unless its package comment already does. Explain; don't list exported identifiers. Put longer notes on how the file's pieces fit together after the imports.
+- **One sentence by default on functions, types, and fields:** state the contract, not the algorithm. Add more only for what a capable reader would guess wrong (units, ordering, ownership, what empty means, when it fails) or might be tempted to change. Package and file comments can run longer.
+- **Skip a comment that only restates the name:** say why the thing exists or what its values mean, or write nothing. Query struct fields always need a comment, because it becomes their `--help` text.
+  - Bad: `setupColumn is a column of a setup along with what it means.`
+  - Good: `GripMissRatio is how far HandGrip lands from its target relative to the GripOval, whose edge is 1.`
+- **Mention an edge case only when a caller could plausibly hit it and be hurt by it.**
+- **Inline comments explain why, not what.**
+- **Describe the present, not the change:** no "now uses", "no longer", "for now", or counts that go stale. History goes in the commit message.
 
 ## Idiomatic Go & Encapsulation
 
@@ -40,6 +47,7 @@ These rules say where this project's types, interfaces, and encapsulation depart
   - *Single concrete role:* export the concrete struct with no producer interface. A consumer that abstracts over orthogonal behaviors defines a **1–3 method** interface right next to the caller.
   - *Shared role:* when several packages store and pass interchangeable implementations of one role, the package that defines the role exports one small interface for it, as the standard library does with `io.Reader`, rather than each consumer defining its own. Keep any one consumer's concerns out of that interface.
 - **Prefer delegation to type-switching:** rather than type-switching on an interface's concrete types to reach their data, prefer a method on the implementations or a consumer-side interface in the layer that needs the behavior.
+- **Prefer a named type to `bool` in shared APIs:** for parameters and for results of function types, a bare `true` or `false` doesn't tell the reader what it means. Where `bool` is still the better fit, say what each value means at the declaration. A predicate whose name asks the question, such as `Valid()`, needs neither.
 - **Read an `Unsafe…` function's doc comment before calling it:** these calls declare facts nothing checks, and each doc comment states the only correct uses. `make unsafe-entry` enforces production boundaries.
 
 ## Boundaries and Tests

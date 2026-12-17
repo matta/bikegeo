@@ -9,4 +9,4 @@
 - **Minimal visibility:** default to private; use `pub(crate)` for internal sharing and expose `pub` only at the crate's API boundary.
 - **API re-exports:** re-export the public API from `lib.rs` or top-level modules so callers don't depend on internal submodule layout.
 - **Signatures before bodies (core models only):** propose new or changed public types and function signatures before implementation for novel geometry/kinematics abstractions or unsettled domain models; skip the pause for straightforward TOML structs, view-models, CLI glue, and HTMX routes covered by an agreed plan.
-- **Doc lints by layer:** enforce full rustdoc and `# Errors` / `# Panics` sections on reusable library crates; relax boilerplate doc lints on binary and UI route/markup code while following [../docs/COMMENTS.md](../docs/COMMENTS.md) for non-obvious contracts.
+- **Doc lints by layer:** enforce full rustdoc and `# Errors` / `# Panics` sections on reusable library crates; relax boilerplate doc lints on binary and UI route/markup code while following [../AGENTS.md](../AGENTS.md) for non-obvious contracts.
