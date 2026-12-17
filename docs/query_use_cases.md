@@ -1,6 +1,6 @@
 # Query Language Use Cases
 
-**Status:** Draft. Matt has not set any priorities yet.
+**Status:** Draft. Matt has set the priorities. A case marked *not set* is waiting for his.
 
 This is the companion to [Query Language Design Principles](query_design_principles.md). The principles say what a good design looks like. This document lists the questions the language should be able to answer, so that a design can be tested against real questions instead of ones chosen to suit it.
 
@@ -34,7 +34,7 @@ The SQL is BigQuery's. It pins down what each question means to someone who know
 
 - **Source:** asked, 2026-11-23. The starting compare query uses these values today.
 - **Tests:** stating a fact about a class of parts once, so that a fork added to the catalog later is covered.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 WITH fork AS (
@@ -53,7 +53,7 @@ My SID at 110 mm, at both 15% and 20%.
 
 - **Source:** asked, 2026-12-15: "several sags per fork from the start".
 - **Tests:** one part giving several rows that differ in one adjustment.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 WITH fork AS (
@@ -69,7 +69,7 @@ WITH fork AS (
 
 - **Source:** asked, for the Krampus and again for the Sklar PBJ, in [FRAME_DECISION.md](FRAME_DECISION.md#3-consider-surly-krampus). The Krampus answer tried three fork travels at every whole percent from 5% to 35%.
 - **Tests:** a range of values written as a range. Listed one by one, the Krampus answer takes 93 rows.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 WITH fork AS (
@@ -79,13 +79,30 @@ WITH fork AS (
 )
 ```
 
+### Several sags on a seatpost
+
+My Redshift seatpost at two different sags.
+
+- **Source:** plausible. [Pass 13](query-clauses-review/pass-13-supplied-rows.md) used seatpost sag as a case. Matt ruled on 2026-12-10 that the Redshift has a fixed sag, so the product offers no way to try several, and no product feature should. He wants the *language* to say it anyway, should the catalog model ever express it. So the language must not treat sag as something only a fork has.
+- **Tests:** several rows from one part that differ in a rider-dependent fact, written the same way as for a fork. A seatpost's sag is two numbers that only make sense together, along the shaft and rearward, so a design that handles a fork's single percentage may still fail here. The columns are made up.
+- **Priority:** should
+
+```sql
+WITH seatpost AS (
+  SELECT p.*, sag.sag_along_shaft_mm, sag.sag_rearward_mm
+  FROM seatpost AS p
+  CROSS JOIN UNNEST([STRUCT(<along_1> AS sag_along_shaft_mm, <rearward_1> AS sag_rearward_mm), (<along_2>, <rearward_2>)]) AS sag
+  WHERE p.id = 'redshift_shockstop_pro'
+)
+```
+
 ### A different fork or sag on each frame
 
 "I want to be able to say things like 'SID 110mm travel at 15% sag ---OR--- SID 120mm travel at 20% sag' or in the extreme case, run the SID 120mm on this frame, and the SID 110mm on another frame, etc."
 
 - **Source:** asked, 2026-12-15.
 - **Tests:** choosing combinations, not only a list for each slot.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 SELECT * FROM setup
@@ -99,7 +116,7 @@ This fork, at the length I measured. Or a 65 mm stem at −8°, whoever makes it
 
 - **Source:** asked, 2026-12-14. A feature that lets someone play with stem length or angle should be able to state the stem directly, not pick a catalog stem and modify it. A query that defines every part it uses should not need the catalog at all.
 - **Tests:** a new part stated by its dimensions, in any slot, alone or beside the catalog's parts.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 WITH stem AS (
@@ -115,7 +132,7 @@ My SID, but with a 51 mm offset.
 
 - **Source:** plausible. Surly lists a 51 mm offset for suspension forks on the Krampus, and Matt's SID has 44 mm. The answer in [FRAME_DECISION.md](FRAME_DECISION.md#3-consider-surly-krampus) left that difference out.
 - **Tests:** deriving a new part from an existing one. The principles currently say a supplied part is defined in full, so this case asks whether that rule is right.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 WITH fork AS (
@@ -132,7 +149,7 @@ What seat tube and head tube angles should a custom frame have?
 
 - **Source:** asked as a future direction, 2026-12-07: "solving for optimal seat tube angles, head tube angles, tweaking geometry". Parametric frame optimization is a Deferred Follow-Up in [DESIGN.md](DESIGN.md). The frame decision also found that a custom Seven needs a slacker seat tube than the Rev 2 drawing.
 - **Tests:** two generated ranges applied to one starting part. Written as complete frames, this example is 55 rows that differ in two fields. It also has to say which other dimensions stay fixed as an angle changes, which SQL doesn't settle.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 WITH frame_size AS (
@@ -147,13 +164,41 @@ WITH frame_size AS (
 )
 ```
 
+### Every flip chip position
+
+Which chip position suits me best on each frame? On a frame with two chips, which combination?
+
+- **Source:** asked, 2026-12-17, as a stress test for the language. Matt said on 2026-12-10 that chips belong with the frame and are no different from other part changes. The catalog doesn't model chips yet. It lists two of the Fenrir's positions as separate frames, and [DESIGN.md](DESIGN.md) defers anything more.
+- **Tests:**
+  - Choosing among one part's own configurations, when most frames have none. Frames without a chip must stay in the result.
+  - Dimensions that change together. The Fenrir's rear position changes its chainstay, BB drop, reach, stack, and both angles, so separate ranges for each dimension would invent frames that don't exist.
+  - Telling positions apart by a column. Grouping by frame then picks the best position, and grouping by frame and position keeps them all.
+  - Combining two chips on one frame, and chips on two parts. The Fenrir's Lithic fork has a chip of its own.
+- **Priority:** should
+
+```sql
+WITH frame_size AS (
+  SELECT f.* REPLACE (
+    COALESCE(c.reach_mm, f.reach_mm) AS reach_mm,
+    COALESCE(c.chainstay_mm, f.chainstay_mm) AS chainstay_mm
+    -- and the same for every other dimension the chip changes
+  ), c.position AS chip_position
+  FROM frame_size AS f LEFT JOIN UNNEST(f.chip_charts) AS c
+)
+SELECT * FROM setup
+QUALIFY ROW_NUMBER() OVER (
+  PARTITION BY frame.id, size.name ORDER BY grip_miss_ratio) = 1
+```
+
+`chip_charts` is made up: a list on each frame size with one complete chart per position. For a frame with two chips, it would hold one chart per combination. A design could instead build the combinations from each chip, but it would then have to say how their effects on the frame add up.
+
 ### Several saddle positions at once
 
 Which frames work at my 455 mm and 460 mm saddle positions, and how does each build change between them?
 
 - **Source:** asked. Both positions come from ride tests, and [FRAME_DECISION.md](FRAME_DECISION.md#6-suggest-next-avenues-of-investigations) narrows frames by them.
 - **Tests:** alternatives that belong to no part. One position and two should be written the same way. A fore-aft move is an angle about the bottom bracket at a constant BRP height.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 WITH target AS (
@@ -170,7 +215,7 @@ Only the Krampus XL, the 926f S 63cm, and the ECR XL.
 
 - **Source:** plausible. The frame decision ended with a list like this. A list of parts Matt owns is the same question.
 - **Tests:** a short list of pairs that narrows the result. In SQL, a supplied table can do this as easily as it adds rows.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 SELECT * FROM setup
@@ -185,7 +230,7 @@ Compare two handlebars, or a second saddle, or a lower cup with a different stac
 
 - **Source:** asked, 2026-12-14: "not something where I'll have to revisit the query engine just to add a second handlebar, or experiment with different saddles".
 - **Tests:** every slot working the same way, with no engine change when the catalog grows.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 SELECT * FROM setup
@@ -200,7 +245,7 @@ Holding my seatpost and my SID at 110 mm fixed, which frames fit?
 
 - **Source:** asked, in [compare-fork-options.md](compare-fork-options.md#use-cases) and the frame decision.
 - **Tests:** fixing some slots and leaving the rest open.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 SELECT * FROM setup
@@ -215,7 +260,7 @@ Any rigid fork, or my SID. Or any post with no setback, for "riders that require
 
 - **Source:** asked, for the fork in the frame decision and for the post on 2026-11-23.
 - **Tests:** choosing parts by what they are, with "or" across different columns.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 SELECT * FROM setup
@@ -229,7 +274,7 @@ WHERE (fork.kind = 'rigid' OR fork.id = 'sid_d1_110')
 
 - **Source:** asked, 2026-11-14.
 - **Tests:** conditions on parts, adjustments, and computed figures together.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 SELECT * FROM setup
@@ -245,7 +290,7 @@ No realistic SID setting works on the Sklar PBJ. How far off is each one?
 
 - **Source:** asked, in [FRAME_DECISION.md](FRAME_DECISION.md#4-consider-sklar-pbj).
 - **Tests:** setups that miss the fit staying visible, with the size of the miss.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 SELECT * FROM setup
@@ -259,7 +304,7 @@ Compare these frames as complete bikes, each with a fork its maker sells on it.
 
 - **Source:** asked, in [compare-fork-options.md](compare-fork-options.md). Deferred until the sales facts are gathered.
 - **Tests:** a condition on a fact about two parts together.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 SELECT * FROM setup
@@ -277,7 +322,7 @@ What is each frame's best build? What are each frame and size's best two forks?
 
 - **Source:** the first is asked, and is the starting compare query. The second is plausible, from the clause design.
 - **Tests:** keeping the best of each group, and then limiting each larger group. The query states what "best" means.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 WITH best_per_fork AS (
@@ -296,7 +341,7 @@ Which post does each frame need to reach the fit?
 
 - **Source:** asked, 2026-11-23, along with a way to fix every frame to one post. All three saved `v2` scenarios ask it.
 - **Tests:** grouping by any slot, with no slot special.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 SELECT * FROM setup
@@ -311,7 +356,7 @@ QUALIFY ROW_NUMBER() OVER (
 
 - **Source:** asked, 2026-11-14 and 2026-12-05.
 - **Tests:** ordering by distance from a value, which takes arithmetic or a suitable column.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 SELECT * FROM setup
@@ -325,7 +370,7 @@ Among the frames that fit, which handle most like my Fenrir?
 
 - **Source:** asked, in the handling part of [FRAME_DECISION.md](FRAME_DECISION.md#6-suggest-next-avenues-of-investigations).
 - **Tests:** measuring every row against one named row, without adding that row to the result or removing any.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 WITH mine AS (
@@ -349,7 +394,7 @@ Which frame sizes fit with both a rigid fork and a SID?
 
 - **Source:** asked, as a gate in the frame decision. A Deferred Follow-Up in [DESIGN.md](DESIGN.md). "Covers both 455 and 460 mm" is the same question about saddle positions.
 - **Tests:** keeping a group because of what its rows show together.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 SELECT frame.id, size.name FROM setup
@@ -365,7 +410,7 @@ Which frames fit my SID anywhere from 15% to 25% sag?
 
 - **Source:** plausible. The frame decision treats 15% to 25% as the realistic range and asks which parts of it work.
 - **Tests:** the same as above, but for every value in a range, so it also needs the range.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 WITH fork AS (
@@ -385,7 +430,7 @@ HAVING COUNT(DISTINCT fork.sag_pct) = 11
 
 - **Source:** asked, 2026-12-05. The Krampus answer reports how many stem and spacer stacks pass at each sag, and their stem lengths.
 - **Tests:** summarizing the matching rows. This differs from counting the rows a query left out, which the principles rule out without a real need.
-- **Priority:** not set
+- **Priority:** should
 
 ```sql
 SELECT fork.id, fork.sag_pct,
@@ -403,7 +448,7 @@ GROUP BY fork.id, fork.sag_pct
 
 - **Source:** asked, 2026-12-02.
 - **Tests:** stating every part and adjustment, then reading the misses. Nothing may be fitted behind the reader's back.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 SELECT brp_angle_miss_magnitude_deg, brp_height_miss_magnitude_mm, grip_miss_distance_mm
@@ -423,7 +468,7 @@ With my saddle where it is, which stem and spacers put my hands on target? "What
 
 - **Source:** asked, 2026-12-05 for the raised stack. The first part comes from a design review.
 - **Tests:** one bike with a single slot opened, and the same query run again with a moved target. It should read as a narrower version of the many-bike query.
-- **Priority:** not set
+- **Priority:** must
 
 ```sql
 SELECT stem.id, spacers_mm, grip_miss_ratio FROM setup
@@ -434,19 +479,37 @@ ORDER BY grip_miss_ratio
 LIMIT 5
 ```
 
+### The bike as its maker charted it
+
+Show me this frame with the parts its geometry chart was drawn with.
+
+- **Source:** asked, 2026-12-14. Matt doesn't want a dedicated feature for it. He described the general answer: one query returns the charted parts, and a second query is given them as supplied parts.
+- **Tests:** a part read out of one query's result and supplied to the next without the caller retyping its dimensions. It depends on "A part that isn't in the catalog". Which columns identify the charted parts is made up here.
+- **Priority:** should
+
+```sql
+-- First query: the fork the chart implies.
+SELECT charted_fork.axle_to_crown_mm, charted_fork.offset_mm FROM frame_size
+WHERE frame.id = 'otso-fenrir-stainless-rear' AND size.name = 'L'
+
+-- Second query: those values supplied as the fork.
+WITH fork AS (
+  SELECT 'charted', <axle_to_crown_mm from the first result>, <offset_mm from the first result>
+)
+SELECT * FROM setup
+WHERE frame.id = 'otso-fenrir-stainless-rear' AND size.name = 'L'
+```
+
 ## Answered another way
 
 These are real questions that the query language doesn't have to answer itself.
 
 - **How much of the neighborhood around my fit does each frame cover?** `bikegeo coverage` answers it with its own calculation, because it counts fits across many targets. It shares the filter.
-- **Show me the bike as its maker charted it.** Matt dropped the feature on 2026-12-14 because he doesn't use it. He described the general answer: one query returns the charted parts, and the next query is given them. That pattern needs "A part that isn't in the catalog".
 - **Which frame should I buy?** An answer like those in [FRAME_DECISION.md](FRAME_DECISION.md) takes several queries and some analysis. The language supplies the rows, and no key should exist for a single question like this.
 
 ## Out of bounds
 
 A design earns nothing by supporting these.
 
-- **Trying several sags on the Redshift seatpost.** Matt ruled on 2026-12-10 that it has a fixed sag and is not something a rider configures. [Pass 13](query-clauses-review/pass-13-supplied-rows.md) used seatpost sag as a plausible case, so it shouldn't count for or against a design unless Matt changes this.
 - **Solving for saddle tilt or handlebar roll.** Matt ruled on 2026-12-06 that these depend on how the saddle and bar feel, which the model can't express.
-- **Every combination of a frame's flip chips.** Matt said on 2026-12-10 that chips belong with the frame and are no different from other part changes, but deferred them. Each charted position is a separate catalog frame until then.
 - **Searching names by text or pattern, prices, and stock.** No recorded question needs them, and the catalog has no price or stock facts.
