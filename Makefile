@@ -77,7 +77,7 @@ deadcode:
 	if [ -n "$$out" ]; then echo "$$out"; echo "deadcode -test: unreachable functions found"; exit 1; fi
 
 test:
-	go test ./...
+	go test $(TESTFLAGS) ./...
 
 # Reject machine-local file:// URIs in Markdown files; use relative paths.
 md-links:
@@ -109,8 +109,22 @@ v2-check:
 	uv run v2/tools/urdf_oracle.py
 	uv run v2/tools/layer1_sketch_oracle.py
 
-# Required pre-commit workflow: modernize with go fix, then run full check.
-pre-commit: fix check
+# Required pre-commit workflow: modernize with go fix, then run full check, and
+# fail if that takes too long. The tests run fresh so that reused results can't
+# hide a slow test when a failed run is repeated. CI runs `check` alone, so its
+# slower machines aren't held to the limit.
+PRE_COMMIT_LIMIT_SECONDS := 15
+
+pre-commit:
+	@start=$$(date +%s); \
+	$(MAKE) --no-print-directory fix check TESTFLAGS=-count=1 || exit $$?; \
+	took=$$(( $$(date +%s) - start )); \
+	if [ $$took -gt $(PRE_COMMIT_LIMIT_SECONDS) ]; then \
+	  echo "pre-commit: took $${took}s, over the $(PRE_COMMIT_LIMIT_SECONDS)s limit"; \
+	  echo "  find the slow step and speed it up; don't raise the limit"; \
+	  echo "  (a first run after a Go upgrade, or a busy machine, can also be slow)"; \
+	  exit 1; \
+	fi
 
 watch:
 	watchexec -c -f '*.go' -f 'go.*' -f '*.json' -f '*.s' -f '*.[ch]' "go vet ./... && go test ./..."
