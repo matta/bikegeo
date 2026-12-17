@@ -241,6 +241,29 @@ filter = [
 - **An empty list means the clause is unset,** by AGENTS.md's Data Encoding rules. For grouping this departs from SQL, where grouping by nothing makes one group.
 - **Unset clauses mean no clause, as in SQL.** No filter keeps every row, no grouping keeps every setup, no limit keeps every row (or fails at the row cap above), and no order keys means outcome alone, every row of one outcome a peer. The starting queries carry today's behavior: one seatpost, today's order, grouping and per-frame limit. This retires the code default `rows_per_frame = 1` from phase 5a's deferred findings.
 
+#### Rows the query supplies
+
+- **A query supplies small tables of its own under `values`,** as SQL does with `WITH … AS (VALUES …)`. `values` holds one list per table, each entry is one row, and each field holds one value. The tables join the catalog's to make `Setups`:
+
+  ```json
+  {
+    "values": {
+      "fork_sag": [
+        { "fork_id": "sid_d1_110", "sag_pct": 15 },
+        { "fork_id": "sid_d1_110", "sag_pct": 20 }
+      ]
+    }
+  }
+  ```
+
+- **This is the rule for anything a query supplies that adds rows,** not only for sag. A setting never adds a row, and nothing in `values` selects one: that is the filter's job.
+- **Two kinds of table so far:**
+  - **A part definition adds an option to its slot** (see "Part slots"), such as a measured fork in `values.fork`. Its `id` is its own, so it can't repeat.
+  - **A fact about a part that depends on the rider** refers to the part, whether from the catalog or the query. `values.fork_sag` names its fork with `fork_id`, which repeats when one fork is tried at two sags.
+- **They stay separate tables** even when both are about forks. In one table, a fork defined at two sags would state its dimensions twice, and every field would have to be optional.
+- **Names follow SQL.** A table is a singular noun. A row's own ID is `id`, a reference to another table's row is `fork_id` or the like, and any other field is spelled as its column's name after the dot, such as `sag_pct` for `fork.sag_pct`.
+- **Where SQL would be silent, this is an error:** a suspension fork that could still pass the filter but has no sag, which a SQL join would drop; the same row given twice; and a definition whose ID the catalog already uses, where SQL's table would hide the catalog's.
+
 #### Naming a fork, and its sag
 
 - **IDs, columns, and what each means.** An ID names a catalog entry. Columns tell its configurations apart, as size does for a frame.
@@ -255,7 +278,7 @@ filter = [
   ]
   ```
 
-- **The key that supplies sag adds rows,** so it is not a setting, and its name and section are open (see Open Questions).
+- **Sag is supplied in `values.fork_sag`,** one row per fork entry and sag (see "Rows the query supplies").
 - **Catalog length and sagged length are separate columns.** Sag shortens the installed fork but doesn't change which configuration it is.
 - **Only forks the filter could keep need a sag.** The resolver checks the filter on each combination's known part facts before computing any figure. A figure not computed yet is unknown, which is different from missing: even `is null` on it is unknown. A fork is skipped only when the known facts already make the filter false. A fork that could still pass and has no sag is a typed error naming it. Treating "not computed yet" as missing would wrongly drop rows under `is not null` (measured).
 - **The resolver applies sag,** so the option lists the engine takes hold installed forks, and the engine needs no separate fork-to-sag map that must agree with its fork list.
@@ -277,7 +300,7 @@ filter = [
 
 #### Clause shapes
 
-How each clause is written. The names are placeholders, but the shapes are settled. The fork sag key's shape is the exception: slice 3 chooses between the one below and a list of `{model, sag_pct}` records.
+How each clause is written. The shapes are settled. The names are placeholders, except those listed under Names.
 
 ```toml
 filter = ["status = 'reached'", "stem.length_mm between 60 and 90"]
@@ -291,17 +314,18 @@ rows = 20
 by = ["frame.id"]
 rows = 1
 
-[fork_sag.sid_d1_110]     # name and shape still open
-sag_pct = [15, 20]
-
-[fork_sag.pike_120]
-sag_pct = [20]
+[values]
+fork_sag = [
+    { fork_id = "sid_d1_110", sag_pct = 15 },
+    { fork_id = "sid_d1_110", sag_pct = 20 },
+    { fork_id = "pike_120", sag_pct = 20 },
+]
 ```
 
 - **Filter, order, and grouping:** lists of strings, `[]string` in Go, parsed once by the resolver into typed conditions, order keys, and columns.
 - **Overall limit:** an optional whole number. Negative is an error.
 - **Per-group limit:** an optional section whose two fields are both required when either is given.
-- **Fork sag:** one or more sags per fork entry, written as lists inside named tables or as records, never as a bare map of lists (AGENTS.md's Data Encoding). Giving the same sag twice for a fork is an error.
+- **Supplied tables:** lists of records under `values`, one value per field. Giving the same sag twice for a fork is an error.
 - **A blank entry is an error** naming its key, like any other text that isn't a condition, order key, or column.
 - **Scenario files:** `bikegeo compare <file>` already reads a TOML query, so these shapes are the saved format from the slice that adds each one.
 
@@ -314,6 +338,7 @@ Settled with Matt:
 - **A dot in a column name means a part's own attribute,** such as `stem.length_mm`. A figure of the whole setup has no dot.
 - **`.id` always names a catalog entry,** such as `frame.id`, `stem.id`, or `fork.id`. Other columns tell an entry's configurations apart: `size.name` for a frame, and `fork.offset_mm` or `fork.static_a2c_mm` for a fork.
 - **The fork's columns** are `fork.id`, `fork.kind` (`rigid` or `suspension`), `fork.travel_mm`, `fork.offset_mm`, `fork.static_a2c_mm` (axle-to-crown before sag), `fork.dynamic_a2c_mm` (axle-to-crown at the row's sag), and `fork.sag_pct`.
+- **`values` holds the tables a query supplies,** and `values.fork_sag` has the fields `fork_id` and `sag_pct`.
 - **"Magnitude" marks a figure that ignores its sign,** since "size" already means frame size. The name without it stays free for a signed column.
 - **`status` is the fit outcome's column,** spelled as the results of `bikegeo bike` and `bikegeo compare` spell it, so a value can be copied from a row into a condition.
 - **The columns of today's order** are `brp_angle_miss_magnitude_deg`, `brp_height_miss_magnitude_mm`, `grip_miss_ratio`, `spacers_mm`, `stem.length_mm`, `stem.angle_magnitude_deg`, and `stem.angle_deg`. The grip miss ratio is how far the hands land from the HandGrip target, divided by how far the grip oval reaches in that direction: 1 is the oval's edge. The results of `bikegeo bike` and `bikegeo compare` use the same name.
@@ -395,8 +420,9 @@ Each slice that touches the engine runs a benchmark per target and reports the t
      - **(DONE)** near matches tuned on the real names: a name without its unit suggests the column it starts, and two equally close names suggest neither;
      - **(DONE)** split coverage's starting file from compare's and move `cmd/narrowing` and `internal/querytest` onto it;
      - **(DONE)** make `fork.id` name the catalog entry, add the fork's other columns, and group by entry, offset, and sag. A test fails if a catalog fork ever has two configurations with the same offset, because they would merge into one row. `settings.sag_pct` and each row's `fork_id` keep the built IDs until the next step;
-     - settle the key that supplies sag with Matt, then give `/compare` one or more sags per fork entry under it, and name each row's fork by entry and configuration. `fork.travel_mm` is the one number column no row reports, so decide then whether a row should;
-     - wire the filter into `/compare`, with the early check on known part facts, the IDs of the catalog in use as the ID columns' allowed values, CLI help with each column's quantity, and the row cap. An unknown column in `order` gets no suggestion today, and could use the conditions' near matches;
+     - **(DONE)** settle the key that supplies sag: `values.fork_sag`;
+     - give `/compare` one or more sags per fork entry under `values.fork_sag`, and name each row's fork by entry and configuration. `fork.travel_mm` is the one number column no row reports, so decide then whether a row should;
+     - wire the filter into `/compare`, with the early check on known part facts, the IDs of the catalog in use as the ID columns' allowed values, CLI help with each column's quantity, and the row cap. An unknown column in `order` gets no suggestion today, and could use the conditions' near matches. The error for forks with no sag should offer both remedies, adding the sags or narrowing the filter;
      - add filters and a two-sag fork to the brute-force tests in `internal/clausetest` and `internal/query`;
      - run the CLI help check with fresh agents, settle fork type names (`parts.SuspensionFork` / `parts.BasisFork`), and run `review-architecture`.
    - **Figures.** The full figure list with the both-direction room figures, the test that every reported number is a column or a stated exception, and the parse-time error for a figure the query can't have.
@@ -473,6 +499,13 @@ The planning session settled each of these as a question. Each entry gives the c
 - **Filters for only the slots the current catalog varies.** Rejected because it ties the query engine to today's catalog, so adding a second handlebar would need an engine change.
 - **Naming a fork.** Permanent IDs written in the catalog for every configuration were considered. They would fix the renaming, but lock in names that state a configuration the columns already give.
 - **Sag.** A setting with one value per fork was the earlier choice. It can't show one fork at two sags, or a different sag on each frame.
+- **How a query supplies rows.** Tables of rows under `values`, settled with sag as the first case but chosen for every later one. The [prompt](query-clauses-review/pass-13-prompt.md) shows each option in JSON, and the [analysis](query-clauses-review/pass-13-supplied-rows.md) weighs them. The others:
+  - **An object per fork ID holding a list of sags** (`{"fork_sag": {"sid_d1_110": {"sag_pct": [15, 20]}}}`) is shorter for several sags on one fork, but fits only facts about a part that has an ID. Where two values go together, as a seatpost insertion and a rail offset do, two lists don't say which pairs are meant.
+  - **Everything about a part under its ID,** with a fork's definition beside its sag, makes one key both refer to parts and define them, and looks like a choice of which forks to compare.
+  - **One list of forks holding both** repeats a defined fork's dimensions for each sag.
+  - **No key, with every whole percent of sag in the table for the filter to narrow,** is the purest SQL. But a forgotten condition would silently show whichever sag fits best, and Matt's measured 16 mm of 110 mm falls between the steps.
+  - **Rules that assign sag by a condition,** such as 15% up to 110 mm of travel, are how the starting sags are really chosen. But two rules that match one fork silently give it both sags, and it is a second use of conditions beside the filter.
+  - **The accepted costs:** a long sweep takes one entry per value (three forks at 31 sags is 93), and a new catalog suspension fork still breaks a saved query that could include it, until the query gives its sag. A range generator, like SQL's `generate_series`, could be added later without changing what `values` means.
 - **Which slots are row dimensions.** All ten. The review proposed deferring wheel and upper headset, and treating the lower cup as derived from frame and fork rather than a slot. Rejected because cup and headset stacks and wheel or tire choice change the fit and the handling, saddle and handlebar additions are planned, and each of these must later arrive without engine work. A slot with one option costs no rows.
 - **Naming a part in a slot with one option.** Unset is allowed only when exactly one option is compatible. Required keys for every slot would give `bike`, `coverage`, and the Fenrir survey keys with one legal value. Taking the first entry would be a hidden default that changes silently when a second option is added.
 - **Testing a slot with two options.** The engine and the oracle take their option lists as an argument, and the equivalence test runs on a fixture with two options in every slot. An injectable catalog, so code above the engine could run with two options, was rejected as test infrastructure for parts that don't exist. The one-option rule's error is tested on its resolver instead.
@@ -514,7 +547,7 @@ The planning session settled each of these as a question. Each entry gives the c
   - Agents read the regenerated CLI field reference.
   - Fork IDs built from dimensions, such as `enve_mountain_boost-490x44`, stop working command by command, in slice 3 for `/compare`, slice 7 for `bike`, and slice 8 for `coverage`.
   - `limit.rows = 0` and `limit.rows_per_frame = 0` change from every row to no rows. The regenerated CLI help says so.
-  - `settings.sag_pct` moves to the key that supplies sag rows, once it is named, in the same slices as the fork IDs.
+  - `settings.sag_pct` moves to `values.fork_sag`, in the same slices as the fork IDs.
 - **Rule changes,** made through [UPDATING_AGENTS.md](UPDATING_AGENTS.md) in AGENTS.md's Queries and Readouts:
   - **Filter (done):** every condition must hold, and "or" is written inside a condition. Coverage's `filter.fork` still treats repeats as "or" until slice 8 replaces it.
   - **Rows (done):** the query may supply fork sags as well as parts.
@@ -595,4 +628,4 @@ Review rule: all requirements from AGENTS.md, DESIGN.md and other design files a
 ## Open Questions
 
 - [ ] Names for every new key, field, and package (see Names above), settled with Matt slice by slice.
-- [ ] **The key that supplies sag.** Its name and section, settled before slice 3 exposes it.
+- [ ] **A stated saddle position in slice 7:** a setting, as planned, or a table under `values`. Only the table could compare several positions in one query. Having both would give one fact two homes.
