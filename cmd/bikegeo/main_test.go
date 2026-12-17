@@ -270,6 +270,23 @@ func assertNullFreeSnakeCaseJSON(t *testing.T, raw string) map[string]any {
 	return obj
 }
 
+// withFittedSaddle returns q with its saddle moved to where its BRP target
+// fits it.
+func withFittedSaddle(t *testing.T, q query.Bike) query.Bike {
+	t.Helper()
+	result, err := querytest.MustResolveBike(t, q).Evaluate(1)
+	if err != nil {
+		t.Fatalf("Evaluate: %v", err)
+	}
+	if result.SaddleFit == nil {
+		t.Fatal("the query has no BRP target to fit its saddle to")
+	}
+	fitted := result.SaddleFit.Placement().Settings
+	q.Build.PostInsertMm = document.Some(fitted.PostInsertMm)
+	q.Build.RailOffsetMm = document.Some(fitted.RailOffsetMm)
+	return q
+}
+
 func TestRunCompareSingleRowJSON(t *testing.T) {
 	const (
 		brpX, brpY   = -216.2, 714.0
@@ -301,8 +318,8 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	if row.BRPAngleMiss != nil || row.BRPHeightMiss != nil || len(row.RearLimitedBy) != 0 {
 		t.Errorf("reached row emitted BRP misses %v, %v and RearLimitedBy=%v, want all omitted", row.BRPAngleMiss, row.BRPHeightMiss, row.RearLimitedBy)
 	}
-	// Compare CLI JSON against direct query/compare evaluation rather than a
-	// hardcoded literal tied to the default handlebar's transfer pitch.
+	// The row's figures match the same bike entered directly on its winning
+	// cockpit, rather than literals tied to the default handlebar's geometry.
 	wantBikeQuery := query.StartBike()
 	wantBikeQuery.Frame, wantBikeQuery.Size = "surly-krampus", "XL"
 	wantBikeQuery.Build.Fork = "fox34_120-534x44"
@@ -310,20 +327,20 @@ func TestRunCompareSingleRowJSON(t *testing.T) {
 	wantBikeQuery.Settings.SagPct = map[string]float64{"fox34_120-534x44": 20}
 	wantBikeQuery.Target.BRP = document.Some(query.TargetPoint{XMm: brpX, YMm: brpY})
 	wantBikeQuery.Target.Grip = document.Some(query.TargetPoint{XMm: gripX, YMm: gripY})
-	wantBike := querytest.MustResolveBike(t, wantBikeQuery)
-	wantEval, err := wantBike.Evaluate(query.RankedBuildLimit)
+	wantBikeQuery.Build.Stem, wantBikeQuery.Build.SpacersMm = "generic-90--30", 9
+	wantEval, err := querytest.MustResolveBike(t, withFittedSaddle(t, wantBikeQuery)).Evaluate(1)
 	if err != nil {
 		t.Fatalf("Evaluate: %v", err)
 	}
-	wantTop := wantEval.Builds.Builds[0]
-	assertNear(t, "GripMissRatio", row.GripMissRatio, wantTop.GripMissRatio(), 1e-9)
+	wantGripMissRatio, _ := wantEval.Fit.GripMissRatio()
+	assertNear(t, "GripMissRatio", row.GripMissRatio, wantGripMissRatio, 1e-9)
 	ins := row.Placement.Bounds.SeatpostInsertion
-	wantIns := wantTop.Placement().Bounds.SeatpostInsertion
+	wantIns := wantEval.Placement.Bounds.SeatpostInsertion
 	if ins.MinMm == nil || ins.MaxMm == nil || *ins.MinMm != wantIns.Min || *ins.MaxMm != wantIns.Max || ins.ValueMm != row.Placement.Settings.PostInsertMm {
 		t.Errorf("insertion bounds = %+v for fitted insertion %v", ins, row.Placement.Settings.PostInsertMm)
 	}
 	stem := row.Placement.Settings
-	want := wantTop.Placement().Settings
+	want := wantEval.Placement.Settings
 	if stem.StemLengthMm != want.StemLengthMm || stem.StemAngleDeg != want.StemAngleDeg || stem.SpacersMm != want.SpacersMm {
 		t.Errorf("stem (%v, %v, %v), want (%v, %v, %v)", stem.StemLengthMm, stem.StemAngleDeg, stem.SpacersMm, want.StemLengthMm, want.StemAngleDeg, want.SpacersMm)
 	}
@@ -491,7 +508,8 @@ type jsonBike struct {
 			SpacersMm    float64  `json:"spacers_mm"`
 		} `json:"settings"`
 		Frameset struct {
-			HeadTubeTop jsonPose `json:"head_tube_top"`
+			EffectiveA2cMm float64  `json:"effective_a2c_mm"`
+			HeadTubeTop    jsonPose `json:"head_tube_top"`
 		} `json:"frameset"`
 		Saddle struct {
 			BRP jsonPose `json:"brp"`
@@ -649,7 +667,7 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 		t.Errorf("HeadTubeTop %+v / BRP %+v must be non-zero", r.Placement.Frameset.HeadTubeTop, r.Placement.Saddle.BRP)
 	}
 
-	// Submit a bike's top candidate build: it matches query evaluation and rank 1 stays unchanged.
+	// A saddle and cockpit that reach both targets read as reached.
 	selection := query.StartBike()
 	selection.Frame, selection.Size = "surly-krampus", "XL"
 	selection.Build.Fork = "fox34_120-534x44"
@@ -657,31 +675,24 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	selection.Settings.SagPct = map[string]float64{"fox34_120-534x44": 20}
 	selection.Target.BRP = document.Some(query.TargetPoint{XMm: -216.2, YMm: 714.0})
 	selection.Target.Grip = document.Some(query.TargetPoint{XMm: 472.7, YMm: 689.1})
-	selected := querytest.MustResolveBike(t, selection)
-	selectedEval, err := selected.Evaluate(query.RankedBuildLimit)
+	selection.Build.Stem, selection.Build.SpacersMm = "generic-90--30", 9
+	winningQuery := withFittedSaddle(t, selection)
+	wantEval, err := querytest.MustResolveBike(t, winningQuery).Evaluate(1)
 	if err != nil {
-		t.Fatalf("Evaluate(selection): %v", err)
+		t.Fatalf("Evaluate(winning): %v", err)
 	}
-	best := selectedEval.Builds.Builds[0]
-	st := best.Placement().Settings
-	winningQuery := selection
-	winningQuery.Build.PostInsertMm = document.Some(st.PostInsertMm)
-	winningQuery.Build.RailOffsetMm = document.Some(st.RailOffsetMm)
-	winningQuery.Build.SpacersMm = st.SpacersMm
-	winningQuery.Build.Stem = best.StemID()
+	st := wantEval.Placement.Settings
 	code, stdout, stderr = runQueryJSON(t, "bike", querytest.BikeWithEntrySags(winningQuery))
 	if code != 0 || stderr != "" {
 		t.Fatalf("winning: exit %d, stderr %q; want 0, empty", code, stderr)
 	}
 	assertNullFreeSnakeCaseJSON(t, stdout)
 	r = decodeBike(t, stdout)
-	if r.Builds == nil || len(r.Builds.Builds) == 0 || r.Builds.Builds[0].Status != best.Status() {
-		t.Fatalf("winning = %+v", r)
-	}
 	if r.Fit == nil || r.Fit.Status != fit.SubmittedReached || r.Fit.BRPMiss != nil || r.Fit.BRPAngleMiss != nil || len(r.Fit.RearLimitedBy) != 0 || r.Fit.GripMissRatio == nil {
 		t.Fatalf("winning Fit = %+v, want reached with grip_miss_ratio and no brp_miss or rear_limited_by", r.Fit)
 	}
-	assertNear(t, "winning submitted Fit.GripMissRatio", *r.Fit.GripMissRatio, best.GripMissRatio(), 1e-9)
+	wantGripMissRatio, _ := wantEval.Fit.GripMissRatio()
+	assertNear(t, "winning submitted Fit.GripMissRatio", *r.Fit.GripMissRatio, wantGripMissRatio, 1e-9)
 	if r.SaddleFit == nil || r.SaddleFit.Status != fit.StatusReached || r.SaddleFit.BRPAngleMiss != nil || len(r.SaddleFit.LimitedBy) != 0 {
 		t.Fatalf("winning SaddleFit = %+v, want reached without brp_miss or limited_by", r.SaddleFit)
 	}
@@ -691,17 +702,10 @@ func TestRunBikeDefaultAndWinningBuildJSON(t *testing.T) {
 	assertNear(t, "winning submitted StemLengthMm", r.Placement.Settings.StemLengthMm, st.StemLengthMm, 1e-9)
 	assertNear(t, "winning submitted StemAngleDeg", float64(r.Placement.Settings.StemAngleDeg), float64(st.StemAngleDeg), 1e-9)
 	assertNear(t, "winning submitted SpacersMm", r.Placement.Settings.SpacersMm, st.SpacersMm, 1e-9)
-	assertNear(t, "winning submitted BRP X", r.Placement.Saddle.BRP.Origin.XMm, best.Placement().Saddle.BRP.Origin().X(), 1e-6)
-	assertNear(t, "winning submitted BRP Y", r.Placement.Saddle.BRP.Origin.YMm, best.Placement().Saddle.BRP.Origin().Y(), 1e-6)
-	assertNear(t, "winning submitted HandGrip X", r.Placement.Handlebar.HandGrip.Origin.XMm, best.Placement().Handlebar.HandGrip.Origin().X(), 1e-6)
-	assertNear(t, "winning submitted HandGrip Y", r.Placement.Handlebar.HandGrip.Origin.YMm, best.Placement().Handlebar.HandGrip.Origin().Y(), 1e-6)
-	wantBike := querytest.MustResolveBike(t, winningQuery)
-	wantEval, err := wantBike.Evaluate(query.RankedBuildLimit)
-	if err != nil {
-		t.Fatalf("Evaluate(winning): %v", err)
-	}
-	assertNear(t, "winning top build GripMissRatio", r.Builds.Builds[0].GripMissRatio, wantEval.Builds.Builds[0].GripMissRatio(), 1e-9)
-
+	assertNear(t, "winning submitted BRP X", r.Placement.Saddle.BRP.Origin.XMm, -216.2, 1e-6)
+	assertNear(t, "winning submitted BRP Y", r.Placement.Saddle.BRP.Origin.YMm, 714.0, 1e-6)
+	assertNear(t, "winning submitted HandGrip X", r.Placement.Handlebar.HandGrip.Origin.XMm, wantEval.Placement.Handlebar.HandGrip.Origin().X(), 1e-6)
+	assertNear(t, "winning submitted HandGrip Y", r.Placement.Handlebar.HandGrip.Origin.YMm, wantEval.Placement.Handlebar.HandGrip.Origin().Y(), 1e-6)
 	noTargets := query.StartBike()
 	noTargets.Target = query.BikeTarget{}
 	code, stdout, stderr = runQueryJSON(t, "bike", noTargets)
@@ -818,35 +822,21 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		Grip:  document.Some(reachableHnd),
 		Hands: document.Some(query.HandsCoupled),
 	}
-	krampusSeed := querytest.MustResolveBike(t, krampusSeedQ)
-	krampusEval, err := krampusSeed.Evaluate(1)
-	if err != nil {
-		t.Fatalf("Evaluate(krampusSeed): %v", err)
-	}
-	krampusTop := krampusEval.Builds.Builds[0]
-	krampusWin := krampusTop.Placement().Settings
+	krampusFitted := withFittedSaddle(t, krampusSeedQ).Build
 	withKrampusFittedRear := func(q query.Bike) query.Bike {
-		q.Build.PostInsertMm = document.Some(krampusWin.PostInsertMm)
-		q.Build.RailOffsetMm = document.Some(krampusWin.RailOffsetMm)
+		q.Build.PostInsertMm, q.Build.RailOffsetMm = krampusFitted.PostInsertMm, krampusFitted.RailOffsetMm
 		return q
 	}
 	withKrampusFittedFront := func(q query.Bike) query.Bike {
-		q.Build.Stem = krampusTop.StemID()
-		q.Build.SpacersMm = krampusWin.SpacersMm
+		q.Build.Stem, q.Build.SpacersMm = "generic-90--30", 9
 		return q
 	}
 
 	fenrirSeedQ := fenrirBase()
 	fenrirSeedQ.Target.BRP = document.Some(clampedBRP)
-	fenrirSeed := querytest.MustResolveBike(t, fenrirSeedQ)
-	fenrirEval, err := fenrirSeed.Evaluate(1)
-	if err != nil {
-		t.Fatalf("Evaluate(fenrirSeed): %v", err)
-	}
-	fenrirStop := fenrirEval.SaddleFit.Placement().Settings
+	fenrirStop := withFittedSaddle(t, fenrirSeedQ).Build
 	withFenrirFittedRear := func(q query.Bike) query.Bike {
-		q.Build.PostInsertMm = document.Some(fenrirStop.PostInsertMm)
-		q.Build.RailOffsetMm = document.Some(fenrirStop.RailOffsetMm)
+		q.Build.PostInsertMm, q.Build.RailOffsetMm = fenrirStop.PostInsertMm, fenrirStop.RailOffsetMm
 		return q
 	}
 	withTargets := func(q query.Bike, brp, grip *query.TargetPoint, hands string) query.Bike {
@@ -1168,7 +1158,7 @@ var sagCases = []struct {
 }
 
 // TestRunBikeSetSag checks `bikegeo bike` places a fork at the sag the query
-// sets, so its ranked builds carry the expected dynamic length.
+// sets, so its fork reads the expected dynamic length.
 func TestRunBikeSetSag(t *testing.T) {
 	for _, tc := range sagCases {
 		q := querytest.BikeWithEntrySags(query.StartBike())
@@ -1179,12 +1169,10 @@ func TestRunBikeSetSag(t *testing.T) {
 			t.Fatalf("bike fork=%s: exit %d, stderr %q", tc.id, code, stderr)
 		}
 		r := decodeBike(t, stdout)
-		if r.ForkID != tc.id || r.Builds == nil || len(r.Builds.Builds) == 0 {
-			t.Fatalf("%s: fork %q, builds %+v", tc.id, r.ForkID, r.Builds)
+		if r.ForkID != tc.id {
+			t.Fatalf("%s: fork %q", tc.id, r.ForkID)
 		}
-		for _, build := range r.Builds.Builds {
-			assertNear(t, tc.id+" ranked build dynamic A2C", build.Placement.Frameset.EffectiveA2cMm, tc.dynamicA2cMm, 1e-9)
-		}
+		assertNear(t, tc.id+" dynamic A2C", r.Placement.Frameset.EffectiveA2cMm, tc.dynamicA2cMm, 1e-9)
 	}
 }
 

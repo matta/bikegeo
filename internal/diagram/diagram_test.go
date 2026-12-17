@@ -424,7 +424,8 @@ func TestDiagramTargetsPassFailZonesAndMissVectors(t *testing.T) {
 		})
 	}
 
-	// Applying the top candidate build on a bike with reachable targets reaches both gates -> pass status and omitted miss lines.
+	// The setup the targets were taken from reaches both of them, so each reads
+	// as a pass and draws no miss line.
 	targetSetup := mustPlace(t, querytest.MustResolveBike(t, reachableSetup()))
 	wantBrp := targetSetup.Saddle.BRP.Origin()
 	wantGrip := targetSetup.Handlebar.HandGrip.Origin()
@@ -432,19 +433,9 @@ func TestDiagramTargetsPassFailZonesAndMissVectors(t *testing.T) {
 	reachable.Target.BRP = document.Some(targetPoint(wantBrp))
 	reachable.Target.Grip = document.Some(targetPoint(wantGrip))
 
-	resolvedUnfitted := querytest.MustResolveBike(t, reachable)
-	unfittedRes, err := resolvedUnfitted.Evaluate(query.RankedBuildLimit)
-	if err != nil {
-		t.Fatalf("Evaluate(unfitted): %v", err)
-	}
 	_, unfittedSVG := renderBikeSVG(t, reachable, ViewBike)
-	if unfittedRes.Builds == nil || len(unfittedRes.Builds.Builds) == 0 {
-		t.Fatal("expected ranked builds")
-	}
-	fittedQuery, err := resolvedUnfitted.WithRankedPlacement(unfittedRes.Builds.Builds[0].Build)
-	if err != nil {
-		t.Fatalf("WithRankedPlacement: %v", err)
-	}
+	fittedQuery := reachableSetup()
+	fittedQuery.Target = reachable.Target
 	_, fittedSVG := renderBikeSVG(t, fittedQuery, ViewBike)
 
 	for _, kind := range []string{"brp", "grip"} {

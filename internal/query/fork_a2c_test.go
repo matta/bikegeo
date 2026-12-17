@@ -3,15 +3,16 @@ package query_test
 import (
 	"testing"
 
+	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/querytest"
 )
 
 // These tests pin the axle-to-crown length a fit result states. A placed fork
 // reads its dynamic A2C: its static length less the sag fraction of its
-// travel, and a rigid fork reads its static length in both states. Ranked
-// builds and compare rows carry the placed fork, so their readings must match
-// the dynamic values even though the catalog stores static lengths.
+// travel, and a rigid fork reads its static length in both states. Bike and
+// compare results carry the placed fork, so their readings must match the
+// dynamic values even though the catalog stores static lengths.
 //
 // The static lengths are the SID D1 entries', derived from Matt's fork:
 // 504.5, 514.5 and 524.5 mm at 100, 110 and 120 mm travel. The Lithic's are
@@ -32,37 +33,9 @@ func fenrirBikeAtSag(fork string, sagPct float64) query.Bike {
 // Compression the Fenrir session measured on the SID, in mm of its 110 mm travel.
 const fenrirMeasuredCompressionMm = 16.0
 
-// staticFullExtensionNegativeMm are the static A2C lengths of the SID D1 forks.
-// A ranked SID build that reports one of them is stating the unsagged length.
-var staticFullExtensionNegativeMm = []float64{504.5, 514.5, 524.5}
-
-// sidD1Forks are the SID D1 entries the Fenrir offers.
-var sidD1Forks = []string{"sid_d1_100", "sid_d1_110", "sid_d1_120"}
-
-// rankedBuilds evaluates q's ranked builds and fails if there are none.
-func rankedBuilds(t *testing.T, q query.Bike) []query.BikeBuild {
-	t.Helper()
-	r, err := querytest.MustResolveBike(t, q).Evaluate(query.RankedBuildLimit)
-	if err != nil {
-		t.Fatalf("Evaluate(%s): %v", formatQueryJSON(q), err)
-	}
-	if r.Builds == nil || len(r.Builds.Builds) == 0 {
-		t.Fatalf("Evaluate(%s): no ranked builds", formatQueryJSON(q))
-	}
-	return r.Builds.Builds
-}
-
-// assertBuildA2c checks one ranked build's dynamic A2C and rake in mm.
-func assertBuildA2c(t *testing.T, name string, b query.BikeBuild, wantA2cMm, wantRakeMm float64) {
-	t.Helper()
-	fs := b.Placement().Frameset
-	assertNear(t, name+" A2C", fs.EffectiveA2cMm, wantA2cMm, 0.05)
-	assertNear(t, name+" rake", fs.ForkRakeMm, wantRakeMm, 0.05)
-}
-
-// TestRankedBuildsReportDynamicForkA2c checks every ranked build's fork
-// reading at the fork's entry sag, or at the sag the case sets.
-func TestRankedBuildsReportDynamicForkA2c(t *testing.T) {
+// TestBikeReportsDynamicForkA2c checks the fork reading of the entered build
+// and of the fitted saddle's, at the fork's entry sag or the sag the case sets.
+func TestBikeReportsDynamicForkA2c(t *testing.T) {
 	const sag16MmPct = 100 * fenrirMeasuredCompressionMm / 110
 	cases := []struct {
 		name     string
@@ -87,31 +60,21 @@ func TestRankedBuildsReportDynamicForkA2c(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			for i, b := range rankedBuilds(t, tc.query) {
-				if b.ForkID != tc.forkID {
-					t.Fatalf("ranked build %d fork = %q, want %q", i, b.ForkID, tc.forkID)
-				}
-				assertBuildA2c(t, "ranked build", b, tc.wantA2c, tc.wantRake)
+			result, err := querytest.MustResolveBike(t, tc.query).Evaluate(1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.ForkID != tc.forkID {
+				t.Fatalf("fork = %q, want %q", result.ForkID, tc.forkID)
+			}
+			for name, placement := range map[string]assembly.Placement{
+				"entered build": result.Placement,
+				"fitted saddle": result.SaddleFit.Placement(),
+			} {
+				assertNear(t, name+" A2C", placement.Frameset.EffectiveA2cMm, tc.wantA2c, 0.05)
+				assertNear(t, name+" rake", placement.Frameset.ForkRakeMm, tc.wantRake, 0.05)
 			}
 		})
-	}
-}
-
-// TestRankedBuildsFollowSagOverride changes sag on one fork and checks that the
-// ranked builds read the new sag's dynamic A2C, not the entry sag's.
-func TestRankedBuildsFollowSagOverride(t *testing.T) {
-	defaultSag := rankedBuilds(t, fenrirBike("sid_d1_110"))
-	overridden := rankedBuilds(t, fenrirBikeAtSag("sid_d1_110", 20))
-
-	// 20% of the 110 mm travel is 22 mm, taken from the 514.5 mm static length.
-	for i, b := range overridden {
-		if b.Placement().Settings.SagPct != 20 {
-			t.Fatalf("ranked build %d SagPct = %v, want 20", i, b.Placement().Settings.SagPct)
-		}
-		assertBuildA2c(t, "overridden ranked build", b, 492.5, 44)
-	}
-	if got := defaultSag[0].Placement().Frameset.EffectiveA2cMm; got == overridden[0].Placement().Frameset.EffectiveA2cMm {
-		t.Errorf("sag override left the top build's A2C at %v, want it to change", got)
 	}
 }
 
@@ -122,19 +85,4 @@ func TestCompareRowReportsDynamicForkA2c(t *testing.T) {
 	fs := row.Build.Placement().Frameset
 	assertNear(t, "compare A2C", fs.EffectiveA2cMm, 498, 0.05)
 	assertNear(t, "compare rake", fs.ForkRakeMm, 44, 0.05)
-}
-
-// TestRankedBuildsOmitStaticForkA2c checks that no ranked SID build at its
-// entry sag reports the static full-extension length.
-func TestRankedBuildsOmitStaticForkA2c(t *testing.T) {
-	for _, id := range sidD1Forks {
-		for i, b := range rankedBuilds(t, fenrirBike(id)) {
-			a2c := b.Placement().Frameset.EffectiveA2cMm
-			for _, static := range staticFullExtensionNegativeMm {
-				if near(a2c, static, 0.05) {
-					t.Errorf("%s ranked build %d A2C = %v, the static length %v", id, i, a2c, static)
-				}
-			}
-		}
-	}
 }

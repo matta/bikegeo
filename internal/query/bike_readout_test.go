@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/bounds"
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/compare"
@@ -109,31 +110,9 @@ func TestSaddleFitAccessorsAndZeroValueGuards(t *testing.T) {
 }
 
 func TestReadoutMarshalJSONRejectsCorruptStates(t *testing.T) {
-	qQuery := readoutBike("surly-krampus", "L", "fox34_120-534x44", "setback_15")
-	qQuery.Target.BRP, qQuery.Target.Grip = pointTarget(-216.2, 714.0), pointTarget(472.7, 689.1)
-	q, err := resolveTestBike(qQuery)
-	if err != nil {
-		t.Fatalf("resolveTestBike: %v", err)
-	}
-	res, err := q.Evaluate(5)
-	if err != nil {
-		t.Fatalf("Evaluate: %v", err)
-	}
-	if res.SaddleFit == nil || res.Builds == nil || len(res.Builds.Builds) == 0 {
-		t.Fatal("expected non-empty SaddleFit and Builds")
-	}
-
 	qNoBrpQuery := readoutBike("surly-krampus", "L", "fox34_120-534x44", "setback_15")
 	qNoBrpQuery.Target = BikeTarget{Grip: pointTarget(472.7, 689.1), Hands: document.Some("fixed")}
-	qNoBrp, err := resolveTestBike(qNoBrpQuery)
-	if err != nil {
-		t.Fatalf("resolveTestBike brp=off: %v", err)
-	}
-	resNoBrp, err := qNoBrp.Evaluate(5)
-	if err != nil {
-		t.Fatalf("Evaluate brp=off: %v", err)
-	}
-	noBrpBuild := resNoBrp.Builds.Builds[0]
+	noBrpBuild := placeEnteredCockpit(t, qNoBrpQuery)
 
 	for _, tc := range []struct {
 		name string
@@ -159,7 +138,7 @@ func TestReadoutMarshalJSONRejectsCorruptStates(t *testing.T) {
 					SizeName: "L",
 					ForkID:   "fox34_120-534x44",
 				},
-				Build: noBrpBuild.Build,
+				Build: noBrpBuild,
 			}},
 		},
 	} {
@@ -753,6 +732,36 @@ func readoutBike(frame, size, fork, seatpost string) Bike {
 	q := StartBike()
 	q.Frame, q.Size, q.Build.Fork, q.Build.Seatpost = frame, size, fork, seatpost
 	return q
+}
+
+// placeEnteredCockpit returns the build of bike's entered stem and spacers on
+// its saddle, fitted to the BRP target when bike has one.
+func placeEnteredCockpit(t *testing.T, bike Bike) fit.Build {
+	t.Helper()
+	resolved, err := resolveTestBike(bike)
+	if err != nil {
+		t.Fatalf("resolveTestBike: %v", err)
+	}
+	entered, err := resolved.Assemble()
+	if err != nil {
+		t.Fatalf("Assemble: %v", err)
+	}
+	rear := fit.FixedRear(entered.SeatedFrameset())
+	target := resolved.FitTarget()
+	if brp, ok := target.BRP(); ok {
+		rearDoF, err := assembly.OpenRearCockpit(entered.SeatedFrameset().Frameset(), resolved.Post.Part, entered.Saddle(), resolved.Params.SaddleTopPitchDeg)
+		if err != nil {
+			t.Fatalf("OpenRearCockpit: %v", err)
+		}
+		if rear, err = fit.FitRear(rearDoF, brp); err != nil {
+			t.Fatalf("FitRear: %v", err)
+		}
+	}
+	build, err := rear.PlaceCockpit(target.Hands(), resolved.GripOval, resolved.Bar.Part, resolved.Params.SpacersMm, resolved.Stem)
+	if err != nil {
+		t.Fatalf("PlaceCockpit: %v", err)
+	}
+	return build
 }
 
 // pointTarget returns the fit target at (xMm, yMm).
