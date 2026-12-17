@@ -98,13 +98,21 @@ Reviews and open design questions stay with a model of your own tier.
 
 ## Leave the plan ready for a fresh agent
 
-The next request may go to an agent that never saw this conversation. In the
-piece's last commit, update the design doc's "Order of work":
+I may clear your context any time after your report, without telling you. The
+next agent gets this prompt and nothing else, so never leave something it needs
+only in our conversation.
 
-- Mark what landed as DONE.
-- Under the slice in progress, list the commits you expect next, one line each,
-  labeled provisional. Replace the previous agent's list if you have a better
-  one.
+- In the piece's last commit, update the design doc's "Order of work". Mark what
+  landed as DONE. Under the slice in progress, list the commits you expect next,
+  one line each, labeled provisional. Replace the previous agent's list if you
+  have a better one.
+- In the same commit, record anything you found and left alone that later work
+  should know. Put it beside the step it affects, or in docs/TAKE_FROM_V2.md
+  section 5 if it affects none.
+- If you have a memory, save what I tell you about how I like to work when I say
+  it.
+- Don't write a prompt for the next agent. If it would need one, the docs are
+  missing something, so fix them.
 
 ## Report, then stop
 
@@ -118,6 +126,8 @@ Keep it short enough to read before the diff:
 - Who wrote it, and whether that was the right choice for work like this.
 - Anything you skipped, couldn't verify, or found along the way and left alone.
 - The next piece you would take, in a line or two.
+- Whether I can clear your context now: everything is committed, and everything
+  the next agent needs is written down. If not, say what is missing.
 
 ## While we talk it over
 
@@ -128,5 +138,8 @@ Keep it short enough to read before the diff:
   code, which still has the context.
 - Land changes as new commits, so I can see what my comments did.
 - When what we settle changes later work, update the design doc in the same
-  commit, including the provisional list.
+  commit, including the provisional list. If no code changes, commit the doc
+  update by itself right away.
+- After any reply that settles or changes something, say again whether I can
+  clear your context.
 - Don't start the next piece until I ask for it.
