@@ -96,9 +96,10 @@ func runPipeline(t *testing.T, query tableQuery, setups []compare.Setup) []compa
 	return selection.Finish()
 }
 
-// comparisonOrder is the order the brute-force comparisons sort by: the
-// magnitudes of the BRP angle and height misses, grip miss ratio, spacer stack,
-// stem length, stem angle magnitude, and stem angle largest first.
+// comparisonOrder is the order these tests compare setups by: the saddle's
+// misses, then the hands', then the hardware. It is written out here rather
+// than read from the starting query, so editing that query can't change what
+// these tests cover.
 var comparisonOrder = []tableOrderKey{
 	{Column: tableBRPAngleMissMagnitude},
 	{Column: tableBRPHeightMissMagnitude},
@@ -109,7 +110,8 @@ var comparisonOrder = []tableOrderKey{
 	{Column: tableStemAngle, Direction: clause.Descending},
 }
 
-// mustSetupOrder resolves entries as a query's order.
+// mustSetupOrder turns entries, written as in a query's order, into the
+// engine's order keys, and fails the test if any is rejected.
 func mustSetupOrder(t *testing.T, entries []string) []clause.OrderKey[compare.Setup] {
 	t.Helper()
 	var errs document.Errors
@@ -120,7 +122,9 @@ func mustSetupOrder(t *testing.T, entries []string) []clause.OrderKey[compare.Se
 	return keys
 }
 
-// comparisonOrderKeys resolves comparisonOrder, spelled as a query spells it.
+// comparisonOrderKeys is comparisonOrder as the engine's order keys. It goes
+// through the text a query would hold, so the tests that use it also check that
+// the text is read as the order the reference sorts by.
 func comparisonOrderKeys(t *testing.T) []clause.OrderKey[compare.Setup] {
 	t.Helper()
 	entries := make([]string, len(comparisonOrder))

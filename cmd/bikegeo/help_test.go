@@ -122,8 +122,8 @@ func TestHelpMarksRequiredAndOptional(t *testing.T) {
 	}
 }
 
-// TestCompareHelpListsEveryColumn checks that compare --help prints each column
-// a query may name on its own line, with its meaning on the next.
+// TestCompareHelpListsEveryColumn checks that compare --help explains every
+// column a query may name, since nothing else the CLI prints lists them all.
 func TestCompareHelpListsEveryColumn(t *testing.T) {
 	columns := query.ReferenceOf(query.StartCompare()).Columns
 	if len(columns) == 0 {

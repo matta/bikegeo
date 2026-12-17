@@ -259,8 +259,10 @@ func (f SubmittedFit) GripReached() bool {
 	return f.hasGrip && f.gripReached
 }
 
-// GripMissRatio returns the figure Build.GripMissRatio describes for the
-// submitted build, and true when a HandGrip target is active.
+// GripMissRatio returns how far the submitted build's HandGrip lies from its
+// target relative to the active GripOval, whose edge is 1, as
+// Build.GripMissRatio defines it. It returns false when the query gave no
+// HandGrip target, since there is nothing to miss.
 func (f SubmittedFit) GripMissRatio() (float64, bool) {
 	f.requireValid()
 	if !f.hasGrip {

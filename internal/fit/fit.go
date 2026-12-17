@@ -132,9 +132,9 @@ func (o GripOval) Contains(center, point pose.Point) bool {
 }
 
 // insideOval reports whether a HandGrip with this miss ratio lies inside or on
-// its oval within round-off tolerance. Every grip status and "reached"
-// flag is decided from gripMissRatio through this one rule, so a build's figures
-// can't disagree with its status.
+// the oval around its target, within round-off tolerance. Every grip status and
+// "reached" flag is decided from gripMissRatio through this one rule, so a
+// build's figures can't disagree with its status.
 func insideOval(gripMissRatio float64) bool {
 	return gripMissRatio <= MaxNormalizedRadius+OvalRadiusTolerance
 }
@@ -380,7 +380,7 @@ type Build struct {
 	placement     assembly.Placement
 	gripTarget    pose.Point          // effective (coupled) HandGrip target in DynamicWorld
 	gripMiss      pose.Vector         // gripTarget − placed HandGrip in DynamicWorld
-	gripMissRatio float64             // normalized radius on the GripOval
+	gripMissRatio float64             // gripMiss relative to the GripOval's reach that way; 1 is its edge
 	rearLimitedBy []bounds.InputField // non-empty iff the rear missed its BRP target
 
 	stem          StemOption
@@ -481,7 +481,9 @@ func (b Build) GripMiss() pose.Vector {
 
 // GripMissRatio returns how far b's HandGrip lies from its target, divided by
 // how far the active GripOval reaches in that direction: 0 at the target, 1 on
-// the oval's edge, and more than 1 outside it.
+// the oval's edge, and more than 1 outside it. It ranks builds better than the
+// distance alone, because the oval allows a longer miss in one direction than
+// in another.
 func (b Build) GripMissRatio() float64 {
 	b.requireValid()
 	return b.gripMissRatio

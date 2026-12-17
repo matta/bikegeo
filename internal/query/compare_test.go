@@ -235,6 +235,8 @@ func TestResolveCompareEntry(t *testing.T) {
 	}
 }
 
+// wantCompareGrouping is what makes two setups the same row: they differ only in
+// stem and spacers.
 var wantCompareGrouping = []string{"frame.id", "size.name", "fork.id", "fork.sag_pct"}
 
 func assertCompareClauses(t *testing.T, label string, got clause.Query[compare.Setup], wantPerFrame, wantTotal int) {
@@ -271,7 +273,9 @@ func assertCompareClauses(t *testing.T, label string, got clause.Query[compare.S
 	}
 }
 
-// TestResolveCompareOrder checks the order keys a query's entries become.
+// TestResolveCompareOrder checks that a query's order keeps its entries'
+// sequence, sorts each column the way the entry says, and, when unset, adds no
+// keys of its own.
 func TestResolveCompareOrder(t *testing.T) {
 	cases := []struct {
 		order []string
@@ -298,9 +302,10 @@ func TestResolveCompareOrder(t *testing.T) {
 	}
 }
 
-// TestCompareOrderChoosesTheShownCockpit checks that the order picks which of
-// one fork's setups a row shows. This bike reaches the starting targets with
-// several stems, so each order has a choice to make.
+// TestCompareOrderChoosesTheShownCockpit checks that the order decides which
+// stem stands for a fork, not only how the rows are sorted. It runs one fork
+// that reaches the targets with stems of several lengths, and expects the
+// closest fit to use neither the shortest nor the longest of them.
 func TestCompareOrderChoosesTheShownCockpit(t *testing.T) {
 	krampus := bikeRow{"surly-krampus", "XL", "fox34_120-534x44", 20}
 	stemLength := func(order ...string) float64 {

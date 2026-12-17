@@ -50,7 +50,10 @@ func SelectCompareSetups(req compare.Request, clauses clause.Query[compare.Setup
 	return placed, nil
 }
 
-// The name of each setup column, as a query spells it.
+// The setup columns' names. Queries are saved with them, so renaming one breaks
+// those queries. A dot marks an attribute of one part, such as the stem's
+// length, and a figure of the whole setup has none. "Magnitude" marks a figure
+// that ignores its sign.
 const (
 	frameIDColumn                = "frame.id"
 	sizeNameColumn               = "size.name"
@@ -65,15 +68,19 @@ const (
 	stemAngleColumn              = "stem.angle_deg"
 )
 
-// setupColumn is a column of a setup along with what it means.
+// setupColumn pairs a column with the text that explains it in
+// bikegeo compare --help. Keeping the text beside the code that reads the value
+// means a column can't be added without one, and a change to either is made in
+// sight of the other.
 type setupColumn struct {
 	clause.Column[compare.Setup]
-	// meaning says what the column holds, for a command's help.
+	// meaning is a phrase, not a sentence: what the number or text is, which
+	// way its sign runs, and which outcomes leave it 0 or without a value.
 	meaning string
 }
 
-// setupColumns are the columns a comparison query may read from a setup, in
-// canonical order.
+// setupColumns are all the columns a comparison query may name; any other name
+// is an error. The help prints them in this order.
 var setupColumns = []setupColumn{
 	{clause.NewTextColumn(frameIDColumn, func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.FrameID) }), "the frame's catalog ID"},
 	{clause.NewTextColumn(sizeNameColumn, func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.SizeName) }), "the frame size's name, which sorts as text, so L comes before M"},
@@ -157,7 +164,10 @@ func outcomeRank(status fit.Status) int {
 
 // resolveSetupOrder resolves a query's order, given at path, into order keys.
 // Each entry is a column, smallest first, or a column followed by "desc",
-// largest first. Every entry it rejects is added to errs by its position.
+// largest first. It reports every bad entry in errs, not just the first, each
+// at its position in the list. A column named twice is an error because the
+// second could never decide anything: setups that reach it already tie on that
+// column.
 func resolveSetupOrder(path string, entries []string, errs *document.Errors) []clause.OrderKey[compare.Setup] {
 	var keys []clause.OrderKey[compare.Setup]
 	named := make(map[string]bool, len(entries))
@@ -193,8 +203,9 @@ func resolveSetupOrder(path string, entries []string, errs *document.Errors) []c
 	return keys
 }
 
-// compareSetupClauses builds the comparison's clause query: the best setup of
-// each frame, size, fork, and sag under order, cut by perFrame and total.
+// compareSetupClauses builds the comparison's clause query. It keeps the first
+// setup under order for each frame, size, fork, and sag, then at most perFrame
+// of those for each frame, and at most total overall. A limit of 0 is no limit.
 func compareSetupClauses(order []clause.OrderKey[compare.Setup], perFrame, total int) clause.Query[compare.Setup] {
 	q := clause.Query[compare.Setup]{
 		Order: order,

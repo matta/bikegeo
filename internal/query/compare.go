@@ -47,7 +47,8 @@ type Compare struct {
 	Limit Limit `json:"limit"`
 }
 
-// compareOrderPath is the path of Compare.Order.
+// compareOrderPath is how errors name Compare.Order, the key as a query spells
+// it.
 const compareOrderPath = "order"
 
 // ResolvedCompare holds a compare query resolved against the catalog and the

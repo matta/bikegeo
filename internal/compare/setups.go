@@ -37,8 +37,9 @@ type Setup struct {
 	// It is set only when Status is fit.StatusHeightOutOfRange, and 0
 	// otherwise.
 	BRPHeightMissMm float64
-	// GripMissRatio is the figure fit.Build.GripMissRatio describes, on the
-	// request's GripOval.
+	// GripMissRatio is how far HandGrip lands from its target relative to the
+	// request's GripOval, whose edge is 1, as fit.Build.GripMissRatio defines
+	// it.
 	GripMissRatio float64
 
 	SpacersMm    float64

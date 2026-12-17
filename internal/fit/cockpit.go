@@ -21,7 +21,8 @@ type Cockpit struct {
 	// Status is the fit outcome of the combination, the same one the build
 	// from PlaceCockpit reports.
 	Status Status
-	// GripMissRatio is the figure Build.GripMissRatio describes.
+	// GripMissRatio is how far HandGrip lands from its target relative to the
+	// GripOval, whose edge is 1, as Build.GripMissRatio defines it.
 	GripMissRatio float64
 	SpacersMm     float64
 	Stem          StemOption

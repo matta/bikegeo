@@ -15,8 +15,9 @@ import (
 // to hand-written setups: no geometry runs, so each one fails only for the
 // rule it names.
 
-// selectSetups offers setups, as listed, to a selection sorted by order and cut
-// by the limits, and returns the rows it keeps, best first.
+// selectSetups runs setups through a comparison's clauses, offering them in the
+// order listed, and returns the ones that survive, best first. A limit of 0 is
+// no limit.
 func selectSetups(t *testing.T, order []clause.OrderKey[compare.Setup], topPerFrame, top int, setups ...compare.Setup) []compare.Setup {
 	t.Helper()
 	selection, err := newCompareSetupTable().Select(compareSetupClauses(order, topPerFrame, top))
@@ -97,6 +98,10 @@ func assertBestOfPair(t *testing.T, order []clause.OrderKey[compare.Setup], bett
 // setups that tie on every key before it, with the winner of that key worse on
 // every key after it. A key that is missing, reversed, signed where it ignores
 // sign, or out of place fails its case.
+//
+// It reads the starting query because nothing else would notice a hardware
+// tie-break missing from that file: none of them decides a row of the starting
+// query's answer.
 func TestStartCompareOrderKeys(t *testing.T) {
 	order := mustSetupOrder(t, StartCompare().Order)
 	cases := []struct {

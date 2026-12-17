@@ -32,10 +32,12 @@ type FieldReference struct {
 	Doc string
 }
 
-// ColumnReference describes one column a query's clauses may name.
+// ColumnReference describes one column that a clause such as order may name. A
+// column is a value each row of the query has, not a field of the query.
 type ColumnReference struct {
 	Name string
-	// Meaning says what the column holds.
+	// Meaning is a phrase that explains the column's value to someone writing a
+	// query.
 	Meaning string
 }
 
@@ -44,8 +46,8 @@ type Reference struct {
 	// Doc is the query struct's doc comment.
 	Doc    string
 	Fields []FieldReference
-	// Columns are the columns the query's clauses may name. It is empty for a
-	// query whose clauses name none.
+	// Columns lists every column the query's clauses may name. Only a Compare
+	// has any: no field of a Bike or Coverage takes a column name.
 	Columns []ColumnReference
 }
 
