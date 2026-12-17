@@ -9,6 +9,7 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/clause"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/condition"
 	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/parts"
@@ -408,7 +409,9 @@ func TestResolveSetupOrderAvailability(t *testing.T) {
 		sizeNameColumn,
 		forkIDColumn,
 		forkSagPercentColumn,
+		statusColumn,
 		spacersColumn,
+		stemIDColumn,
 		stemLengthColumn,
 		stemAngleMagnitudeColumn,
 		stemAngleColumn,
@@ -457,6 +460,121 @@ func TestResolveSetupOrderAvailability(t *testing.T) {
 	for _, col := range setupColumns {
 		if !covered[col.Name()] {
 			t.Errorf("setup column %q is not classified in TestResolveSetupOrderAvailability", col.Name())
+		}
+	}
+}
+
+// parseSetupCondition parses text over every setup column. Building the list
+// also fails on a column that a condition could not name.
+func parseSetupCondition(text string) (condition.Condition[compare.Setup], error) {
+	columns := make([]condition.Column[compare.Setup], len(setupColumns))
+	for i, column := range setupColumns {
+		columns[i] = column.Column
+	}
+	return condition.Parse(condition.NewColumns(columns...), text)
+}
+
+// TestSetupConditions checks that a condition reads the same figures from a
+// setup that its readout reports.
+func TestSetupConditions(t *testing.T) {
+	fits := plainSetup("short") // 10 mm of spacers under an 80 mm, 6 degree stem
+	fits.SaddleRoom = assembly.SaddleRoom{ForwardDeg: 2, BackDeg: 1}
+	tooHigh := plainSetup("short")
+	tooHigh.Status = fit.StatusHeightOutOfRange
+	for _, tc := range []struct {
+		text          string
+		fits, tooHigh bool
+	}{
+		{"status = 'reached'", true, false},
+		{"status <> 'reached'", false, true},
+		{"status in ('rear_limit', 'height_out_of_range')", false, true},
+		{"frame.id = 'frame' and size.name = 'M' and fork.id = 'fork' and stem.id = 'short'", true, true},
+		{"stem.id = 'long'", false, false},
+		{"stem.length_mm between 60 and 80 and stem.angle_deg = 6 and spacers_mm <= 10", true, true},
+		{"spacers_mm > stem.length_mm", false, false},
+		{"saddle_room_forward_deg > saddle_room_back_deg", true, false},
+		// No position reaches the target height, so the saddle has no room to
+		// compare, and "not" doesn't turn that into a match.
+		{"not saddle_room_forward_deg > saddle_room_back_deg", false, false},
+		{"saddle_room_min_deg is null", false, true},
+	} {
+		parsed, err := parseSetupCondition(tc.text)
+		if err != nil {
+			t.Errorf("%s: %v", tc.text, err)
+			continue
+		}
+		if got := parsed.Holds(&fits); got != tc.fits {
+			t.Errorf("%s: holds for the setup that fits = %v, want %v", tc.text, got, tc.fits)
+		}
+		if got := parsed.Holds(&tooHigh); got != tc.tooHigh {
+			t.Errorf("%s: holds for the height-out-of-range setup = %v, want %v", tc.text, got, tc.tooHigh)
+		}
+	}
+}
+
+func TestStatusConditionKnowsEveryOutcome(t *testing.T) {
+	statuses := fit.AllStatuses()
+	if len(statuses) == 0 {
+		t.Fatal("no fit statuses")
+	}
+	for _, status := range statuses {
+		if _, err := parseSetupCondition("status = '" + string(status) + "'"); err != nil {
+			t.Errorf("status %s: %v", status, err)
+		}
+	}
+	_, err := parseSetupCondition("status = 'rear_limits'")
+	if mistake, ok := errors.AsType[*condition.Error](err); !ok || mistake.Problem != condition.UnknownValue {
+		t.Errorf("misspelled status: error = %v, want %s", err, condition.UnknownValue)
+	}
+}
+
+// TestSetupColumnsCompareOnlyWithTheirOwnKind tries every pair of number columns
+// in a condition. Columns in different units never compare, any two lengths do,
+// and columns in degrees or percent compare only within the groups listed here.
+func TestSetupColumnsCompareOnlyWithTheirOwnKind(t *testing.T) {
+	kinds := map[string]string{
+		stemAngleColumn:             "stem",
+		stemAngleMagnitudeColumn:    "stem",
+		headTubeAngleColumn:         "frame",
+		seatTubeAngleColumn:         "frame",
+		framePitchColumn:            "pitch",
+		railPitchColumn:             "pitch",
+		brpAngleMissMagnitudeColumn: "about BB",
+		saddleRoomForwardColumn:     "about BB",
+		saddleRoomBackColumn:        "about BB",
+		saddleRoomMinColumn:         "about BB",
+		forkSagPercentColumn:        "sag",
+		rcWbRatioColumn:             "share of wheelbase",
+		gripMissRatioColumn:         "share of grip oval",
+	}
+	var numbers []string
+	for _, column := range setupColumns {
+		if column.readNumber == nil {
+			continue
+		}
+		name := column.Name()
+		if strings.HasSuffix(name, "_mm") {
+			kinds[name] = "length"
+		} else if kinds[name] == "" {
+			t.Errorf("column %s has no kind in this test", name)
+		}
+		numbers = append(numbers, name)
+	}
+	if len(numbers) != len(kinds) {
+		t.Errorf("%d number columns, but kinds for %d", len(numbers), len(kinds))
+	}
+	for _, left := range numbers {
+		for _, right := range numbers {
+			_, err := parseSetupCondition(left + " < " + right)
+			if kinds[left] == kinds[right] {
+				if err != nil {
+					t.Errorf("%s < %s: %v", left, right, err)
+				}
+				continue
+			}
+			if mistake, ok := errors.AsType[*condition.Error](err); !ok || mistake.Problem != condition.MismatchedQuantities {
+				t.Errorf("%s < %s: error = %v, want %s", left, right, err, condition.MismatchedQuantities)
+			}
 		}
 	}
 }

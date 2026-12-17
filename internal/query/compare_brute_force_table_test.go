@@ -333,13 +333,9 @@ type (
 	tableOrderKey = clausetest.OrderKey[tableRow, compare.Setup]
 )
 
-// The names of the columns the tests add to the comparison's own. The stem ID
-// breaks ties between stems, and the published insertion limit is a figure
-// that some rows of one outcome have and others lack.
-const (
-	stemIDColumn           = "stem.id"
-	maxPostInsertionColumn = "frame.max_post_insertion_mm"
-)
+// maxPostInsertionColumn names a column the tests add to the comparison's own: a
+// figure that some rows of one outcome have and others lack.
+const maxPostInsertionColumn = "frame.max_post_insertion_mm"
 
 // Each column of the table, read by the reference from a row's figures and by
 // the engine from a setup.
@@ -398,7 +394,7 @@ var (
 	}
 	tableStemID = &tableColumn{
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Text(row.StemID) },
-		Engine: clause.NewTextColumn(stemIDColumn, func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.Stem.ID) }),
+		Engine: mustSetupColumn(stemIDColumn),
 	}
 	tableStemLength = &tableColumn{
 		Read:   func(row tableRow) clausetest.Value { return clausetest.Number(row.StemLengthMm) },

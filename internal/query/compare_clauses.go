@@ -15,6 +15,7 @@ import (
 	"github.com/matta/bikegeo/internal/assembly"
 	"github.com/matta/bikegeo/internal/clause"
 	"github.com/matta/bikegeo/internal/compare"
+	"github.com/matta/bikegeo/internal/condition"
 	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/fit"
 	"github.com/matta/bikegeo/internal/pose"
@@ -61,11 +62,13 @@ const (
 	sizeNameColumn               = "size.name"
 	forkIDColumn                 = "fork.id"
 	forkSagPercentColumn         = "fork.sag_pct"
+	statusColumn                 = "status"
 	brpAngleMissMagnitudeColumn  = "brp_angle_miss_magnitude_deg"
 	brpHeightMissMagnitudeColumn = "brp_height_miss_magnitude_mm"
 	gripMissRatioColumn          = "grip_miss_ratio"
 	gripMissDistanceColumn       = "grip_miss_distance_mm"
 	spacersColumn                = "spacers_mm"
+	stemIDColumn                 = "stem.id"
 	stemLengthColumn             = "stem.length_mm"
 	stemAngleMagnitudeColumn     = "stem.angle_magnitude_deg"
 	stemAngleColumn              = "stem.angle_deg"
@@ -98,6 +101,22 @@ const (
 	brpHeightColumn              = "brp_height_mm"
 	brpToGripDistanceColumn      = "brp_to_grip_distance_mm"
 	sitBonesToGripRiseColumn     = "sit_bones_to_grip_rise_mm"
+)
+
+// The quantities the number columns measure. A condition may compare two columns
+// only when they share one, and its error prints both, so each reads as the end
+// of "this column measures". All the angles are in degrees, but comparing a stem's
+// angle with a head tube's means nothing, so each way of measuring one is its own
+// quantity.
+const (
+	lengthQuantity         condition.Quantity = "length"
+	stemAngleQuantity      condition.Quantity = "stem angle"
+	frameAngleQuantity     condition.Quantity = "frame angle"
+	pitchQuantity          condition.Quantity = "pitch"
+	angleAboutBBQuantity   condition.Quantity = "angle about BB"
+	sagQuantity            condition.Quantity = "sag"
+	gripMissRatioQuantity  condition.Quantity = "grip miss ratio"
+	wheelbaseShareQuantity condition.Quantity = "share of wheelbase"
 )
 
 // figureRequirements declares which targets or saddle position a query must
@@ -145,7 +164,7 @@ func (req figureRequirements) check(name string, avail queryAvailability) string
 // that reads the value means a column can't be added without one, and a change
 // to either is made in sight of the other.
 type setupColumn struct {
-	clause.Column[compare.Setup]
+	condition.Column[compare.Setup]
 	requires figureRequirements
 	// readNumber is set on numeric columns so tests can inspect the exact
 	// value a column reads from a setup alongside its marshaled JSON readout.
@@ -155,16 +174,20 @@ type setupColumn struct {
 	meaning string
 }
 
-func textSetupColumn(name string, read func(*compare.Setup) clause.Optional[string], meaning string) setupColumn {
+// textSetupColumn returns a column of text that every setup has. allowed is as
+// in condition.NewTextColumn.
+func textSetupColumn(name string, allowed []string, read func(*compare.Setup) string, meaning string) setupColumn {
 	return setupColumn{
-		Column:  clause.NewTextColumn(name, read),
+		Column: condition.NewTextColumn(name, allowed, func(s *compare.Setup) clause.Optional[string] {
+			return clause.Present(read(s))
+		}),
 		meaning: meaning,
 	}
 }
 
-func numberSetupColumn(name string, req figureRequirements, read func(*compare.Setup) (float64, bool), meaning string) setupColumn {
+func numberSetupColumn(name string, quantity condition.Quantity, req figureRequirements, read func(*compare.Setup) (float64, bool), meaning string) setupColumn {
 	return setupColumn{
-		Column: clause.NewNumberColumn(name, func(s *compare.Setup) clause.Optional[float64] {
+		Column: condition.NewNumberColumn(name, quantity, func(s *compare.Setup) clause.Optional[float64] {
 			if value, ok := read(s); ok {
 				return clause.Present(value)
 			}
@@ -177,7 +200,7 @@ func numberSetupColumn(name string, req figureRequirements, read func(*compare.S
 }
 
 func saddleRoomSetupColumn(name string, read func(assembly.SaddleRoom) pose.Deg, meaning string) setupColumn {
-	return numberSetupColumn(name, reqBRP, func(s *compare.Setup) (float64, bool) {
+	return numberSetupColumn(name, angleAboutBBQuantity, reqBRP, func(s *compare.Setup) (float64, bool) {
 		switch s.Status {
 		case fit.StatusReached, fit.StatusHandsOutOfRange, fit.StatusRearLimit:
 			return float64(read(s.SaddleRoom)), true
@@ -198,17 +221,19 @@ var (
 // setupColumns are all the columns a comparison query may name; any other name
 // is an error. The help prints them in this order.
 var setupColumns = []setupColumn{
-	textSetupColumn(frameIDColumn, func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.FrameID) }, "the frame's catalog ID"),
-	textSetupColumn(sizeNameColumn, func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.SizeName) }, "the frame size's name, which sorts as text, so L comes before M"),
-	textSetupColumn(forkIDColumn, func(s *compare.Setup) clause.Optional[string] { return clause.Present(s.ForkID) }, "the fork's ID, with its length and offset where its model has several"),
-	numberSetupColumn(forkSagPercentColumn, reqNone, func(s *compare.Setup) (float64, bool) {
+	textSetupColumn(frameIDColumn, nil, func(s *compare.Setup) string { return s.FrameID }, "the frame's catalog ID"),
+	textSetupColumn(sizeNameColumn, nil, func(s *compare.Setup) string { return s.SizeName }, "the frame size's name, which sorts as text, so L comes before M"),
+	textSetupColumn(forkIDColumn, nil, func(s *compare.Setup) string { return s.ForkID }, "the fork's ID, with its length and offset where its model has several"),
+	numberSetupColumn(forkSagPercentColumn, sagQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
 		return s.SagPercent, true
 	}, "the fork's seated sag, 0 for a rigid fork"),
+	textSetupColumn(statusColumn, fitStatusNames(), func(s *compare.Setup) string { return string(s.Status) },
+		"the fit outcome, one of "+strings.Join(fitStatusNames(), ", ")+"; rows always sort by it first, best first as listed here, so naming it in order changes nothing"),
 	// For the reached and hands-out-of-range outcomes the saddle reached
 	// the BRP target, so the angle miss is 0. When the height is out of
 	// range, no seatpost position reaches the target's height, so there is
 	// no angle to miss by, and the figure is missing rather than 0.
-	numberSetupColumn(brpAngleMissMagnitudeColumn, reqBRP, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(brpAngleMissMagnitudeColumn, angleAboutBBQuantity, reqBRP, func(s *compare.Setup) (float64, bool) {
 		switch s.Status {
 		case fit.StatusReached, fit.StatusHandsOutOfRange:
 			return 0.0, true
@@ -221,7 +246,7 @@ var setupColumns = []setupColumn{
 	}, "how far BRP is from its target as an angle about BB, forward or back alike; 0 unless the outcome is rear_limit, and no value when it is height_out_of_range"),
 	// A saddle held off the target's angle still sits at the target's
 	// height, so a rear limit has no height miss: 0.
-	numberSetupColumn(brpHeightMissMagnitudeColumn, reqBRP, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(brpHeightMissMagnitudeColumn, lengthQuantity, reqBRP, func(s *compare.Setup) (float64, bool) {
 		switch s.Status {
 		case fit.StatusReached, fit.StatusHandsOutOfRange, fit.StatusRearLimit:
 			return 0.0, true
@@ -230,52 +255,53 @@ var setupColumns = []setupColumn{
 		}
 		panic(fmt.Sprintf("query: invalid fit status %q", s.Status))
 	}, "how far BRP is above or below its target; 0 unless the outcome is height_out_of_range"),
-	numberSetupColumn(gripMissRatioColumn, reqGrip, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(gripMissRatioColumn, gripMissRatioQuantity, reqGrip, func(s *compare.Setup) (float64, bool) {
 		return s.GripMissRatio, true
 	}, "how far the hands are from the HandGrip target, divided by how far the grip oval reaches in that direction; 0 is the target, 1 is the oval's edge, and more than 1 is out of range"),
-	numberSetupColumn(gripMissDistanceColumn, reqGrip, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(gripMissDistanceColumn, lengthQuantity, reqGrip, func(s *compare.Setup) (float64, bool) {
 		return s.GripMissDistanceMm, true
 	}, "straight-line distance from the placed HandGrip to its target"),
-	numberSetupColumn(spacersColumn, reqNone, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(spacersColumn, lengthQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
 		return s.SpacersMm, true
 	}, "the spacer stack under the stem"),
-	numberSetupColumn(stemLengthColumn, reqNone, func(s *compare.Setup) (float64, bool) {
+	textSetupColumn(stemIDColumn, nil, func(s *compare.Setup) string { return s.Stem.ID }, "the stem's catalog ID"),
+	numberSetupColumn(stemLengthColumn, lengthQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
 		return s.Stem.Part.LengthMm(), true
 	}, "the stem's length"),
-	numberSetupColumn(stemAngleMagnitudeColumn, reqNone, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(stemAngleMagnitudeColumn, stemAngleQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
 		return math.Abs(float64(s.Stem.Part.AngleDeg())), true
 	}, "the size of stem.angle_deg, up or down alike"),
-	numberSetupColumn(stemAngleColumn, reqNone, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(stemAngleColumn, stemAngleQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
 		return float64(s.Stem.Part.AngleDeg()), true
 	}, "the stem's angle from perpendicular to the steerer, positive up and negative down"),
-	numberSetupColumn(seatpostInsertionColumn, reqSaddle, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(seatpostInsertionColumn, lengthQuantity, reqSaddle, func(s *compare.Setup) (float64, bool) {
 		return s.PostInsertMm, true
 	}, "seatpost depth inside the seat tube below the collar"),
-	numberSetupColumn(seatpostExposedColumn, reqSaddle, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(seatpostExposedColumn, lengthQuantity, reqSaddle, func(s *compare.Setup) (float64, bool) {
 		return s.PostExposedMm, true
 	}, "exposed seatpost shaft above the seat tube collar"),
-	numberSetupColumn(railOffsetColumn, reqSaddle, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(railOffsetColumn, lengthQuantity, reqSaddle, func(s *compare.Setup) (float64, bool) {
 		return s.RailOffsetMm, true
 	}, "fore-aft saddle rail clamp offset from rail center, positive with the saddle forward"),
-	numberSetupColumn(railPitchColumn, reqSaddle, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(railPitchColumn, pitchQuantity, reqSaddle, func(s *compare.Setup) (float64, bool) {
 		return float64(s.RailPitchDeg), true
 	}, "dynamic saddle rail angle from horizontal, positive nose-up"),
-	numberSetupColumn(railRoomForwardColumn, reqSaddle, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(railRoomForwardColumn, lengthQuantity, reqSaddle, func(s *compare.Setup) (float64, bool) {
 		return s.RailRoom.ForwardMm, true
 	}, "remaining rail travel to slide the saddle forward"),
-	numberSetupColumn(railRoomBackColumn, reqSaddle, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(railRoomBackColumn, lengthQuantity, reqSaddle, func(s *compare.Setup) (float64, bool) {
 		return s.RailRoom.BackMm, true
 	}, "remaining rail travel to slide the saddle back"),
-	numberSetupColumn(railRoomMinColumn, reqSaddle, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(railRoomMinColumn, lengthQuantity, reqSaddle, func(s *compare.Setup) (float64, bool) {
 		return s.RailRoom.MinMm(), true
 	}, "smaller of rail_room_forward_mm and rail_room_back_mm"),
-	numberSetupColumn(insertionRoomDeeperColumn, reqSaddle, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(insertionRoomDeeperColumn, lengthQuantity, reqSaddle, func(s *compare.Setup) (float64, bool) {
 		return s.InsertionRoom.DeeperMm, true
 	}, "remaining seatpost travel deeper into the seat tube"),
-	numberSetupColumn(insertionRoomShallowerColumn, reqSaddle, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(insertionRoomShallowerColumn, lengthQuantity, reqSaddle, func(s *compare.Setup) (float64, bool) {
 		return s.InsertionRoom.ShallowerMm, true
 	}, "remaining seatpost travel shallower out of the seat tube"),
-	numberSetupColumn(insertionRoomMinColumn, reqSaddle, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(insertionRoomMinColumn, lengthQuantity, reqSaddle, func(s *compare.Setup) (float64, bool) {
 		return s.InsertionRoom.MinMm(), true
 	}, "smaller of insertion_room_deeper_mm and insertion_room_shallower_mm"),
 	saddleRoomSetupColumn(saddleRoomForwardColumn, func(r assembly.SaddleRoom) pose.Deg { return r.ForwardDeg },
@@ -284,54 +310,64 @@ var setupColumns = []setupColumn{
 		"remaining rearward BRP angle room about BB at the target BRP height; 0 when blocked rearward on rear_limit, and no value on height_out_of_range"),
 	saddleRoomSetupColumn(saddleRoomMinColumn, func(r assembly.SaddleRoom) pose.Deg { return r.MinDeg() },
 		"smaller of saddle_room_forward_deg and saddle_room_back_deg; 0 on rear_limit, and no value on height_out_of_range"),
-	numberSetupColumn(framePitchColumn, reqNone, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(framePitchColumn, pitchQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
 		return float64(s.Summary.PitchDeg), true
 	}, "counter-clockwise frame leveling pitch at BB, positive front-up"),
-	numberSetupColumn(headTubeAngleColumn, reqNone, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(headTubeAngleColumn, frameAngleQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
 		return float64(s.Summary.LeveledHeadTubeDeg), true
 	}, "dynamic leveled head tube angle from horizontal"),
-	numberSetupColumn(seatTubeAngleColumn, reqNone, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(seatTubeAngleColumn, frameAngleQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
 		return float64(s.Summary.LeveledSeatTubeDeg), true
 	}, "dynamic leveled seat tube angle from horizontal"),
-	numberSetupColumn(wheelbaseColumn, reqNone, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(wheelbaseColumn, lengthQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
 		return s.Summary.WheelbaseMm, true
 	}, "dynamic horizontal distance between rear and front axles"),
-	numberSetupColumn(trailColumn, reqNone, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(trailColumn, lengthQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
 		return s.Summary.TrailMm, true
 	}, "dynamic ground trail, positive when the front tire contact sits behind the steering axis"),
-	numberSetupColumn(rearCenterColumn, reqNone, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(rearCenterColumn, lengthQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
 		return s.Summary.RearCenterMm, true
 	}, "dynamic horizontal distance from the rear axle to BB"),
-	numberSetupColumn(rcWbRatioColumn, reqNone, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(rcWbRatioColumn, wheelbaseShareQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
 		return s.Summary.RcWbRatioPct, true
 	}, "rear_center_mm as a percentage of wheelbase_mm"),
-	numberSetupColumn(bbDropColumn, reqNone, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(bbDropColumn, lengthQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
 		return s.Summary.LeveledBbDropMm, true
 	}, "dynamic vertical drop from the leveled axle line to BB, positive when BB sits below the axles"),
-	numberSetupColumn(bbHeightColumn, reqNone, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(bbHeightColumn, lengthQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
 		return s.Summary.BBHeightMm, true
 	}, "dynamic height of BB above the ground"),
-	numberSetupColumn(reachColumn, reqNone, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(reachColumn, lengthQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
 		return s.Summary.LeveledReachMm, true
 	}, "dynamic horizontal distance from BB to head tube top"),
-	numberSetupColumn(stackColumn, reqNone, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(stackColumn, lengthQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
 		return s.Summary.LeveledStackMm, true
 	}, "dynamic vertical distance from BB to head tube top"),
-	numberSetupColumn(effectiveTopTubeColumn, reqNone, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(effectiveTopTubeColumn, lengthQuantity, reqNone, func(s *compare.Setup) (float64, bool) {
 		return s.Summary.EttMm, true
 	}, "dynamic horizontal distance at head tube top height from the seat axis to head tube top"),
-	numberSetupColumn(seatAxisToPostTopColumn, reqSaddle, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(seatAxisToPostTopColumn, lengthQuantity, reqSaddle, func(s *compare.Setup) (float64, bool) {
 		return s.Summary.SeatAxisToPostTopMm, true
 	}, "distance from BB along the seat axis to the top of the exposed seatpost shaft"),
-	numberSetupColumn(brpHeightColumn, reqSaddle, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(brpHeightColumn, lengthQuantity, reqSaddle, func(s *compare.Setup) (float64, bool) {
 		return s.Summary.BRPHeightMm, true
 	}, "straight-line distance from BB to the placed BRP"),
-	numberSetupColumn(brpToGripDistanceColumn, reqSaddle, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(brpToGripDistanceColumn, lengthQuantity, reqSaddle, func(s *compare.Setup) (float64, bool) {
 		return s.Summary.BrpToGripDistMm, true
 	}, "straight-line distance from the placed BRP to HandGrip"),
-	numberSetupColumn(sitBonesToGripRiseColumn, reqSaddle, func(s *compare.Setup) (float64, bool) {
+	numberSetupColumn(sitBonesToGripRiseColumn, lengthQuantity, reqSaddle, func(s *compare.Setup) (float64, bool) {
 		return s.Summary.SitBonesToGripRiseMm, true
 	}, "vertical rise of HandGrip above SitBones, positive when grips sit higher"),
+}
+
+// fitStatusNames lists the fit outcomes as queries and readouts write them, best
+// first.
+func fitStatusNames() []string {
+	var names []string
+	for _, status := range fit.AllStatuses() {
+		names = append(names, string(status))
+	}
+	return names
 }
 
 // lookupSetupColumnEntry returns the setupColumn entry named name, or false
@@ -349,7 +385,7 @@ func lookupSetupColumnEntry(name string) (setupColumn, bool) {
 // column has that name.
 func lookupSetupColumn(name string) (clause.Column[compare.Setup], bool) {
 	entry, ok := lookupSetupColumnEntry(name)
-	return entry.Column, ok
+	return entry.ClauseColumn(), ok
 }
 
 // mustSetupColumn returns the setup column named name, panicking if it is not
@@ -418,7 +454,7 @@ func resolveSetupOrder(path string, entries []string, avail queryAvailability, e
 			continue
 		}
 		named[name] = true
-		keys = append(keys, clause.OrderKey[compare.Setup]{Column: column.Column, Direction: direction})
+		keys = append(keys, clause.OrderKey[compare.Setup]{Column: column.ClauseColumn(), Direction: direction})
 	}
 	return keys
 }
