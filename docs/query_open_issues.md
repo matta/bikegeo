@@ -1,5 +1,9 @@
 # Query Language Open Issues
 
+## query-clauses-review/pass-13
+
+I'm vaguely disatisfied with the way pass 13 of the query-clauses-review went. The conclusion appears sound but it feels janky to me for some reason. In response, I added the query principles and use cases doc, as well as this doc. Still need to resolve how I feel about the design choice.
+
 ## Uncategorized, unvetted, new principles
 
 A query shows where its rows come from and how they combine.
