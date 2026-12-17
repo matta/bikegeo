@@ -1,5 +1,7 @@
 # Principles for Designing the Query Language
 
+**The current principles are in [query_design_principles.md](../query_design_principles.md),** and the questions to test a design against are in [query_use_cases.md](../query_use_cases.md). Read those first. This file is what reviewers were given from pass 11 to pass 13, and its advice on how to write a review still applies.
+
 Read this before proposing or reviewing any part of the query design. Matt set these principles on 2026-12-15, after being offered a set of fork filter options that patched an existing vocabulary instead of designing one. A task prompt that points here says which question to answer; this file says how to think about it.
 
 ## Matt's principles

@@ -2,12 +2,12 @@
 
 Gemini 4 Carbon (high) wrote this on 2026-12-16, at commit `4b2854ca`, in answer to [its prompt](pass-13-prompt.md). Only its links were changed, to relative ones, and its line numbers are as of that commit.
 
-**Outcome:** Matt adopted Option A, a `values` section of supplied tables, with `values.fork_sag` first. The [design](../QUERY_CLAUSES_DESIGN.md) holds the rule and a short form of the reasons.
+**Outcome:** Matt adopted Option A on 2026-12-16, a `values` section of supplied tables, with `values.fork_sag` first. [Pass 14](pass-14-supplied-rows-reassessed.md) replaced it the next day, before any code used it. Read this for the options and their evidence, not for the current rule, which is in the [design](../QUERY_CLAUSES_DESIGN.md#rows-the-query-supplies).
 
 **Weigh with care:**
 
 - The prompt didn't say which option its author preferred, but it was Option A, and the same author wrote every pro and con. The agreement isn't fully independent.
-- Moving a stated saddle position from the settings to `values` was not adopted. It is left for slice 7.
+- The prompt's scenario S1 asks for "one sag for each catalog suspension fork". Matt's question was one sag for each class of fork, which a list of rows can't state.
 - The prompt's Option F example for S1 was wrong, as the answer points out: it gives rigid forks 15% sag.
 
 ---

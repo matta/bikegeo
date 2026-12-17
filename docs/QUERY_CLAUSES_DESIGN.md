@@ -1,7 +1,7 @@
 # Query Clauses Design
 
 **Status:** In Review
-**Last Updated:** 2026-12-15
+**Last Updated:** 2026-12-17
 
 ## Context & Scope
 
@@ -84,6 +84,8 @@ Limit_n( PerGroup_k,P( δ_G( τ_{outcome, order keys}(
 4. **Per-group limit:** at most k rows per any list of columns (`ROW_NUMBER() OVER (PARTITION BY P) <= k`).
 5. **Overall limit:** at most n rows.
 
+How `Setups` itself is built, from the catalog and from what the query supplies, is defined in "Rows the query supplies".
+
 A worked example, with six setups (the real table has millions, and real forks take more columns):
 
 ```
@@ -111,9 +113,10 @@ At 1 per frame the result is rows 1 and 5, with no counts of the rows the clause
 
 #### What a row is
 
-- **Rows.** A row is one compatible combination of one option per slot, where a slot's options are the catalog's plus any the query defines, plus a sag for a suspension fork, a spacer stack, and a saddle position. Every row has every slot, whatever its outcome.
+- **Rows.** A row is one compatible combination of one option per slot, where a slot's options are the catalog's plus any the query defines, plus a sag for a suspension fork, a spacer stack, a saddle position, and the target it is fitted to. Every row has every slot, whatever its outcome.
 - **A fork's configurations and sags are rows.** Length, offset, and travel describe how a fork is set up, so each configuration the catalog lists is its own row. Sag works the same way, except that the query supplies its values, because they depend on the rider and the air pressure (see "Naming a fork, and its sag").
-- **Stated adjustments are settings.** The spacer stack and the saddle position are adjustments. One the query states applies as stated to every row. An unset spacer stack gives one row per step of its grid. An unset saddle position is fitted toward the BRP target. The saddle position is seatpost insertion and rail offset together, stated in full or not at all, because fitting finds both at once. With no BRP target and no stated saddle position, the saddle is not placed, and no figure that depends on it exists; figures that don't, such as trail and wheelbase, still do. The engine never picks a saddle position for the rider.
+- **Adjustments add rows.** Fork sag, the spacer stack, and the saddle position are adjustments: what a rider sets on a build without changing its parts. The query states them all in one form (see "Rows the query supplies"), and each value is a row, so one saddle position and several are written the same way.
+- **The saddle position is seatpost insertion and rail offset together,** stated in full or not at all, because fitting finds both at once. An unset saddle position is fitted toward the BRP target. With no BRP target and no stated saddle position, the saddle is not placed, and no figure that depends on it exists; figures that don't, such as trail and wheelbase, still do. The engine never picks a saddle position for the rider.
 - **A combination that can't take a stated adjustment is not a candidate.** A stated insertion deeper than one frame's seat tube allows, or a stated spacer stack one fork's steerer can't hold, leaves that combination with no row, as a fork a frame doesn't accept has none. Phase 6b's incompatibility report will name the joint that fails. A query for one build fails with a typed error instead, as `/bike` does today. A height-out-of-range row has a full cockpit: its saddle sits at the reachable BRP nearest the target height, as [FIT_TARGETS_DESIGN.md](FIT_TARGETS_DESIGN.md) defines, and its stem, spacers, HandGrip, and `grip_miss_ratio` are measured from there, as `/bike` and `/compare` show them today. A query that doesn't want those cockpits says so with a condition on `status` or with grouping.
 - **A pair of parts that won't mate stops the query** with an error naming both parts, until phase 6b reports incompatible pairs beside the rows. It is never skipped silently. Every seatpost mates with every frame today.
 
@@ -230,9 +233,9 @@ filter = [
 - **The handlebar's geometry moves into the catalog.** Its entry holds the clamp-to-grip offset with the bar as ridden, now taken from the Fenrir measurement, so a second handlebar is a catalog entry. The engine treats a handlebar as a part with that offset and does not change.
 - **Some slots offer options per frameset.** The table is a join, not a cross product of independent lists: a size belongs to its frame, a frame offers its forks, and a lower cup is offered where its standard fits the frame's bore and the fork's steerer, as `catalog.LowerCupFor` decides today. The catalog holds one cup per standard, so each frameset offers one cup and today's rows don't change.
 - **A slot with one option needs no key.** `bike`, `coverage`, and the Fenrir survey each describe one build, so each slot holds one part. They accept a part for every slot. A slot left unset is allowed only when that build has exactly one compatible option, counting any the query defines; otherwise the query fails with a typed error naming the slot. With one option there is no choice to make, so this is not a hidden default, and adding a second option turns a query that relied on it into that error rather than a silent pick. `/compare` needs no such rule, since an unset slot there means every option.
-- **A query may define parts.** A query-defined part is complete: it has a query-local ID and every dimension its slot's constructor needs, built by the same validating constructor as a catalog part. There are no overrides of a catalog part and no base part: a client that wants "this catalog fork at my measured length" reads the catalog fork's definition and sends it changed. A definition adds an option to its slot; it selects nothing, so a query that wants only that option filters to it. Conditions and fork sag name a query-defined part by its ID as they name a catalog part.
+- **A query may define parts.** A query-defined part has a query-local ID and every dimension its slot's constructor needs, built by the same validating constructor as a catalog part. It states every dimension itself, or names a catalog part with `from` and states only what differs (see "Rows the query supplies"). Either way the part is complete before anything uses it, and a result reports its dimensions in full. A definition adds an option to its slot; it selects nothing, so a query that wants only that option filters to it. Conditions name a query-defined part by its ID as they name a catalog part.
 - **A query-defined ID that matches a catalog ID in its slot is a typed error naming it.** A later catalog addition can therefore break a saved query, loudly.
-- **No catalog lookups after resolving.** The resolver builds each slot's option list from the catalog and appends the query's definitions. Each option carries its ID, label, origin, part, and assumption notes, so readouts and links never look a part up again. A query whose every slot is filtered to its own definitions has an answer no catalog edit can change.
+- **No catalog lookups after resolving.** The resolver builds each slot's option list from the catalog and appends the query's definitions. Each option carries its ID, label, origin, part, and assumption notes, so readouts and links never look a part up again. A query whose every slot is filtered to its own definitions, none of them using `from`, has an answer no catalog edit can change.
 - **Staged.** This phase defines forks and lower cups, which today's typed-in `/bike` values need. Definitions for the other slots, frames included, are Deferred Follow-Ups in [DESIGN.md](DESIGN.md), each landing when a feature needs it, through the same mechanism. A defined suspension fork must use a travel the model knows (100, 110, 120, or 130 mm), so a 140 mm fork is rejected until the model gains it.
 - **Query-defined parts join by physics and stated limits alone.** A query-defined fork is offered on a frame where a cup fits the frame's bore and the fork's steerer and the frame's fork limits admit its travel and static length (`ForkLimits.Admits`). The catalog's curated offering rules (listed forks, rigid classes, the maker rule, the ruled travel cap) apply only between catalog parts. A frame a defined fork is too long for offers no rows with it, and a query for one build fails with an error naming the limit; today's typed-in axle-to-crown skips that check.
 - **Product or generic.** Every catalog part, in every slot, gains a required field saying whether it is a real product or a generic stand-in. The code never infers this from IDs such as `generic-40-+6`. A query-defined part has a third value. It is a column on every slot, so a condition can include or exclude each kind.
@@ -243,33 +246,76 @@ filter = [
 
 #### Rows the query supplies
 
-- **A query supplies small tables of its own under `values`,** as SQL does with `WITH … AS (VALUES …)`. `values` holds one list per table, each entry is one row, and each field holds one value. The tables join the catalog's to make `Setups`:
+Every name in this section is a placeholder. [Pass 14](query-clauses-review/pass-14-supplied-rows-reassessed.md) writes out each use case in this form.
 
-  ```json
-  {
-    "values": {
-      "fork_sag": [
-        { "fork_id": "sid_d1_110", "sag_pct": 15 },
-        { "fork_id": "sid_d1_110", "sag_pct": 20 }
-      ]
-    }
-  }
-  ```
+A query supplies three things that decide which rows exist, and nothing else does. **Parts** say what can be fitted to a bike, **adjustments** say how the rider sets it up, and **targets** say what it is fitted to. None of them selects a row, which is the filter's job, and no setting adds one.
 
-- **This is the rule for anything a query supplies that adds rows,** not only for sag. A setting never adds a row, and nothing in `values` selects one: that is the filter's job.
-- **Two kinds of table so far:**
-  - **A part definition adds an option to its slot** (see "Part slots"), such as a measured fork in `values.fork`. Its `id` is its own, so it can't repeat.
-  - **A fact about a part that depends on the rider** refers to the part, whether from the catalog or the query. `values.fork_sag` names its fork with `fork_id`, which repeats when one fork is tried at two sags.
-- **They stay separate tables** even when both are about forks. In one table, a fork defined at two sags would state its dimensions twice, and every field would have to be optional.
-- **Names follow SQL.** A table is a singular noun. A row's own ID is `id`, a reference to another table's row is `fork_id` or the like, and any other field is spelled as its column's name after the dot, such as `sag_pct` for `fork.sag_pct`.
-- **Where SQL would be silent, this is an error:** a suspension fork that could still pass the filter but has no sag, which a SQL join would drop; the same row given twice; and a definition whose ID the catalog already uses, where SQL's table would hide the catalog's.
+In SQL, they are the inputs `Setups` is built from:
+
+```sql
+WITH fork_option AS (   -- the catalog's forks, and the query's own
+  SELECT * FROM catalog_fork UNION ALL SELECT * FROM <parts.fork>
+),
+fork AS (               -- each suspension fork at each sag stated for it
+  SELECT f.*, s.sag_pct
+  FROM fork_option AS f JOIN <adjustments.fork_sag> AS s ON <s.where is true of f>
+  WHERE f.kind = 'suspension'
+  UNION ALL
+  SELECT f.*, 0 AS sag_pct FROM fork_option AS f WHERE f.kind = 'rigid'
+)
+SELECT … FROM frame_size
+JOIN fork ON <the frame takes the fork>
+JOIN …                  -- every other slot, by which parts go together
+CROSS JOIN <adjustments.spacers>
+CROSS JOIN <target>
+```
+
+- **A query never states how parts join each other.** Which fork a frame takes is physics and the catalog's rules, the same for every query. A query changes only what goes into each input, so it needs no `FROM`.
+
+**Adjustments.** One list for each adjustment, each record saying which parts it applies to and giving a value or a range:
+
+```toml
+[adjustments]
+fork_sag = [
+    { where = "fork.travel_mm in (100, 110)", sag_pct = 15 },
+    { where = "fork.travel_mm = 120", sag_pct = 20 },
+    { where = "fork.travel_mm = 130", sag_pct = 25 },
+]
+saddle_position = [{ seatpost_insertion_mm = 116, rail_offset_mm = -8 }]
+spacers = [{ spacers_range_mm = { from = 0, to = 30, step = 1 } }]
+```
+
+- **`where` is the join's `ON`.** It is one condition in the filter's language, over the columns of the part being adjusted as they stand before the adjustment: for sag, `fork.id`, `fork.kind`, `fork.travel_mm`, `fork.offset_mm`, and `fork.static_a2c_mm`. Any other column is an error. Left out, the record applies to every part of that kind. The saddle position and the spacer stack belong to the whole build and take no `where`.
+- **A fact about a class of parts is stated once.** The three records above give the starting query's sag for every catalog suspension fork (checked against all 12 configurations), and a 120 mm fork added to the catalog later is covered.
+- **Each matching record adds its values,** as a SQL join does. Two sags for one fork are two records. Whether overlapping records should be allowed at all is an Open Question.
+- **A range** gives every value from `from` up, by `step`, going no further than `to`, as `GENERATE_ARRAY` does. All three are required. A step that isn't positive, or a range that runs backward, is an error.
+- **A record gives each field as a value or as a range, never both.** Two ranges in one record give every combination. Values that belong together, such as an insertion and its rail offset, are one record for each pair.
+- **Spacers become an adjustment in slice 7.** Until then a comparison tries every 1 mm stack the steerer allows, as the code does today.
+- **Sag applies to suspension forks only.** A rigid fork is always at 0%, so a condition such as `fork.travel_mm <= 110` can't give it one. A record that matches no suspension fork adds nothing, as in the filter: an unknown ID is an error, and a number that matches nothing isn't.
+- **Where SQL would be silent, these are errors:** a suspension fork that could still pass the filter but has no sag, which a join would drop, and the same value stated twice for one part, whether by two records or a value inside a range.
+
+**Parts.** One list for each slot. A part is stated in full, or starts from a catalog part:
+
+```toml
+[parts]
+stem = [{ id = "my_stem", length_mm = 65, angle_deg = -8 }]
+fork = [{ id = "sid_51", from = "sid_d1_110", offset_mm = 51 }]
+```
+
+- **`from` is SQL's `SELECT * REPLACE`.** It copies the catalog part's dimensions and replaces the ones stated. The catalog part stays as it is, and the new one is a separate option under its own ID.
+- **`from` is never required,** so "a 65 mm stem at −8°" doesn't have to be described as a change to some catalog stem.
+- **It copies numbers, not the reasons behind them.** A longer-travel fork made from a shorter one keeps the shorter one's length unless the query states a new one.
+- **A range works here too,** giving one part several configurations that share its ID and are told apart by their columns, as the catalog's own configurations are.
+- **An ID the catalog already uses is an error,** where SQL's table would hide the catalog's.
+
+**Targets.** `target` becomes a list of named targets, even when there is only one, because two saddle positions to fit are two targets. Each target makes its own rows, and a column names the one a row was fitted to. A grouping that leaves that column out keeps whichever target fits best, as with sag.
 
 #### Naming a fork, and its sag
 
 - **IDs, columns, and what each means.** An ID names a catalog entry. Columns tell its configurations apart, as size does for a frame.
 - **The built fork IDs go away.** `enve_mountain_boost-490x44` mixes up which fork it is with how it is set up, and adding a second offset to a fork renames its first one. A query names the entry with `fork.id` and, when the entry has several configurations, adds a column such as `fork.offset_mm` or `fork.static_a2c_mm`. The catalog lists which values go together, so either one picks an ENVE axle position and a query can't mix them.
 - **The catalog may split one physical fork into several entries** when that is simpler, as it does for SID travel, because frames list forks and riders choose sag per travel. A column for the shared chassis can be added later.
-- **The query supplies sag, one or more values per fork entry, and each value is a row.** One entry's configurations share its sags. `fork.sag_pct` reports the value and is a column like any other, so one query can compare a fork at 15% and 20%, or pair a different sag with each frame:
+- **The query supplies sag, one or more values per fork, and each value is a row** (see "Rows the query supplies"). `fork.sag_pct` reports the value and is a column like any other, so one query can compare a fork at 15% and 20%, or pair a different sag with each frame:
 
   ```toml
   filter = [
@@ -278,18 +324,17 @@ filter = [
   ]
   ```
 
-- **Sag is supplied in `values.fork_sag`,** one row per fork entry and sag (see "Rows the query supplies").
 - **Catalog length and sagged length are separate columns.** Sag shortens the installed fork but doesn't change which configuration it is.
 - **Only forks the filter could keep need a sag.** The resolver checks the filter on each combination's known part facts before computing any figure. A figure not computed yet is unknown, which is different from missing: even `is null` on it is unknown. A fork is skipped only when the known facts already make the filter false. A fork that could still pass and has no sag is a typed error naming it. Treating "not computed yet" as missing would wrongly drop rows under `is not null` (measured).
 - **The resolver applies sag,** so the option lists the engine takes hold installed forks, and the engine needs no separate fork-to-sag map that must agree with its fork list.
 
 #### `/bike`
 
-- **A build is a query for one combination.** It names its parts directly, with no `filter`. That is shorthand for one equality condition per named part, plus the expectation that exactly one combination matches: none or several is a typed error naming the part that doesn't fit or the choice still open. A fork with several configurations needs one more column, such as its offset, and a suspension fork takes exactly one sag. Whether the app literally rewrites the build into conditions is an implementation detail. An unset slot follows the one-option rule in "Part slots", and stated adjustments are settings. Its answer is one row with its full placement. With the saddle position stated, it is the build as entered; with it unset, the saddle is fitted. A client that wants both runs both.
-- **Alternatives are a separate `compare` query.** It is the build's query with some slots opened (no filter on them) and the spacer stack and saddle position unset, so each alternative fits its own saddle. The caller writes its order and limit like any other query's. With no BRP target, they keep the build's saddle position, so slice 7 lets `compare` take a HandGrip-only target with a stated saddle position.
+- **A build is a query for one combination.** It names its parts directly, with no `filter`. That is shorthand for one equality condition per named part, plus the expectation that exactly one combination matches: none or several is a typed error naming the part that doesn't fit or the choice still open. A fork with several configurations needs one more column, such as its offset, and a suspension fork takes exactly one sag. Whether the app literally rewrites the build into conditions is an implementation detail. An unset slot follows the one-option rule in "Part slots", and its adjustments are stated as in any query, with one value each. Its answer is one row with its full placement. With the saddle position stated, it is the build as entered; with it unset, the saddle is fitted. A client that wants both runs both.
+- **Alternatives are a separate `compare` query.** It is the build's query with some slots opened (no filter on them), a range of spacer stacks, and the saddle position unset, so each alternative fits its own saddle. The caller writes its order and limit like any other query's. With no BRP target, they keep the build's saddle position, so slice 7 lets `compare` take a HandGrip-only target with a stated saddle position.
 - **No key relative to the build.** Each query is self-contained, so the query language has no key that opens slots relative to another query.
 - **`bikegeo bike` returns only the build.** Its `builds` list goes in slice 2. Until slices 3 and 4 add filters and free grouping, no command lists several cockpits for one frame, which Matt accepted.
-- **Measured fork and cup.** A measured fork length or cup stack becomes a query-defined fork or cup, starting from the catalog part's dimensions. A bike with a measured fork names that fork by its query ID.
+- **Measured fork and cup.** A measured fork length or cup stack becomes a query-defined fork or cup, based on the catalog part with `from`. A bike with a measured fork names that fork by its query ID.
 - **The chart basis is a reference, not a candidate.** The basis fork, basis cup, and published chainstay are what a frame's chart was drawn with, and may not be buildable. The readout's comparison with the published chart, which phase 6c adds, places the charted bike. The `fork = basis` choice, which fits the saddle and ranks cockpits on the charted bike, is dropped, with Matt's approval: he doesn't use it. Showing the bike as charted is a Deferred Follow-Up in [DESIGN.md](DESIGN.md).
 
 #### Counts
@@ -314,18 +359,18 @@ rows = 20
 by = ["frame.id"]
 rows = 1
 
-[values]
+[adjustments]
 fork_sag = [
-    { fork_id = "sid_d1_110", sag_pct = 15 },
-    { fork_id = "sid_d1_110", sag_pct = 20 },
-    { fork_id = "pike_120", sag_pct = 20 },
+    { where = "fork.id = 'sid_d1_110'", sag_pct = 15 },
+    { where = "fork.id = 'sid_d1_110'", sag_pct = 20 },
+    { where = "fork.travel_mm = 120", sag_range_pct = { from = 15, to = 25, step = 1 } },
 ]
 ```
 
 - **Filter, order, and grouping:** lists of strings, `[]string` in Go, parsed once by the resolver into typed conditions, order keys, and columns.
 - **Overall limit:** an optional whole number. Negative is an error.
 - **Per-group limit:** an optional section whose two fields are both required when either is given.
-- **Supplied tables:** lists of records under `values`, one value per field. Giving the same sag twice for a fork is an error.
+- **Parts and adjustments:** lists of records. A range is its own optional field beside the single value, so neither field ever holds two types, and giving both or neither is an error.
 - **A blank entry is an error** naming its key, like any other text that isn't a condition, order key, or column.
 - **Scenario files:** `bikegeo compare <file>` already reads a TOML query, so these shapes are the saved format from the slice that adds each one.
 
@@ -338,7 +383,6 @@ Settled with Matt:
 - **A dot in a column name means a part's own attribute,** such as `stem.length_mm`. A figure of the whole setup has no dot.
 - **`.id` always names a catalog entry,** such as `frame.id`, `stem.id`, or `fork.id`. Other columns tell an entry's configurations apart: `size.name` for a frame, and `fork.offset_mm` or `fork.static_a2c_mm` for a fork.
 - **The fork's columns** are `fork.id`, `fork.kind` (`rigid` or `suspension`), `fork.travel_mm`, `fork.offset_mm`, `fork.static_a2c_mm` (axle-to-crown before sag), `fork.dynamic_a2c_mm` (axle-to-crown at the row's sag), and `fork.sag_pct`.
-- **`values` holds the tables a query supplies,** and `values.fork_sag` has the fields `fork_id` and `sag_pct`.
 - **"Magnitude" marks a figure that ignores its sign,** since "size" already means frame size. The name without it stays free for a signed column.
 - **`status` is the fit outcome's column,** spelled as the results of `bikegeo bike` and `bikegeo compare` spell it, so a value can be copied from a row into a condition.
 - **The columns of today's order** are `brp_angle_miss_magnitude_deg`, `brp_height_miss_magnitude_mm`, `grip_miss_ratio`, `spacers_mm`, `stem.length_mm`, `stem.angle_magnitude_deg`, and `stem.angle_deg`. The grip miss ratio is how far the hands land from the HandGrip target, divided by how far the grip oval reaches in that direction: 1 is the oval's edge. The results of `bikegeo bike` and `bikegeo compare` use the same name.
@@ -420,8 +464,8 @@ Each slice that touches the engine runs a benchmark per target and reports the t
      - **(DONE)** near matches tuned on the real names: a name without its unit suggests the column it starts, and two equally close names suggest neither;
      - **(DONE)** split coverage's starting file from compare's and move `cmd/narrowing` and `internal/querytest` onto it;
      - **(DONE)** make `fork.id` name the catalog entry, add the fork's other columns, and group by entry, offset, and sag. A test fails if a catalog fork ever has two configurations with the same offset, because they would merge into one row. `settings.sag_pct` and each row's `fork_id` keep the built IDs until the next step;
-     - **(DONE)** settle the key that supplies sag: `values.fork_sag`;
-     - give `/compare` one or more sags per fork entry under `values.fork_sag`, and name each row's fork by entry and configuration. `fork.travel_mm` is the one number column no row reports, so decide then whether a row should;
+     - settle with Matt the names for stating sag and what overlapping sag records mean (see Open Questions);
+     - give `/compare` sags stated by condition, as a value or a range (see "Rows the query supplies"), and name each row's fork by entry and configuration. `fork.travel_mm` is the one number column no row reports, so decide then whether a row should;
      - wire the filter into `/compare`, with the early check on known part facts, the IDs of the catalog in use as the ID columns' allowed values, CLI help with each column's quantity, and the row cap. An unknown column in `order` gets no suggestion today, and could use the conditions' near matches. The error for forks with no sag should offer both remedies, adding the sags or narrowing the filter;
      - add filters and a two-sag fork to the brute-force tests in `internal/clausetest` and `internal/query`;
      - run the CLI help check with fresh agents, settle fork type names (`parts.SuspensionFork` / `parts.BasisFork`), and run `review-architecture`.
@@ -440,7 +484,7 @@ Each slice that touches the engine runs a benchmark per target and reports the t
 6. **Every slot a row column in `/compare`.** Enumerate every slot, including seatposts, saddles, handlebars, wheels, upper headsets, and lower cups. Add each slot's columns, including product or generic, and replace `build.seatpost` with a condition on `seatpost.id`. The filter itself does not change. An unknown key inside a section that no longer exists is reported in full (`build.seatpost`, where today's error says only `build`).
    - **Before writing those options, propose shared builders for test parts to Matt.** The tests of `assembly`, `fit`, `compare`, and `query` each build their own frames, saddles, and seatposts, with their own `must…` helpers, and two options in every slot would add more. Share only the builders, which fail the test on an invalid part, and keep each test's dimensions written in that test. Shared dimensions would let a change made for one package's test break another's.
    - **The brute-force test's catalog** gains two options in every slot, seatposts included, within one table.
-7. **The build as a query.** Needs slice 6's columns for every slot. The build fixes every slot and is one row; stated adjustments are settings, and the resolver's midpoint insertion and zero rail offset go; `saddle_off_target` joins the outcomes; the query-defined parts mechanism, with fork and cup definitions, offered by physics and stated limits; `bikegeo bike` names a fork by entry and configuration; and `compare` takes a HandGrip-only target with a stated saddle position, with a brute-force case for it.
+7. **The build as a query.** Needs slice 6's columns for every slot. The build fixes every slot and is one row; the saddle position and the spacer stack are stated as adjustments, in `compare` as well as `bike`, and the resolver's midpoint insertion and zero rail offset go; `saddle_off_target` joins the outcomes; the query-defined parts mechanism, with fork and cup definitions, offered by physics and stated limits, and based on a catalog part with `from` where the query asks; `bikegeo bike` names a fork by entry and configuration; and `compare` takes a HandGrip-only target with a stated saddle position, with a brute-force case for it.
 8. **Coverage's filter.** `bikegeo coverage` takes the same conditions over its own column list in `internal/query`, which has no stem or spacers, and its anchor names a fork by entry and configuration. `filter.fork` becomes an unknown key. Delete the built fork IDs, whose last users are gone. Pins keep their values; those that name a built fork ID are respelled.
    - **Shuffle coverage's ties.** Today frame ID, size, and fork position break them, so alphabetical order looks like a ranking. Shuffle the rows once, by a seed, before they are ranked, and drop those three tie-breaks. The order of each build's `beaten_by` list is unspecified too.
    - **Cost:** about 0.05 ms for 902 rows, against about 0.25 s for the starting coverage query and 9 s with all 49 targets (measured, Apple M3). If a later optimization needs the shuffle gone, removing it changes no specification.
@@ -450,10 +494,10 @@ Each slice that touches the engine runs a benchmark per target and reports the t
 
 - **Slice 1:** `/compare` stops printing "of 902 configurations" and "builds evaluated". Its CLI result loses `row_count` and `evaluated`, both at the top and on each row. The figure `grip_r` in the results of `bike` and `compare` is renamed `grip_miss_ratio`. Rows that tie on every order key can change places between runs, and where a limit cuts between tied rows, which of them appear can change.
 - **Slice 2:** `bikegeo bike` loses `builds` (with its count, `evaluated`), `all_fork_options`, and `settings.fork_options`, and no longer takes the chart basis as a fork to fit on. The `bike_query` of each `bikegeo coverage` build loses `settings.fork_options` too. That query's stem and spacers are placeholders from the starting bike query, and without `builds` nothing in its `bike` result shows which cockpit would reach the hands. Until slice 3's filter lets `compare` ask for that one bike, its row has to be found in a comparison with `rows_per_frame = 0`. Matt accepted this.
-- **Slice 3:** `compare` rows name a fork by entry and configuration, report the new figures, and list an estimated insertion limit among `assumed_inputs`. A query gives sags per fork entry, so each Fox 34's two offsets share them.
+- **Slice 3:** `compare` rows name a fork by entry and configuration, report the new figures, and list an estimated insertion limit among `assumed_inputs`. A query states sag by a condition on the fork, as a value or a range, so one rule can cover every fork of a travel.
 - **Slice 4:** a limit of 0 returns no rows on every command.
 - **Slice 6:** each `compare` row names all its parts, and the top-level `post_id` goes.
-- **Slice 7:** Every `bike_query` and link names its fork by entry and configuration. With a BRP target and no stated saddle position, `bikegeo bike` places the fitted saddle instead of a default one: the starting bike moves from 180 mm of insertion and centered rails to 116.05 mm and −8 mm (measured).
+- **Slice 7:** The spacer stacks a comparison tries are written in its query. Every `bike_query` and link names its fork by entry and configuration. With a BRP target and no stated saddle position, `bikegeo bike` places the fitted saddle instead of a default one: the starting bike moves from 180 mm of insertion and centered rails to 116.05 mm and −8 mm (measured).
 - **Slice 8:** `coverage` takes the new filter and names forks the new way. Tied builds change places between runs, and where a limit cuts between tied builds, which of them appear can change. Frontier builds are still never cut under `order = "coverage"`.
 
 **What gets deleted, by slice.** Each item exists only for the old rule.
@@ -499,23 +543,24 @@ The planning session settled each of these as a question. Each entry gives the c
 - **Filters for only the slots the current catalog varies.** Rejected because it ties the query engine to today's catalog, so adding a second handlebar would need an engine change.
 - **Naming a fork.** Permanent IDs written in the catalog for every configuration were considered. They would fix the renaming, but lock in names that state a configuration the columns already give.
 - **Sag.** A setting with one value per fork was the earlier choice. It can't show one fork at two sags, or a different sag on each frame.
-- **How a query supplies rows.** Tables of rows under `values`, settled with sag as the first case but chosen for every later one. The [prompt](query-clauses-review/pass-13-prompt.md) shows each option in JSON, and the [analysis](query-clauses-review/pass-13-supplied-rows.md) weighs them. The others:
-  - **An object per fork ID holding a list of sags** (`{"fork_sag": {"sid_d1_110": {"sag_pct": [15, 20]}}}`) is shorter for several sags on one fork, but fits only facts about a part that has an ID. Where two values go together, as a seatpost insertion and a rail offset do, two lists don't say which pairs are meant.
+- **How a query supplies rows.** Parts, adjustments, and targets, each a list of records, where a record may apply to parts by a condition and may give a range. [Pass 14](query-clauses-review/pass-14-supplied-rows-reassessed.md) tests it against the [use cases](query_use_cases.md). The others:
+  - **Tables of literal rows under `values`,** with `values.fork_sag` naming each fork by ID, were the first choice ([prompt](query-clauses-review/pass-13-prompt.md), [analysis](query-clauses-review/pass-13-supplied-rows.md)). They can only list rows. The usual sag for each class of fork takes ten rows and misses the next fork the catalog gains, the Krampus sag question takes 93 rows, and a custom frame varied over two angles takes 55 complete frames. Records of plain values, IDs as values, and parts kept apart from sag all carry over from it.
+  - **A `FROM` clause,** in which the query states its own joins, would let a query say how its tables combine. But no use case changes how parts join each other, so every query would restate the same physics.
+  - **An object per fork ID holding a list of sags** (`{"fork_sag": {"sid_d1_110": {"sag_pct": [15, 20]}}}`) fits only facts about a part that has an ID. Where two values go together, as a seatpost insertion and a rail offset do, two lists don't say which pairs are meant.
   - **Everything about a part under its ID,** with a fork's definition beside its sag, makes one key both refer to parts and define them, and looks like a choice of which forks to compare.
   - **One list of forks holding both** repeats a defined fork's dimensions for each sag.
   - **No key, with every whole percent of sag in the table for the filter to narrow,** is the purest SQL. But a forgotten condition would silently show whichever sag fits best, and Matt's measured 16 mm of 110 mm falls between the steps.
-  - **Rules that assign sag by a condition,** such as 15% up to 110 mm of travel, are how the starting sags are really chosen. But two rules that match one fork silently give it both sags, and it is a second use of conditions beside the filter.
-  - **The accepted costs:** a long sweep takes one entry per value (three forks at 31 sags is 93), and a new catalog suspension fork still breaks a saved query that could include it, until the query gives its sag. A range generator, like SQL's `generate_series`, could be added later without changing what `values` means.
+  - **The accepted costs:** conditions are used in a second place besides the filter, as SQL uses them in both `ON` and `WHERE`. A rule for a class and a record for one of its forks overlap unless the rule excludes that fork. A new catalog fork in a travel class no record covers still breaks a saved query that could include it, until the query gives its sag.
 - **Which slots are row dimensions.** All ten. The review proposed deferring wheel and upper headset, and treating the lower cup as derived from frame and fork rather than a slot. Rejected because cup and headset stacks and wheel or tire choice change the fit and the handling, saddle and handlebar additions are planned, and each of these must later arrive without engine work. A slot with one option costs no rows.
 - **Naming a part in a slot with one option.** Unset is allowed only when exactly one option is compatible. Required keys for every slot would give `bike`, `coverage`, and the Fenrir survey keys with one legal value. Taking the first entry would be a hidden default that changes silently when a second option is added.
 - **Testing a slot with two options.** The engine and the oracle take their option lists as an argument, and the equivalence test runs on a fixture with two options in every slot. An injectable catalog, so code above the engine could run with two options, was rejected as test infrastructure for parts that don't exist. The one-option rule's error is tested on its resolver instead.
 - **Per-group limit partition (Q8).** Any list of columns, not frame only. A frame-only limit leaves one hard-wired slot. Dropping the limit (v2's model) loses a current `/compare` capability.
 - **`/bike`'s list (Q9).** An ordinary `compare` query, with no list in `bike`'s own answer. A `vary` key, listing the slots the list may change with every other slot fixed to the build's part, was rejected: it was a second row source that fit none of the six roles, gave every build part key a second role, left a filter on a fixed slot silently unused, and had four undefined cases.
-- **Parts the catalog lacks (Q9).** Parts defined in the query, supplied as SQL supplies rows with `VALUES`, rather than settings keyed by part ID that re-measure a catalog part. Keyed settings were first chosen as cheaper ([review](query-clauses-review/pass-9-defined-parts.md)), then reversed on measurement ([review](query-clauses-review/pass-10-defined-parts-cost.md)). They cost about half as much now and more from the third adjustable attribute on, and each attribute needs its own key and checks. They can't express a part the catalog lacks, which the code already works around in six places. They leave a re-measured part under an ID that states the old dimension (`…-495x44`), and they tie a feature that states a part, such as "a 65 mm stem at −8°", to some catalog part it must alter. A query-defined part needs only the existing constructors, and the engine is unchanged. Overrides of a catalog part were rejected as the heavy half of the first proposal.
+- **Parts the catalog lacks (Q9).** Parts defined in the query, supplied as SQL supplies rows with `VALUES`, rather than settings keyed by part ID that re-measure a catalog part. Keyed settings were first chosen as cheaper ([review](query-clauses-review/pass-9-defined-parts.md)), then reversed on measurement ([review](query-clauses-review/pass-10-defined-parts-cost.md)). They cost about half as much now and more from the third adjustable attribute on, and each attribute needs its own key and checks. They can't express a part the catalog lacks, which the code already works around in six places. They leave a re-measured part under an ID that states the old dimension (`…-495x44`), and they tie a feature that states a part, such as "a 65 mm stem at −8°", to some catalog part it must alter. A query-defined part needs only the existing constructors, and the engine is unchanged. Overrides of a catalog part were rejected at first as the heavy half of the proposal, because each slot needed a list of the dimensions that may change. `from` needs no such list: it copies a complete definition, and whatever the query states replaces the copy before the same constructor checks it.
 - **The chart basis.** A reference, not a candidate. Listing the charted setup in the catalog as a second frameset would mix unbuildable rows into every query that forgot to exclude them. A key asking for the charted rows would add no data and only switch rows on, `vary`'s flaw. The cost, fitting on the charted bike, was a feature nobody used.
-- **Stated adjustments.** A stated spacer stack or saddle position is a setting; an unset one is enumerated or fitted. The alternative left the as-entered build outside the table whenever a BRP target was set, so the build and its fitted version had no shared definition. With no BRP target and no stated saddle, the engine places no saddle rather than picking the midpoint insertion, which was a choice made for the rider.
+- **Stated adjustments.** Rows, like fork sag, rather than settings. As settings, one saddle position and two would be written in different places, and the spacer stacks tried would stay a rule in code. Either way the as-entered build is a row of the table, so it and its fitted version share one definition. With no BRP target and no stated saddle, the engine places no saddle rather than picking the midpoint insertion, which was a choice made for the rider.
 - **A measured fork against the frame's limits.** Checked like a catalog length. Exempting it would let a measured fork exceed a limit a catalog fork of the same length may not, for no physical reason.
-- **v2 details not carried over.** Separate front and rear wheels are one slot until a bike needs two. The spacer step stays 1 mm, matching real spacers, rather than a setting. v2 rejected a limit of 0, which now means no rows. A scenario's ID, name, and notes, and a target taken from a survey trial, belong to phase 7's files. v2's counts of candidate and compatible framesets are dropped with the other counts.
+- **v2 details not carried over.** Separate front and rear wheels are one slot until a bike needs two. The spacer step is 1 mm, matching real spacers. It is a constant in code until slice 7, when the query's range states it. v2 rejected a limit of 0, which now means no rows. A scenario's ID, name, and notes, and a target taken from a survey trial, belong to phase 7's files. v2's counts of candidate and compatible framesets are dropped with the other counts.
 - **Do nothing.** The hidden rule keeps choosing setups, and phase 7's scenarios would inherit it.
 
 ## Cross-Cutting Concerns & Rollout
@@ -535,7 +580,7 @@ The planning session settled each of these as a question. Each entry gives the c
   - **The worked example** in the Overview is a test with its expected rows written out, at both 1 and 2 per frame, since the engine and the brute-force test could share one misreading.
   - The filter gets tests for precedence, missing values under `not`, every rejected form, and that the conditions in TOML and JSON decode alike.
   - Each clause gets tests of its relational meaning on hand-built rows, including SQL `NULL` behavior, `DISTINCT ON` after sort, and partition limits.
-  - Rules about combinations are tested where they are enforced: an upside-down range, a column named twice in an order or grouping, half a per-group limit, a repeated sag, and an unknown ID.
+  - Rules about combinations are tested where they are enforced: an upside-down range, a column named twice in an order or grouping, half a per-group limit, a repeated sag, a sag given both as a value and a range, a range that runs backward or has no positive step, and an unknown ID.
   - Each new key gets a rejection test at its owning boundary (`internal/document` or `internal/query`), per [TESTING.md](TESTING.md).
 - **Pins:** any pin change stops the work for Matt's decision.
 - **Migration:**
@@ -547,10 +592,12 @@ The planning session settled each of these as a question. Each entry gives the c
   - Agents read the regenerated CLI field reference.
   - Fork IDs built from dimensions, such as `enve_mountain_boost-490x44`, stop working command by command, in slice 3 for `/compare`, slice 7 for `bike`, and slice 8 for `coverage`.
   - `limit.rows = 0` and `limit.rows_per_frame = 0` change from every row to no rows. The regenerated CLI help says so.
-  - `settings.sag_pct` moves to `values.fork_sag`, in the same slices as the fork IDs.
+  - `settings.sag_pct` is replaced by sag stated as an adjustment, in the same slices as the fork IDs.
 - **Rule changes,** made through [UPDATING_AGENTS.md](UPDATING_AGENTS.md) in AGENTS.md's Queries and Readouts:
   - **Filter (done):** every condition must hold, and "or" is written inside a condition. Coverage's `filter.fork` still treats repeats as "or" until slice 8 replaces it.
   - **Rows (done):** the query may supply fork sags as well as parts.
+  - **Rows (slice 7):** the query supplies parts, adjustments, and targets. Until then the rule's "parts and fork sags" is accurate.
+  - **Two principles and one Scope line** conflict with `from`, conditions, and ranges. The wording proposed to Matt is in [query_open_issues.md](query_open_issues.md).
   - **`docs/QUERY_DOCUMENTS_DESIGN.md`:** every clause joins its list of fields that may be unset.
   - **Ties (done):** rows that tie on every order key have no specified order, and the engine shuffles them. Today's code follows the old rule until slice 1 adds the shuffle for `/compare` and slice 8 for coverage.
 - **Docs:**
@@ -628,4 +675,11 @@ Review rule: all requirements from AGENTS.md, DESIGN.md and other design files a
 ## Open Questions
 
 - [ ] Names for every new key, field, and package (see Names above), settled with Matt slice by slice.
-- [ ] **A stated saddle position in slice 7:** a setting, as planned, or a table under `values`. Only the table could compare several positions in one query. Having both would give one fact two homes.
+- [ ] **What overlapping sag records mean, before slice 3 exposes them.** If a rule gives every 110 mm fork 15% and another record gives the SID 14.5%, the SID gets both.
+  - **Both apply (recommended).** This is what a SQL join does, and it is how one fork gets two sags. Each row shows its sag, but a limit of one row per frame can hide one of them. To have only 14.5%, the rule adds `and fork.id <> 'sid_d1_110'`.
+  - **The later record wins.** Short to write, but two sags for one fork then need another form, and the answer depends on the order of the list.
+  - **Overlap is an error unless the conditions are the same text.** Nothing surprising runs, but trying an extra sag on one fork of a class means rewriting the class's rule.
+- [ ] **How `from` names a fork that comes in several configurations, before slice 7.** `fox34_120` has two offsets, so its ID alone doesn't say which dimensions to copy. Recommended: make `from` a condition that must match exactly one configuration, as `where` is a condition.
+- [ ] **What stays fixed when a supplied frame changes an angle, before any slice defines frames.** `from` keeps every other dimension the chart gives. The Seven Rev 2 drawing gives effective top tube and not reach, so a new seat tube angle moves its reach. On a frame charted by reach, it wouldn't.
+- [ ] **Whether a comparison must state its spacer stacks, in slice 7.** Recommended: yes, because a range the engine supplies is a hidden default.
+- [ ] **When `target` becomes a list.** It changes every saved query, so it should land before phase 7 saves scenario files.

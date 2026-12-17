@@ -1,55 +1,42 @@
 # Query Language Open Issues
 
-## query-clauses-review/pass-13
+What is unsettled about the query language as a whole. Questions about one key or slice are in the design's [Open Questions](QUERY_CLAUSES_DESIGN.md#open-questions).
 
-I'm vaguely disatisfied with the way pass 13 of the query-clauses-review went. The conclusion appears sound but it feels janky to me for some reason. In response, I added the query principles and use cases doc, as well as this doc. Still need to resolve how I feel about the design choice.
+## Open
 
-## Uncategorized, unvetted, new principles
+### Two principles and a Scope line conflict with the new design
 
-A query shows where its rows come from and how they combine.
+The design lets a supplied part start from a catalog part, and lets one record stand for several rows. These lines say otherwise. Each needs Matt's decision on the wording:
 
-Rows can be listed, generated, or derived. A query should be able to state the rule, not only its expansion.
+- **[Principles](query_design_principles.md), "Let a query bring its own data":** "A supplied part is defined in full, not as a patch on a catalog part."
+  - Proposed: "A supplied part is complete before anything uses it, whether the query states every dimension or starts from a catalog part and states what differs."
+- **[Principles](query_design_principles.md), "Write tables as lists of records":** "Each record is one row, each field holds one value".
+  - Proposed: "Each record is one row, or a rule that gives several by a condition or a range, and each field holds one value or one range".
+- **[DESIGN.md](DESIGN.md), Scope, "No partly specified parts":** every part is "either a catalog item (commercial product or generic stand-in) or defined in full by the query".
+  - Proposed: "or supplied by the query and complete, with every dimension reported in the result".
 
-Everything that can vary gets its range the same way. This may be the deepest gap. Sag, spacers, and saddle position are all adjustments, but each works differently:
+### Three candidate principles (Matt, unvetted)
 
-Spacers come from a built-in 1 mm grid.
-Sags are listed in values.
-One saddle position is a setting, while two would be rows in values.
+The new design follows all three. Adopting them as principles is still Matt's decision.
 
-## The query has no FROM
+- **A query shows where its rows come from and how they combine.** Followed in part: a record shows which parts it applies to, but how parts join each other is fixed and documented, not written in the query.
+- **Rows can be listed, generated, or derived. A query should be able to state the rule, not only its expansion.** Conditions, ranges, and `from` do this.
+- **Everything that can vary gets its range the same way.** Sag, spacers, and saddle position take one form.
 
-**The concern (Matt, 2026-12-17):** the `values` design for supplied rows feels ad hoc and unfamiliar to someone who knows SQL and BigQuery. This is a possible explanation, not a settled one.
+### What *must* means for building
 
-**The likely cause:** the design borrowed SQL's way of writing rows, but not `FROM`, the clause that says how those rows are used. Nothing in a query says how its data is combined.
+Of the 28 [use cases](query_use_cases.md), 23 are *must*, including varying a custom frame's angles, which [DESIGN.md](DESIGN.md) defers. The design reads *must* as "the language has to be able to say it", not "build it in this phase", to stay within the Goal's "simplicity over generality". Matt hasn't confirmed that reading.
 
-- **Naming a table is enough to change the answer.** In SQL, a `WITH` table does nothing until `FROM` or a join names it. Here, a table under `values` takes effect because the engine recognizes its name.
-- **The table's name also picks how it is combined,** and the query doesn't show which way:
-  - `fork`, for defined parts, adds rows to the catalog's forks, as `UNION ALL` does.
-  - `fork_sag` joins to the forks by ID.
-  - `saddle_position`, if it is added, would pair every position with every bike, as `CROSS JOIN` does.
-- **The query can't choose what to join on.** The usual sags are four facts about fork travel, but `fork_sag` joins only on fork ID, so the starting query needs a row for each of ten forks.
-- **A query can't name a table of its own.** Each new kind of table needs a new name and a new joining rule in the engine.
-- **The design doesn't mention the gap.** Its [pipeline](QUERY_CLAUSES_DESIGN.md#overview) starts from a finished table, `Setups`, and never says how `values` changes it. That conflicts with the [principle](query_design_principles.md) that every clause corresponds to a named relational operation, with each departure from SQL stated and justified.
+## Settled
 
-For comparison, this is roughly what the starting query means in SQL, leaving rigid forks aside. Every source of rows is visible, and so is the way it is combined:
+### Rows a query supplies (2026-12-17)
 
-```sql
-FROM frames
-JOIN forks ON <compatible>
-JOIN UNNEST([STRUCT(100 AS travel_mm, 15 AS sag_pct),
-             (110, 15), (120, 20), (130, 25)]) USING (travel_mm)
-CROSS JOIN UNNEST(GENERATE_ARRAY(0, 30)) AS spacers_mm
-```
+**The concern (Matt):** [pass 13](query-clauses-review/pass-13-supplied-rows.md)'s conclusion, a `values` section of supplied tables, appeared sound but felt janky, ad hoc, and unfamiliar to someone who knows SQL and BigQuery.
 
-**A second possible cause:** rows under `values` can only be typed out. SQL's `WITH` tables are mostly used to derive rows with a `SELECT`, and ranges can be generated.
+**The answer:** the design itself was wrong, not only the way it was explained. `values` could only list rows, and five *must* cases need rows stated by a rule, made from a catalog part, or fitted to several targets. Parts, adjustments, and targets replace it. [Pass 14](query-clauses-review/pass-14-supplied-rows-reassessed.md) has the evidence, and the [design](QUERY_CLAUSES_DESIGN.md#rows-the-query-supplies) has the rule.
 
-**A way to tell the two apart:** imagine `values` described as table arguments to a function, `Setups(fork_sag => ...)`, which is its closest match in BigQuery.
+The questions that were open here:
 
-- If that removes the discomfort, the comparison to `WITH` was the problem, and explaining `values` differently may be enough.
-- If it doesn't, the design itself needs another look.
-
-**Questions to settle:**
-
-- Should a query state how its supplied rows are combined, or is a fixed, documented rule for each table enough?
-- If it should, how much does it state? Choosing the column to join on is a small step. A full `FROM`, in which a query also joins the catalog's parts, is a large one, and would strain the Goal's "simplicity over generality" in [DESIGN.md](DESIGN.md).
-- Which [use cases](query_use_cases.md) need it? The usual sag for each class of fork, sag across a range, and several saddle positions test it most directly.
+- **Should a query state how its supplied rows are combined?** Yes, where the answer varies: an adjustment says which parts it applies to, by any of their columns. No, where it doesn't: which fork a frame takes is the same for every query.
+- **Does a query need a `FROM`?** No. No use case changes how parts join each other. The design now shows, in SQL, how the table of setups is built from what the query supplies.
+- **Can a query name a table of its own?** No. Each kind of adjustment is a fixed key with a documented rule. No use case needs more.

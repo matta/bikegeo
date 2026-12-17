@@ -1,5 +1,7 @@
 # Query Clauses Review: Handoff
 
+**Read the last two sections first.** They hold the current state. The rest is a dated record of how the design got there, and later sections change some earlier decisions.
+
 This note carries one session's context into the next. It covers what the seven-pass review of `docs/QUERY_CLAUSES_DESIGN.md` produced, the correction Matt made to how the reviewers read the design, and what is left to do. It points at the reports rather than restating them.
 
 ## Where things stand
@@ -147,13 +149,23 @@ One pass over `docs/QUERY_CLAUSES_DESIGN.md` folded in the synthesis's section A
 - **Coverage's ties are unspecified, and slice 8 shuffles them (Matt, done in the design).** Coverage never goes through the query engine: it shares only the list of framesets and, from slice 8, the filter syntax. The shuffle runs outside its expensive work, about 0.05 ms against 0.25 s or more, and can be removed later without changing the specification. Coverage gains no order keys.
 - **Markdown only for now (Matt, 2026-12-15):** no code, including slice 0, until Matt says to start.
 
-## Unresolved, in the order to take them
+## After passes 13 and 14, 2026-12-17
 
-The single list of what is still open. Each item points at where its detail lives. All 14 of the synthesis's Open Questions are answered. The editing pass above is done. **Next: more Markdown work with Matt. Slice 0 waits until Matt says to start.**
+- **Pass 13 chose a `values` section of literal rows for what a query supplies,** with `values.fork_sag` first, and Matt adopted it on 2026-12-16.
+- **Pass 14 replaced it the next day, before any code used it.** Matt had since written down the [design principles](../query_design_principles.md) and [use cases](../query_use_cases.md), and five *must* cases failed. A query now supplies parts, adjustments, and targets, where a record can apply by a condition and give a range. [Pass 14](pass-14-supplied-rows-reassessed.md) has each case written out.
+- **Decisions above that this changes:**
+  - "Stated adjustments are settings": they are rows.
+  - "Complete definitions only" and "no overrides, no base part": a part may be based on a catalog part with `from`. It is still complete before anything uses it.
+- **Lesson for the next prompt:** quote the use case in Matt's words. Pass 13's prompt turned "one sag for each class of fork" into "one sag for each fork", and the answer followed the prompt.
 
-- **The design's own Open Questions** (detail: `docs/QUERY_CLAUSES_DESIGN.md`, Open Questions): names, settled slice by slice, and the key that supplies sag.
+## Unresolved
+
+Slices 1 and 2 are done, and slice 3 is under way. The design's "Order of work" tracks them.
+
+- **What is open in the design:** its [Open Questions](../QUERY_CLAUSES_DESIGN.md#open-questions), the single list. The names for stating sag and the rule for overlapping sag records block the next step of slice 3.
+- **What the principles and other rules must change to match:** [query_open_issues.md](../query_open_issues.md).
 - **Loose ends from passes 9 and 10 that the design doesn't settle** (detail: `pass-9-defined-parts.md` finding 9, `pass-10-defined-parts-cost.md` sections 1, 2, 4, and Nits):
-  - **Sag is modelled inconsistently.** A linkage seatpost's sag is a catalog property, a fork's is a query setting, and Matt's fork sag is measured in millimeters but converted to a percent of a travel class because the constructor wants one (`internal/measurements/fenrir.go:121-122`). Pass 10 recommends not changing the units now.
-  - **Naming:** `parts.SuspensionFork` and `parts.BasisFork` are both forks as installed, and their names hide that. The design schedules the naming conversation in slice 1.
+  - **Sag is modelled inconsistently.** A linkage seatpost's sag is a catalog property, a fork's is supplied by the query, and Matt's fork sag is measured in millimeters but converted to a percent of a travel class because the constructor wants one (`internal/measurements/fenrir.go:121-122`). Pass 10 recommends not changing the units now.
+  - **Naming:** `parts.SuspensionFork` and `parts.BasisFork` are both forks as installed, and their names hide that. The design schedules the naming conversation in slice 3.
   - **The simplest alternative pass 10 rejected,** for the record: drop typed-in fork length and cup stack altogether, since Matt's measured fork length is already in the catalog and his measured cup differs from the typical one by 0.25 mm. Rejected because the bike as measured is the tool's reference build.
 
