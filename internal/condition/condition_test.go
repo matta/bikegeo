@@ -2,6 +2,8 @@ package condition_test
 
 import (
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -283,23 +285,54 @@ func TestColumnPanics(t *testing.T) {
 		}
 	}
 	named("a", "b", "A", "a.b", "_a1")() // none of these may panic
-	for name, build := range map[string]func(){
-		"repeated name":         named("a", "b", "a"),
-		"keyword":               named("between"),
-		"keyword in capitals":   named("Null"),
-		"name with a space":     named("a b"),
-		"name with a hyphen":    named("a-b"),
-		"name like a number":    named("1a"),
-		"column without a name": func() { condition.NewColumns(condition.Column[box]{}) },
-		"no quantity":           func() { condition.NewNumberColumn("a", "", width) },
+	const unnameable = "can't refer to a column"
+	for name, tc := range map[string]struct {
+		build   func()
+		message string
+	}{
+		"repeated name":        {named("a", "b", "a"), "two columns are named"},
+		"keyword":              {named("between"), unnameable},
+		"keyword in capitals":  {named("Null"), unnameable},
+		"name with a space":    {named("a b"), unnameable},
+		"name with a hyphen":   {named("a-b"), unnameable},
+		"name like a number":   {named("1a"), unnameable},
+		"not from constructor": {func() { condition.NewColumns(condition.Column[box]{}) }, "column constructor"},
+		"no name":              {named(""), "needs a name"},
+		"no quantity":          {func() { condition.NewNumberColumn("a", "", width) }, "needs a quantity"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			defer func() {
-				if recover() == nil {
-					t.Error("did not panic")
+				if got := fmt.Sprint(recover()); !strings.Contains(got, tc.message) {
+					t.Errorf("panic = %q, want one containing %q", got, tc.message)
 				}
 			}()
-			build()
+			tc.build()
 		})
+	}
+}
+
+// TestClauseColumnReadsTheSameValue checks that ordering by a column goes by the
+// value its conditions test.
+func TestClauseColumnReadsTheSameValue(t *testing.T) {
+	column := condition.NewNumberColumn("width", "length", width)
+	if got := column.ClauseColumn().Name(); got != column.Name() {
+		t.Errorf("ClauseColumn().Name() = %q, want %q", got, column.Name())
+	}
+	selection, err := clause.NewTable(func(a, b *box) int { return 0 }).Select(clause.Query[box]{
+		Order: []clause.OrderKey[box]{{Column: column.ClauseColumn(), Direction: clause.Descending}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, size := range []float64{1, 3, 2} {
+		selection.Add(&box{width: clause.Present(size)})
+	}
+	var got []float64
+	for _, row := range selection.Finish() {
+		size, _ := row.width.Get()
+		got = append(got, size)
+	}
+	if want := []float64{3, 2, 1}; !slices.Equal(got, want) {
+		t.Errorf("widths, largest first = %v, want %v", got, want)
 	}
 }

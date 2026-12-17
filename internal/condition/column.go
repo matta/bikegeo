@@ -12,11 +12,14 @@ import (
 	"github.com/matta/bikegeo/internal/clause"
 )
 
-// Column is a column a condition can name. It embeds the clause.Column that
+// Column is a column a condition can name. It also holds the clause.Column that
 // orders and groups rows by the same value, so one list of columns serves every
 // clause. Build one with NewNumberColumn, NewTextColumn, or NewYesNoColumn.
 type Column[Row any] struct {
-	clause.Column[Row]
+	// ordering is unexported so that only a constructor can set it, from the
+	// same function as read. Otherwise a query could filter on one value and
+	// order by another.
+	ordering clause.Column[Row]
 	read     reader[Row]
 	quantity Quantity
 	allowed  []string
@@ -33,6 +36,10 @@ type reader[Row any] struct {
 	number func(*Row) clause.Optional[float64]
 	text   func(*Row) clause.Optional[string]
 	yesNo  func(*Row) clause.Optional[bool]
+}
+
+func (r reader[Row]) valid() bool {
+	return r.number != nil || r.text != nil || r.yesNo != nil
 }
 
 func (r reader[Row]) missing(row *Row) bool {
@@ -67,7 +74,7 @@ func NewNumberColumn[Row any](name string, quantity Quantity, read func(*Row) cl
 		panic(fmt.Sprintf("condition: number column %q needs a quantity", name))
 	}
 	return Column[Row]{
-		Column:   clause.NewNumberColumn(name, read),
+		ordering: clause.NewNumberColumn(name, read),
 		read:     reader[Row]{number: read},
 		quantity: quantity,
 	}
@@ -78,9 +85,9 @@ func NewNumberColumn[Row any](name string, quantity Quantity, read func(*Row) cl
 // is possible. read returns a row's value, or Missing.
 func NewTextColumn[Row any](name string, allowed []string, read func(*Row) clause.Optional[string]) Column[Row] {
 	return Column[Row]{
-		Column:  clause.NewTextColumn(name, read),
-		read:    reader[Row]{text: read},
-		allowed: slices.Clone(allowed),
+		ordering: clause.NewTextColumn(name, read),
+		read:     reader[Row]{text: read},
+		allowed:  slices.Clone(allowed),
 	}
 }
 
@@ -88,23 +95,33 @@ func NewTextColumn[Row any](name string, allowed []string, read func(*Row) claus
 // itself. read returns a row's value, or Missing.
 func NewYesNoColumn[Row any](name string, read func(*Row) clause.Optional[bool]) Column[Row] {
 	return Column[Row]{
-		Column: clause.NewYesNoColumn(name, read),
-		read:   reader[Row]{yesNo: read},
+		ordering: clause.NewYesNoColumn(name, read),
+		read:     reader[Row]{yesNo: read},
 	}
 }
+
+// Name returns the name a condition refers to the column by.
+func (c Column[Row]) Name() string { return c.ordering.Name() }
+
+// ClauseColumn returns the column that orders and groups rows by the value a
+// condition tests.
+func (c Column[Row]) ClauseColumn() clause.Column[Row] { return c.ordering }
 
 // Columns are all the columns a condition may name. Build one with NewColumns.
 type Columns[Row any] struct {
 	columns []Column[Row]
 }
 
-// NewColumns returns the given columns as one list. It panics on a name that is
-// repeated, or that a condition could not refer to: a keyword in any case, or a
-// name that is not letters, digits, underscores, and dots starting with a letter
-// or underscore.
+// NewColumns returns the given columns as one list. It panics on a column that no
+// constructor built, and on a name that is repeated or that a condition could not
+// refer to: a keyword in any case, or a name that is not letters, digits,
+// underscores, and dots starting with a letter or underscore.
 func NewColumns[Row any](columns ...Column[Row]) Columns[Row] {
 	var list Columns[Row]
-	for _, column := range columns {
+	for i, column := range columns {
+		if !column.read.valid() {
+			panic(fmt.Sprintf("condition: column %d must come from a column constructor", i))
+		}
 		name := column.Name()
 		if word := scan(name, 0); word.kind != wordToken || word.source != name {
 			panic(fmt.Sprintf("condition: a condition can't refer to a column named %q", name))
