@@ -127,6 +127,11 @@ Both are small wording fixes found while adding the `order` key, and can land wh
 - **HandGrip tooltip:** the diagram's tooltip prints the grip miss ratio as `R = 0.01` (`gripTooltip` in `internal/diagram`), the obscure name that `grip_miss_ratio` replaced. Proposed: "miss ratio 0.01".
 - **`limit` help:** `bikegeo compare --help` says "RowsPerFrame defaults to 1 and Rows to 0", which are Go names. It should use the query's `rows_per_frame` and `rows`.
 
+### From phase 6a slice 2 (deleting bike's list)
+
+- **`ResolvedBike.Completed`:** it looks like a leftover of the deleted pages. Its comment says a form shows its values as placeholders, and outside the resolver only a test reads it. Slice 7 rewrites the defaults it records, so it could go then or sooner.
+- **Coverage's placeholder cockpit:** the stem and spacers in `bike_query` are the starting bike query's. Only a code comment and the design say so, because `bikegeo coverage --help` doesn't describe output fields.
+
 ### From phase 5 (fit targets)
 
 - **Unnamed pitch error in `compare` and `coverage` (low):** a saddle-top pitch parallel to a frame's seat axis returns the typed `InputSaddleRailPitch` error with no field path. `/bike` names `settings.saddle_top_pitch_deg`. Which frames reject a pitch depends on each seat angle, so it is unsettled whether these commands should name that path or report the frame.
