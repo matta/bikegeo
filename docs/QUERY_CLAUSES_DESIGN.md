@@ -131,9 +131,9 @@ This section describes code, not the meaning of a query.
 
 - **Enumerating setups and computing figures:** the physical core. Coverage and the pipeline share one expansion of frames, sizes, and forks.
 - **Classifying an outcome:** `internal/fit`, as today.
-- **The clauses are general and know nothing about bikes.** Two packages hold them, and neither imports another package of this module, which a layering test enforces; the brute-force reference beside them imports only `internal/clause`:
+- **The clauses are general and know nothing about bikes.** Two packages hold them, with a brute-force reference beside them. They import nothing from this module except `internal/clause`, which a layering test enforces:
   - **Order, grouping, limits, and tie handling:** `internal/clause`, which works on any row type. The caller describes the rows' columns and fixed first key.
-  - **Parsing and evaluating conditions:** a second package, which is given the columns.
+  - **Parsing and evaluating conditions:** `internal/condition`, which is given the columns. It imports `internal/clause`, because a condition's columns are the ones rows are ordered and grouped by.
   - **The brute-force reference:** `internal/clausetest`, which answers a query on a whole table literally for the tests of both. It uses `internal/clause` only to name sort directions and build the engine's query.
 
   This keeps the hardest logic, dropping rows early without changing the answer, testable on tiny hand-built rows with no geometry. Those tests are the packages' second user beside setups. When a clause seems to need a bike fact, the fact belongs in a column, or in an argument the caller supplies.
@@ -385,17 +385,19 @@ Each slice that touches the engine runs a benchmark per target and reports the t
      - **(DONE)** hold the stem option directly on `compare.Setup` so stem fields are not stated twice;
      - **(DONE)** compute setup figures, both-direction adjustment rooms, and estimated seatpost insertion assumptions once at the level each varies;
      - **(DONE)** register the 30 setup figure columns with parse-time availability checks, emit `bb_height_mm`, `grip_miss_distance_mm`, and `room` in JSON readouts, and enforce reported-number column coverage;
+     - **(DONE)** `internal/condition`: columns, the parser, missing values, and errors, for comparisons with a number or text, `and`, `or`, `not`, parentheses, `is null`, and a yes-or-no column alone. Nothing calls it yet, so `make deadcode` lists it until `/compare` filters;
+     - the rest of the syntax in `internal/condition`: `in`, `between`, and one column against another, with errors for different quantities, upside-down ranges, and values outside a column's allowed list, and near matches for misspelled names. Until then a column's quantity and allowed list are stored but not checked;
+     - move the setup columns in `internal/query` onto `condition.Column`, giving each number its quantity, and add the columns a filter needs, such as `status`;
      - split coverage's starting file from compare's and move `cmd/narrowing` and `internal/querytest` onto it;
-     - extend `clause.Column` so one column list serves filters alongside order and grouping;
-     - add the filter condition parser, evaluator, errors, missing-value rule, and CLI help;
-     - switch `/compare` to `fork.model` / configuration naming with per-entry sags, wire the filter over every figure and varying slot, and add the row cap;
+     - switch `/compare` to `fork.model` and configuration naming with per-entry sags;
+     - wire the filter into `/compare`, with the early check on known part facts, CLI help, and the row cap;
      - add filters and a two-sag fork to the brute-force tests in `internal/clausetest` and `internal/query`;
      - run the CLI help check with fresh agents, settle fork type names (`parts.SuspensionFork` / `parts.BasisFork`), and run `review-architecture`.
    - **Figures.** The full figure list with the both-direction room figures, the test that every reported number is a column or a stated exception, and the parse-time error for a figure the query can't have.
    - **The filter,** over every figure and the columns of the slots that vary today: the parser, its errors and CLI help, missing values, and the rule for which forks need a sag. `/compare` names forks by `fork.model` and configuration, and takes several sags per fork; until slice 4, its fixed grouping treats each sag as its own group. Coverage keeps today's sag key and fork IDs until slice 8, so it gets its own starting file here instead of copying `/compare`'s, and `cmd/narrowing` and `internal/querytest`, which read `/compare`'s sags, move to it.
    - **The brute-force test** gains filters, the worked example's filter step among them, and a fork at two sags.
    - **Before adding figures, settle how `compare.Setup` holds its parts.** It states the stem twice: as exported ID, length, and angle fields, and as the unexported option `Place` mounts. Repeating that for every slot in slice 6 would add many pairs that must agree.
-   - **One column list for the filter too.** A `clause.Column` can order and group rows but can't give a condition its value. Extend it rather than start a second list of columns.
+   - **One column list for the filter too.** A `clause.Column` can order and group rows but can't give a condition its value. `condition.Column` wraps it with the value, the quantity, and the allowed values, which ordering and grouping would ignore, so one list still serves every clause.
    - **Fork type names.** Discuss renaming `parts.SuspensionFork` and `parts.BasisFork` with Matt once this slice has settled how queries name forks. Both are forks as installed: a `SuspensionFork` is a fork at one rider's sag, not a product.
    - **The row cap,** since several sags can pass 1,000 rows.
    - **Help check.** Fresh agents write queries from the real CLI help. Its purpose is to find wording to fix, not to reopen the syntax. The failure to watch for is a query that runs and returns the wrong rows.
@@ -438,7 +440,7 @@ Each slice that touches the engine runs a benchmark per target and reports the t
 - one column list, shared by every clause;
 - one definition of HandGrip, shared by the engine and the oracle;
 - no slot special-cased in the clause model;
-- `internal/clause`, `internal/clausetest`, and the conditions package still know nothing about bikes: no imports from this module but each other, and no part, figure, outcome, or unit named in their code.
+- `internal/clause`, `internal/clausetest`, and `internal/condition` still know nothing about bikes: no imports from this module but each other, and no part, figure, outcome, or unit named in their code.
 
 ## Alternatives Considered
 
