@@ -3,7 +3,10 @@
 
 package condition
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // Problem is the kind of mistake Parse found.
 type Problem string
@@ -31,6 +34,16 @@ const (
 	ComparedYesNo Problem = "compared_yes_no"
 	// MismatchedTypes is a number compared with text.
 	MismatchedTypes Problem = "mismatched_types"
+	// MismatchedQuantities is a number column compared with one that measures
+	// something else.
+	MismatchedQuantities Problem = "mismatched_quantities"
+	// UnknownValue is text that the column it is compared with can never equal.
+	UnknownValue Problem = "unknown_value"
+	// EmptyList is "in" with nothing between its parentheses.
+	EmptyList Problem = "empty_list"
+	// UpsideDownRange is "between" with the larger number first, where SQL would
+	// match nothing.
+	UpsideDownRange Problem = "upside_down_range"
 )
 
 // Error is the first mistake in a condition.
@@ -38,8 +51,11 @@ type Error struct {
 	Problem Problem
 	// Offset is where the mistake starts, in bytes from the start of the text.
 	// It is the length of the text when the condition ends too soon.
-	Offset  int
-	message string
+	Offset int
+	// Suggestion is the column name or allowed value closest to the unknown one,
+	// without quotes. It is empty when none is close and for any other problem.
+	Suggestion string
+	message    string
 }
 
 func (e *Error) Error() string {
@@ -48,4 +64,41 @@ func (e *Error) Error() string {
 
 func newError(problem Problem, offset int, format string, arguments ...any) *Error {
 	return &Error{Problem: problem, Offset: offset, message: fmt.Sprintf(format, arguments...)}
+}
+
+func unknownColumn(name token, columns []string) error {
+	hint := "; if"
+	suggestion := nearest(name.source, columns)
+	if suggestion != "" {
+		hint = "; did you mean " + suggestion + "? If"
+	}
+	err := newError(UnknownColumn, name.offset,
+		"no column is named %s%s it is text, put it in single quotes", name.source, hint)
+	err.Suggestion = suggestion
+	return err
+}
+
+// maxListedValues is the longest list of allowed values worth printing whole.
+const maxListedValues = 10
+
+func unknownValue(column string, offset int, text string, allowed []string) error {
+	hint := ""
+	suggestion := nearest(text, allowed)
+	if suggestion != "" {
+		hint = "; did you mean " + quote(suggestion) + "?"
+	} else if len(allowed) <= maxListedValues {
+		quoted := make([]string, len(allowed))
+		for i, value := range allowed {
+			quoted[i] = quote(value)
+		}
+		hint = "; its values are " + strings.Join(quoted, ", ")
+	}
+	err := newError(UnknownValue, offset, "%s is never %s%s", column, quote(text), hint)
+	err.Suggestion = suggestion
+	return err
+}
+
+// quote writes text as a condition would.
+func quote(text string) string {
+	return "'" + strings.ReplaceAll(text, "'", "''") + "'"
 }

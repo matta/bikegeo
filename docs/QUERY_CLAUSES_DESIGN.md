@@ -386,8 +386,8 @@ Each slice that touches the engine runs a benchmark per target and reports the t
      - **(DONE)** compute setup figures, both-direction adjustment rooms, and estimated seatpost insertion assumptions once at the level each varies;
      - **(DONE)** register the 30 setup figure columns with parse-time availability checks, emit `bb_height_mm`, `grip_miss_distance_mm`, and `room` in JSON readouts, and enforce reported-number column coverage;
      - **(DONE)** `internal/condition`: columns, the parser, missing values, and errors, for comparisons with a number or text, `and`, `or`, `not`, parentheses, `is null`, and a yes-or-no column alone. Nothing calls it yet, so `make deadcode` lists it until `/compare` filters;
-     - the rest of the syntax in `internal/condition`: `in`, `between`, and one column against another, with errors for different quantities, upside-down ranges, and values outside a column's allowed list, and near matches for misspelled names. Until then a column's quantity and allowed list are stored but not checked;
-     - move the setup columns in `internal/query` onto `condition.Column`, giving each number its quantity, and add the columns a filter needs, such as `status`;
+     - **(DONE)** the rest of the syntax in `internal/condition`: `in`, `between`, and one column against another, with errors for different quantities, upside-down ranges, and values outside a column's allowed list, and near matches for misspelled names;
+     - move the setup columns in `internal/query` onto `condition.Column`, giving each number its quantity, and add the columns a filter needs, such as `status`. Tune near matches on the real names: one without its unit, such as `trail` for `trail_mm`, gets no suggestion, and `rail_room_rear_mm` suggests `rail_room_forward_mm`;
      - split coverage's starting file from compare's and move `cmd/narrowing` and `internal/querytest` onto it;
      - switch `/compare` to `fork.model` and configuration naming with per-entry sags;
      - wire the filter into `/compare`, with the early check on known part facts, CLI help, and the row cap;

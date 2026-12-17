@@ -16,6 +16,8 @@
 //     condition, but a false side settles "and" and a true side settles "or"
 //     whatever the other side is. A row is kept only when the whole condition
 //     is true. "is null" and "is not null" are always true or false.
+//   - "x in (a, b)" is "x = a or x = b", and "x between a and b" is
+//     "x >= a and x <= b", missing values included.
 //
 // Some conditions SQL accepts are errors here, because they would run and
 // quietly match the wrong rows: comparing with null is the main one.
@@ -138,6 +140,10 @@ func compare[Value cmp.Ordered](left, right clause.Optional[Value], operator ope
 // operator says whether a comparison holds when its left side is less than,
 // equal to, or greater than its right side.
 type operator struct{ less, equal, greater bool }
+
+// testsEquality is whether the operator is = or <>, for which text that a column
+// never has is a mistake.
+func (o operator) testsEquality() bool { return o.less == o.greater }
 
 var operators = map[string]operator{
 	"=":  {equal: true},

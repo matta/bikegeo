@@ -22,8 +22,9 @@ type Column[Row any] struct {
 	allowed  []string
 }
 
-// Quantity is a label for what a number measures, such as "length". Two kinds of
-// angle that should never be compared need different quantities.
+// Quantity is a label for what a number measures, such as "length". Two number
+// columns compare only when their quantities are equal, so two kinds of angle
+// that should never be compared need different ones.
 type Quantity string
 
 // reader reads one type of value from a row. Only the field for that type is
@@ -73,8 +74,8 @@ func NewNumberColumn[Row any](name string, quantity Quantity, read func(*Row) cl
 }
 
 // NewTextColumn returns a column of text. allowed lists every value the column
-// can have, and is empty when any text is possible. read returns a row's value,
-// or Missing.
+// can have, so that a test for any other is an error, and is empty when any text
+// is possible. read returns a row's value, or Missing.
 func NewTextColumn[Row any](name string, allowed []string, read func(*Row) clause.Optional[string]) Column[Row] {
 	return Column[Row]{
 		Column:  clause.NewTextColumn(name, read),
@@ -123,6 +124,14 @@ func (c Columns[Row]) find(name string) (Column[Row], bool) {
 		}
 	}
 	return Column[Row]{}, false
+}
+
+func (c Columns[Row]) names() []string {
+	names := make([]string, len(c.columns))
+	for i, column := range c.columns {
+		names[i] = column.Name()
+	}
+	return names
 }
 
 // keywords are the words, in lower case, that can't name a column. They include

@@ -124,8 +124,7 @@ func (p *parser[Row]) test() (node[Row], error) {
 		return &isYes[Row]{*left.column}, nil
 	}
 	if listOrRange {
-		return nil, newError(Unsupported, p.next.offset,
-			`"in" and "between" aren't supported; join comparisons with "or" or "and" instead`)
+		return p.listOrRange(left)
 	}
 	if !compares {
 		if p.next.kind == endToken || p.atSymbol(")") || p.atKeyword("and", "or") {
@@ -140,14 +139,91 @@ func (p *parser[Row]) test() (node[Row], error) {
 	if err != nil {
 		return nil, err
 	}
-	compared, err := newComparison(left, operator, right)
+	return newComparison(left, operator, right)
+}
+
+// listOrRange reads the rest of a test of left from "in" or "between", or from
+// "not" before either.
+func (p *parser[Row]) listOrRange(left value[Row]) (node[Row], error) {
+	negated := p.accept("not")
+	read := p.list
+	if p.take().text == "between" {
+		read = p.between
+	}
+	test, err := read(left)
+	if negated {
+		test = &negation[Row]{test}
+	}
+	return test, err
+}
+
+// list reads the entries after "in". The test holds when left equals any one of
+// them.
+func (p *parser[Row]) list(left value[Row]) (node[Row], error) {
+	if !p.atSymbol("(") {
+		return nil, p.unexpected(`"(" after "in"`)
+	}
+	opening := p.take()
+	if p.atSymbol(")") {
+		return nil, newError(EmptyList, opening.offset, `the list after "in" is empty; put at least one value in it`)
+	}
+	var test node[Row]
+	for {
+		entry, err := p.value()
+		if err != nil {
+			return nil, err
+		}
+		equal, err := newComparison(left, operators["="], entry)
+		if err != nil {
+			return nil, err
+		}
+		if test == nil {
+			test = equal
+		} else {
+			test = &either[Row]{test, equal}
+		}
+		if p.atSymbol(")") {
+			p.take()
+			return test, nil
+		}
+		if !p.atSymbol(",") {
+			return nil, p.unexpected(`"," or ")"`)
+		}
+		p.take()
+	}
+}
+
+// between reads the two ends after "between", both of which are in the range.
+func (p *parser[Row]) between(left value[Row]) (node[Row], error) {
+	low, err := p.value()
 	if err != nil {
 		return nil, err
 	}
-	if left.column == nil && right.column == nil {
-		return nil, noColumn(left)
+	aboveLow, err := newComparison(left, operators[">="], low)
+	if err != nil {
+		return nil, err
 	}
-	return compared, nil
+	if !p.accept("and") {
+		return nil, p.unexpected(`"and" between the two ends of the range`)
+	}
+	high, err := p.value()
+	if err != nil {
+		return nil, err
+	}
+	belowHigh, err := newComparison(left, operators["<="], high)
+	if err != nil {
+		return nil, err
+	}
+	if low.column == nil && high.column == nil && low.read.number != nil {
+		lowest, _ := low.read.number(nil).Get()
+		highest, _ := high.read.number(nil).Get()
+		if lowest > highest {
+			return nil, newError(UpsideDownRange, low.offset,
+				`the range from %s to %s is upside down; put the smaller number first, as in "between %s and %s"`,
+				low.source, high.source, high.source, low.source)
+		}
+	}
+	return &both[Row]{aboveLow, belowHigh}, nil
 }
 
 // nullTest reads the rest of a test of left after "is".
@@ -157,7 +233,8 @@ func (p *parser[Row]) nullTest(left value[Row]) (node[Row], error) {
 		return nil, p.unexpected(`"null" or "not null" after "is"`)
 	}
 	if left.column == nil {
-		return nil, noColumn(left)
+		return nil, newError(NoColumn, left.offset,
+			"this tests %s without naming a column, so it is the same for every row", left.source)
 	}
 	test := &isNull[Row]{*left.column}
 	if negated {
@@ -166,18 +243,13 @@ func (p *parser[Row]) nullTest(left value[Row]) (node[Row], error) {
 	return test, nil
 }
 
-func noColumn[Row any](left value[Row]) error {
-	return newError(NoColumn, left.offset,
-		"this tests %s without naming a column, so it is the same for every row", left.source)
-}
-
 func comparedYesNo(offset int, source string) error {
 	return newError(ComparedYesNo, offset,
 		`%s can't be compared; write a yes-or-no column by itself, as in "column" or "not column", or test it with "is null"`, source)
 }
 
-// value is one side of a comparison: a column, or a literal that reads the same
-// for every row.
+// value is one side of a comparison: a column, or a literal. A literal's reader
+// ignores the row, so it may be given nil.
 type value[Row any] struct {
 	read   reader[Row]
 	column *Column[Row] // nil for a literal
@@ -196,11 +268,45 @@ func newComparison[Row any](left value[Row], operator operator, right value[Row]
 		return nil, newError(MismatchedTypes, right.offset, "%s is %s and %s is %s, so they can't be compared",
 			left.source, left.read.typeName(), right.source, right.read.typeName())
 	}
-	if left.column != nil && right.column != nil {
-		return nil, newError(Unsupported, right.offset,
-			"comparing two columns isn't supported; compare %s with a number or text", left.source)
+	switch {
+	case left.column == nil && right.column == nil:
+		return nil, newError(NoColumn, left.offset,
+			"comparing %s with %s names no column, so the answer is the same for every row", left.source, right.source)
+	case left.column != nil && right.column != nil:
+		if left.read.text != nil {
+			return nil, newError(Unsupported, right.offset,
+				"comparing two text columns isn't supported; compare %s with text in single quotes", left.source)
+		}
+		if left.column.quantity != right.column.quantity {
+			return nil, newError(MismatchedQuantities, right.offset,
+				"%s measures %s and %s measures %s, so they can't be compared",
+				left.source, left.column.quantity, right.source, right.column.quantity)
+		}
+	case !operator.testsEquality():
+	case left.column != nil:
+		if err := checkAllowed(left, right); err != nil {
+			return nil, err
+		}
+	default:
+		if err := checkAllowed(right, left); err != nil {
+			return nil, err
+		}
 	}
 	return &comparison[Row]{left: left, right: right, operator: operator}, nil
+}
+
+// checkAllowed rejects a literal that the column it is compared with can never
+// equal.
+func checkAllowed[Row any](column, literal value[Row]) error {
+	allowed := column.column.allowed
+	if len(allowed) == 0 {
+		return nil
+	}
+	text, _ := literal.read.text(nil).Get()
+	if slices.Contains(allowed, text) {
+		return nil
+	}
+	return unknownValue(column.source, literal.offset, text, allowed)
 }
 
 // value reads a column or a literal, and rejects arithmetic on it.
@@ -227,8 +333,7 @@ func (p *parser[Row]) operand() (value[Row], error) {
 		}
 		column, ok := p.columns.find(first.source)
 		if !ok {
-			return value[Row]{}, newError(UnknownColumn, first.offset,
-				"no column is named %s; if it is text, put it in single quotes", first.source)
+			return value[Row]{}, unknownColumn(first, p.columns.names())
 		}
 		return value[Row]{read: column.read, column: &column, offset: first.offset, source: first.source}, nil
 	case textToken:
