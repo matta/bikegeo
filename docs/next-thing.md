@@ -15,7 +15,8 @@ and don't hand the planning to a subagent. Go on only if I've said in this
 conversation that your model is fine for this.
 
 You are the planner. Spend yourself on choosing the piece, settling its design,
-and checking the result. Sonnet or Opus should write most of the code.
+and checking the result. Sonnet, Opus, Hydrogen, or Neon should write most of the
+code.
 
 ## Find the next thing
 
@@ -59,13 +60,17 @@ and checking the result. Sonnet or Opus should write most of the code.
 In a few lines, say what you're taking, where you'll stop, and who should write
 it. Recommend one of these, with the reason, and wait for my reply:
 
-- **A Sonnet subagent** when your brief can settle every design choice, so what
-  remains is careful work with tests that show whether it's right.
-- **An Opus subagent** when the implementer will have to make real judgments
-  about structure, the geometry, or tricky tests.
+- **A Sonnet or Hydrogen subagent** when your brief can settle every design
+  choice, so what remains is careful work with tests that show whether it's
+  right.
+- **An Opus or Neon subagent** when the implementer will have to make real
+  judgments about structure, the geometry, or tricky tests.
 - **You, right away,** when a subagent isn't worth its overhead: the brief would
   be about as long as the change, or you have already read nearly everything
   the change needs.
+
+Within each pair, the Claude and Gemini models are peers, so name the one you
+mean. From Claude Code, run the Gemini ones with the `agy` skill.
 
 Reviews and open design questions stay with a model of your own tier.
 
@@ -75,9 +80,9 @@ Reviews and open design questions stay with a model of your own tier.
   Later commits reuse what it read for the first. Never run two in the same
   working tree at once.
 - Set the subagent's model and effort explicitly, because it may otherwise
-  inherit yours. Use `medium` effort for Sonnet, or `high` when the piece is long
-  or fiddly. Use `medium` for Opus, or `high` when the judgment is the hard part.
-  Name the effort along with the model in your offer.
+  inherit yours. Use `medium` effort for Sonnet or Hydrogen, or `high` when the
+  piece is long or fiddly. Use `medium` for Opus or Neon, or `high` when the
+  judgment is the hard part. Name the effort along with the model in your offer.
 - Plan only as deep as the brief needs. If you catch yourself reading every file
   the change touches, you are doing the implementer's work.
 - In the brief, give the goal, the commits in order, the files and line ranges to
@@ -87,8 +92,8 @@ Reviews and open design questions stay with a model of your own tier.
 - Read the diff yourself before you report. Don't pass on the subagent's account
   of its work unchecked. Send problems back to the same subagent, and fix small
   ones yourself. Commits I haven't seen yet may be amended.
-- If a Sonnet subagent gets stuck, work out whether the brief or the model fell
-  short before you try again with a better brief or with Opus.
+- If a Sonnet or Hydrogen subagent gets stuck, work out whether the brief or the
+  model fell short before you try again with a better brief or with Opus or Neon.
 - If you can't start subagents, give me the brief to paste into a new session.
 
 ## Leave the plan ready for a fresh agent
