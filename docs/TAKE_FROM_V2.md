@@ -120,6 +120,13 @@ Known gaps after phase 5a and findings from the phase 5, 5b and 5c reviews that 
 - **Warnings that flag a row without removing it:** the pages warn about thin rail or insertion room, and no query clause marks a row and keeps it. Decide where the thresholds live when phase 8 rebuilds those warnings.
 - **The seatpost has two roles:** a filter condition on `compare` and a fixed `build.seatpost` on `coverage`. Reconcile them if phase 7 gives one scenario file to both.
 
+### From phase 6a slice 1 (the comparison's order)
+
+Both are small wording fixes found while adding the `order` key, and can land whenever Matt agrees.
+
+- **HandGrip tooltip:** the diagram's tooltip prints the grip miss ratio as `R = 0.01` (`gripTooltip` in `internal/diagram`), the obscure name that `grip_miss_ratio` replaced. Proposed: "miss ratio 0.01".
+- **`limit` help:** `bikegeo compare --help` says "RowsPerFrame defaults to 1 and Rows to 0", which are Go names. It should use the query's `rows_per_frame` and `rows`.
+
 ### From phase 5 (fit targets)
 
 - **Unnamed pitch error in `compare` and `coverage` (low):** a saddle-top pitch parallel to a frame's seat axis returns the typed `InputSaddleRailPitch` error with no field path. `/bike` names `settings.saddle_top_pitch_deg`. Which frames reject a pitch depends on each seat angle, so it is unsettled whether these commands should name that path or report the frame.

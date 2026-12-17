@@ -372,9 +372,11 @@ Each slice that touches the engine runs a benchmark per target and reports the t
      - coverage's parity tests in `internal/compare/reach_test.go` rebuilt on the new enumeration;
      - `builds`, `all_fork_options`, `settings.fork_options`, the chart basis as a fork to fit on, and the limit argument of `Evaluate` deleted, with the tests of the list;
      - `FitFrontBuilds`, `CompareBuilds`, and the rest of the ranking code in `internal/fit` deleted.
+   - **Settle first with Matt:** whether `compare.VisitSetups` and `fit.VisitCockpits` stay callbacks or become range-over-func iterators, since this slice's tests loop over setups directly.
    - **Checks that read the list move first.** The frame-decision cockpit counts come from `compare.VisitSetups` instead, which gave the same stems and spacers in all 13 cases tried, including the 376 on the Krampus XL with a SID 110 at 15% sag. The test of coverage against `bike` in `cmd/bikegeo/coverage_test.go` reads the best row of `bikegeo compare`, with its frames limited as today. Tests of the list itself are deleted.
    - **`Evaluate` loses its limit argument.** A test that needs every cockpit loops over the enumeration, so slice 3's row cap doesn't affect it.
    - **Coverage's parity tests,** whose reference is `FitFrontBuilds` (`internal/compare/reach_test.go`), are rebuilt on the new enumeration.
+   - **`TestParseCompareDefaultAllFrames`** checks the order of `/compare`'s rows with `fit.CompareBuilds`, so it needs another way to check it before that function goes.
    - **"A `/compare` row is the build `/bike` ranks first"** goes with the list. The brute-force test covers the order.
 3. **Figures and the filter,** in two steps.
    - **Figures.** The full figure list with the both-direction room figures, the test that every reported number is a column or a stated exception, and the parse-time error for a figure the query can't have.
