@@ -14,6 +14,8 @@ This document holds the design principles upon which the query language is desig
 
 - **Borrow SQL's semantics, not its engine.** The relational model guides the design without being a dependency. An embedded engine would still leave us to generate the rows, check the query, and explain its errors.
 
+- **Queries must represent naturally across languages.** The schema for queries must be representible as a TypeScript type, an Open API schema, as JSON, and as TOML, in natural idiomatic ways. Use a natural subset of the available functionality.
+
 ### What a query means
 
 - **A query behaves as if the whole table were built.** The table holds every candidate setup, and each clause applies to all of it in a fixed order. This defines the answer, never the work: an engine may skip, combine, or reorder anything, as long as the answer is one the definition allows.
