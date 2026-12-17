@@ -370,8 +370,10 @@ Each slice that touches the engine runs a benchmark per target and reports the t
    - **Expected next commits (provisional):**
      - **(DONE)** the frame-decision cockpit counts and the test of coverage against `bike` read `compare.VisitSetups`, `evaluated.Placement`, and `bikegeo compare` instead of the list;
      - **(DONE)** coverage's parity tests in `internal/compare/reach_test.go` rebuilt on `RearSetup.VisitCockpits`, and `TestParseCompareDefaultAllFrames` moved off `fit.CompareBuilds`;
-     - `builds`, `all_fork_options`, `settings.fork_options`, the chart basis as a fork to fit on, and the limit argument of `Evaluate` deleted, with the tests of the list;
-     - `FitFrontBuilds`, `CompareBuilds`, and the rest of the ranking code in `internal/fit` deleted.
+     - **(DONE)** the chart basis as a fork to fit on deleted. `Frame.BasisAssumptions` and `ResolvedBike.BasisFrameset` stay, unused, for phase 6c's comparison with the published chart;
+     - **(DONE)** `settings.fork_options`, `all_fork_options`, and `fitAcrossForks` deleted, so `bike` evaluates only the fork it names;
+     - `builds` and the limit argument of `Evaluate` deleted, with the tests of the list. Tests that borrow its best cockpit get one from the enumeration;
+     - `FitFrontBuilds`, `CompareBuilds`, and the rest of the ranking code in `internal/fit` deleted, with the fork tag on `fit.Build`, which only tests set now.
    - **Settled with Matt:** `compare.VisitSetups` and `fit.RearSetup.VisitCockpits` stay callbacks.
    - **Checks that read the list move first.** The frame-decision cockpit counts come from `compare.VisitSetups` instead, which gave the same stems and spacers in all 13 cases tried, including the 376 on the Krampus XL with a SID 110 at 15% sag. The test of coverage against `bike` in `cmd/bikegeo/coverage_test.go` reads the best row of `bikegeo compare`, with its frames limited as today. Tests of the list itself are deleted.
    - **`Evaluate` loses its limit argument.** A test that needs every cockpit loops over the enumeration, so slice 3's row cap doesn't affect it.
@@ -403,7 +405,7 @@ Each slice that touches the engine runs a benchmark per target and reports the t
 **What a person or agent sees change, by slice.** Anything else that moves is a surprise and stops the work for Matt's decision.
 
 - **Slice 1:** `/compare` stops printing "of 902 configurations" and "builds evaluated". Its CLI result loses `row_count` and `evaluated`, both at the top and on each row. The figure `grip_r` in the results of `bike` and `compare` is renamed `grip_miss_ratio`. Rows that tie on every order key can change places between runs, and where a limit cuts between tied rows, which of them appear can change.
-- **Slice 2:** `bikegeo bike` loses `builds` (with its count, `evaluated`), `all_fork_options`, and `settings.fork_options`, and no longer takes the chart basis as a fork to fit on.
+- **Slice 2:** `bikegeo bike` loses `builds` (with its count, `evaluated`), `all_fork_options`, and `settings.fork_options`, and no longer takes the chart basis as a fork to fit on. The `bike_query` of each `bikegeo coverage` build loses `settings.fork_options` too.
 - **Slice 3:** `compare` rows name a fork by entry and configuration, report the new figures, and list an estimated insertion limit among `assumed_inputs`. A query gives sags per fork entry, so each Fox 34's two offsets share them.
 - **Slice 4:** a limit of 0 returns no rows on every command.
 - **Slice 6:** each `compare` row names all its parts, and the top-level `post_id` goes.

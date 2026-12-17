@@ -3,7 +3,6 @@ package query_test
 import (
 	"testing"
 
-	"github.com/matta/bikegeo/internal/document"
 	"github.com/matta/bikegeo/internal/query"
 	"github.com/matta/bikegeo/internal/querytest"
 )
@@ -138,79 +137,4 @@ func TestRankedBuildsOmitStaticForkA2c(t *testing.T) {
 			}
 		}
 	}
-}
-
-// TestAllForkOptionsEvaluatesEachForkAtItsOwnSag checks that fork_options=all
-// evaluates each offered fork at the sag set for that fork (15%, 20%, and the
-// rigid 0%), and that changing one fork's sag moves only that fork.
-func TestAllForkOptionsEvaluatesEachForkAtItsOwnSag(t *testing.T) {
-	checkMixedSags := func(t *testing.T, q query.Bike, sid110SagPct float64) {
-		t.Helper()
-		raw := formatQueryJSON(q)
-		b := querytest.MustResolveBike(t, q)
-		r, err := b.Evaluate(50)
-		if err != nil {
-			t.Fatalf("Evaluate(%s): %v", raw, err)
-		}
-		if r.Builds == nil || len(r.Builds.Builds) == 0 {
-			t.Fatalf("Evaluate(%s): no ranked builds", raw)
-		}
-		wantA2cByFork := map[string]struct {
-			sagPct float64
-			a2cMm  float64
-		}{
-			"sid_d1_100":                    {15, 489.5},
-			"sid_d1_110":                    {sid110SagPct, 514.5 - sid110SagPct/100*110},
-			"lithic_carbon_mountain-495x44": {0, 495.0},
-		}
-		seen := make(map[string]bool)
-		allSeen := make(map[string]int)
-		for _, build := range r.Builds.Builds {
-			allSeen[build.ForkID]++
-			want, ok := wantA2cByFork[build.ForkID]
-			if !ok {
-				continue
-			}
-			seen[build.ForkID] = true
-			assertNear(t, build.ForkID+" sag", build.Placement().Settings.SagPct, want.sagPct, 1e-9)
-			assertNear(t, build.ForkID+" A2C", build.Placement().Frameset.EffectiveA2cMm, want.a2cMm, 0.05)
-		}
-		for forkID := range wantA2cByFork {
-			if !seen[forkID] {
-				t.Errorf("%s: fork %q missing from ranked builds (got forks %v)", raw, forkID, allSeen)
-			}
-		}
-	}
-
-	base := fenrirBike("sid_d1_110")
-	base.Build.Seatpost = "setback_25"
-	base.Target.BRP = document.Some(query.TargetPoint{XMm: -189, YMm: 713.1})
-	base.Target.Grip = document.Some(query.TargetPoint{XMm: 453.8, YMm: 748.0})
-	// withSag25 sets that fork's sag to 25%, and allForks ranks every fork.
-	withSag25 := func(q query.Bike) query.Bike {
-		q.Settings.SagPct = map[string]float64{"sid_d1_110": 25}
-		return q
-	}
-	allForks := func(q query.Bike) query.Bike {
-		q.Settings.ForkOptions = query.ForkOptionsAll
-		return q
-	}
-	checkMixedSags(t, allForks(base), 15)
-
-	// sag=sid_d1_110:25 sets that fork's sag in the placement and in both fork
-	// option modes.
-	selectedRes, err := querytest.MustResolveBike(t, withSag25(base)).Evaluate(query.RankedBuildLimit)
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertNear(t, "selected fork sag override", selectedRes.Placement.Settings.SagPct, 25, 1e-9)
-	assertNear(t, "selected fork ranked build sag", selectedRes.Builds.Builds[0].Placement().Settings.SagPct, 25, 1e-9)
-	assertNear(t, "selected fork ranked build A2C", selectedRes.Builds.Builds[0].Placement().Frameset.EffectiveA2cMm, 514.5-0.25*110, 0.05)
-
-	allSagRes, err := querytest.MustResolveBike(t, allForks(withSag25(base))).Evaluate(query.RankedBuildLimit)
-	if err != nil {
-		t.Fatal(err)
-	}
-	assertNear(t, "all-fork placement sag override", allSagRes.Placement.Settings.SagPct, 25, 1e-9)
-	checkMixedSags(t, allForks(withSag25(base)), 25)
 }

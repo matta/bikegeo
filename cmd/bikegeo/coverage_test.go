@@ -357,8 +357,8 @@ func TestRunCoverageBikeQueryRoundTrip(t *testing.T) {
 			t.Errorf("bike_query %s resolved to %s %s %s at %v%% sag, want %s %s %s at %v%% sag",
 				build.BikeQuery, bike.Frame.ID, bike.Size.Name, bike.ForkID, bike.SagPct(), build.FrameID, build.Size, build.ForkID, build.Fork.SagPct)
 		}
-		if bike.Post.ID != "setback_25" || bike.AllForkOptions {
-			t.Errorf("bike_query %s should select setback_25 and only the reported fork", build.BikeQuery)
+		if bike.Post.ID != "setback_25" {
+			t.Errorf("bike_query %s should select setback_25", build.BikeQuery)
 		}
 		if bike.BrpTarget == nil || bike.GripTarget == nil || bike.BrpTarget.X() != -219.000123 || bike.BrpTarget.Y() != 713.1 ||
 			bike.GripTarget.X() != 481 || bike.GripTarget.Y() != 726 {

@@ -203,7 +203,6 @@ func (c ResolvedCompare) BikeForRow(row PlacedSetup) (Bike, error) {
 			SaddleTopPitchDeg: c.Query.Settings.SaddleTopPitchDeg,
 			GripOval:          c.Query.Settings.GripOval,
 			SagPct:            sags,
-			ForkOptions:       ForkOptionsSelected,
 		},
 	}
 	return withSettings(q, row.Build.Placement().Settings)

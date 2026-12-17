@@ -683,9 +683,6 @@ func TestCompareBikeForRowJSONRoundTrip(t *testing.T) {
 			if rigid := tc.row.sagPct == 0; hasSag == rigid {
 				t.Errorf("BikeForRow sag for %s present=%v for a row at %v%% sag", tc.row.fork, hasSag, tc.row.sagPct)
 			}
-			if rowBike.Settings.ForkOptions != query.ForkOptionsSelected {
-				t.Errorf("settings.fork_options = %q, want %q", rowBike.Settings.ForkOptions, query.ForkOptionsSelected)
-			}
 			if rowBike.Build.Stem != row.Build.StemID() {
 				t.Errorf("row query stem = %q, want the stem ID %q", rowBike.Build.Stem, row.Build.StemID())
 			}

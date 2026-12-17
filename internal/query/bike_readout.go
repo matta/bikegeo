@@ -172,29 +172,27 @@ func (r BikeResult) MarshalJSON() ([]byte, error) {
 		return nil, err
 	}
 	return json.Marshal(struct {
-		FrameID        string                `json:"frame_id"`
-		Size           string                `json:"size"`
-		ForkID         string                `json:"fork_id"`
-		PostID         string                `json:"post_id"`
-		StemID         string                `json:"stem_id"`
-		AssumedInputs  []datafile.Assumption `json:"assumed_inputs,omitempty"`
-		AllForkOptions bool                  `json:"all_fork_options"`
-		Placement      placementJSON         `json:"placement"`
-		Fit            *BikeFit              `json:"fit,omitempty"`
-		SaddleFit      *SaddleFit            `json:"saddle_fit,omitempty"`
-		Builds         *BikeBuildRanking     `json:"builds,omitempty"`
+		FrameID       string                `json:"frame_id"`
+		Size          string                `json:"size"`
+		ForkID        string                `json:"fork_id"`
+		PostID        string                `json:"post_id"`
+		StemID        string                `json:"stem_id"`
+		AssumedInputs []datafile.Assumption `json:"assumed_inputs,omitempty"`
+		Placement     placementJSON         `json:"placement"`
+		Fit           *BikeFit              `json:"fit,omitempty"`
+		SaddleFit     *SaddleFit            `json:"saddle_fit,omitempty"`
+		Builds        *BikeBuildRanking     `json:"builds,omitempty"`
 	}{
-		FrameID:        r.FrameID,
-		Size:           r.Size,
-		ForkID:         r.ForkID,
-		PostID:         r.PostID,
-		StemID:         r.StemID,
-		AssumedInputs:  r.AssumedInputs,
-		AllForkOptions: r.AllForkOptions,
-		Placement:      placement,
-		Fit:            r.Fit,
-		SaddleFit:      r.SaddleFit,
-		Builds:         r.Builds,
+		FrameID:       r.FrameID,
+		Size:          r.Size,
+		ForkID:        r.ForkID,
+		PostID:        r.PostID,
+		StemID:        r.StemID,
+		AssumedInputs: r.AssumedInputs,
+		Placement:     placement,
+		Fit:           r.Fit,
+		SaddleFit:     r.SaddleFit,
+		Builds:        r.Builds,
 	})
 }
 

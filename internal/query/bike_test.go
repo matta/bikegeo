@@ -91,9 +91,6 @@ func TestStartBikeResolves(t *testing.T) {
 		b.GripTarget == nil || *b.GripTarget != dynPt(453.8, 743.0) {
 		t.Errorf("targets = %v / %v", b.BrpTarget, b.GripTarget)
 	}
-	if b.AllForkOptions {
-		t.Error("starting query ranks every fork, want the selected one")
-	}
 	// The starting query enters no adjustment, so each one resolves from the
 	// part choices.
 	if _, set := b.Query.Build.PostInsertMm.Get(); set {
@@ -291,7 +288,6 @@ func TestBikeRejectionsNameTheirPath(t *testing.T) {
 		{"hands without a grip target", bikeWith(func(q *query.Bike) { q.Target.Grip = document.Optional[query.TargetPoint]{} }), "target.hands", "needs a grip target"},
 		{"coupled hands without a BRP target", bikeWith(func(q *query.Bike) { q.Target.BRP = document.Optional[query.TargetPoint]{} }), "target.brp", "coupled hands need a BRP target"},
 		{"unknown hands", bikeWith(func(q *query.Bike) { q.Target.Hands = document.Some("sticky") }), "target.hands", `want "coupled" or "fixed"`},
-		{"unknown fork options", bikeWith(func(q *query.Bike) { q.Settings.ForkOptions = "some" }), "settings.fork_options", "want"},
 		{"sag for a rigid fork", bikeWith(withSag("lithic_carbon_mountain-495x44", 20)), "settings.sag_pct.lithic_carbon_mountain-495x44", "rigid"},
 		{"sag for an unknown fork", bikeWith(withSag("nope", 20)), "settings.sag_pct.nope", "no catalog suspension fork"},
 		{"sag out of range", bikeWith(withSag("sid_d1_110", 120)), "settings.sag_pct.sid_d1_110", "[0, 100]"},
@@ -331,8 +327,8 @@ func TestBikeDecodeRejectionsNameTheirPath(t *testing.T) {
 		{"missing stem", func(m map[string]any) { deletePath(m, "build.stem") }, "build.stem", "required"},
 		{"missing spacers", func(m map[string]any) { deletePath(m, "build.spacers_mm") }, "build.spacers_mm", "required"},
 		{"missing grip oval setting", func(m map[string]any) { deletePath(m, "settings.grip_oval.semi_minor_mm") }, "settings.grip_oval.semi_minor_mm", "required"},
-		{"missing fork options setting", func(m map[string]any) { deletePath(m, "settings.fork_options") }, "settings.fork_options", "required"},
 		{"unknown key", func(m map[string]any) { setPath(m, "build.bar", "persuader") }, "build.bar", "unknown key"},
+		{"fork options", func(m map[string]any) { setPath(m, "settings.fork_options", "all") }, "settings.fork_options", "unknown key"},
 		{"removed key", func(m map[string]any) { setPath(m, "fork_a2c", 495.0) }, "fork_a2c", "unknown key"},
 		{"type mismatch", func(m map[string]any) { setPath(m, "build.spacers_mm", "x") }, "build.spacers_mm", "want a number"},
 		{"optional type mismatch", func(m map[string]any) { setPath(m, "build.post_insert_mm", "abc") }, "build.post_insert_mm", "want a number"},
@@ -446,7 +442,6 @@ func TestBikeEvaluate(t *testing.T) {
 	if fit.CompareBuilds(top.Build, r.Builds.Builds[1].Build) > 0 {
 		t.Errorf("builds out of rank order: %+v before %+v", top.Build, r.Builds.Builds[1].Build)
 	}
-	selectedTop := top
 
 	r = eval(bikeWith(func(q *query.Bike) {
 		q.Build.SpacersMm = 13
@@ -504,15 +499,6 @@ func TestBikeEvaluate(t *testing.T) {
 		t.Errorf("krampus reached build BRPAngleMiss() ok = true, want false")
 	}
 
-	singleFork := eval(query.StartBike()).Builds.Evaluated
-	r = eval(bikeWith(func(q *query.Bike) { q.Settings.ForkOptions = "all" }))
-	if allForks := r.Builds.Evaluated; allForks <= singleFork {
-		t.Errorf("all forks evaluated = %d, want more than the single fork's %d", allForks, singleFork)
-	}
-	top = r.Builds.Builds[0]
-	if fit.CompareBuilds(top.Build, selectedTop.Build) > 0 {
-		t.Errorf("all forks top %+v ranks behind selected fork top %+v", top.Build, selectedTop.Build)
-	}
 }
 
 func TestBasisFrameset(t *testing.T) {

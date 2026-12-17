@@ -477,12 +477,11 @@ func TestRunQueryCommandsReportFailedWrite(t *testing.T) {
 
 // jsonBike mirrors the query.BikeResult JSON fields the bike tests check.
 type jsonBike struct {
-	FrameID        string `json:"frame_id"`
-	Size           string `json:"size"`
-	ForkID         string `json:"fork_id"`
-	PostID         string `json:"post_id"`
-	AllForkOptions bool   `json:"all_fork_options"`
-	Placement      struct {
+	FrameID   string `json:"frame_id"`
+	Size      string `json:"size"`
+	ForkID    string `json:"fork_id"`
+	PostID    string `json:"post_id"`
+	Placement struct {
 		Settings struct {
 			PostInsertMm float64  `json:"post_insert_mm"`
 			RailOffsetMm float64  `json:"rail_offset_mm"`
@@ -879,12 +878,12 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		{
 			name:        "both targets off",
 			query:       krampusBase(),
-			wantTopKeys: []string{"all_fork_options", "assumed_inputs", "fork_id", "frame_id", "placement", "post_id", "size", "stem_id"},
+			wantTopKeys: []string{"assumed_inputs", "fork_id", "frame_id", "placement", "post_id", "size", "stem_id"},
 		},
 		{
 			name:             "grip off, saddle unfitted off target",
 			query:            withTargets(krampusBase(), &reachableBRP, nil, ""),
-			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
+			wantTopKeys:      []string{"assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_miss", "brp_target", "status"},
 			wantFitStatus:    "saddle_off_target",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
@@ -893,7 +892,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		{
 			name:             "grip off, saddle fitted reached",
 			query:            withTargets(withKrampusFittedRear(krampusBase()), &reachableBRP, nil, ""),
-			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
+			wantTopKeys:      []string{"assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_target", "status"},
 			wantFitStatus:    "reached",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
@@ -902,7 +901,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		{
 			name:             "grip off, unfitted saddle on rear_limit frame",
 			query:            withTargets(fenrirBase(), &clampedBRP, nil, ""),
-			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
+			wantTopKeys:      []string{"assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_miss", "brp_target", "status"},
 			wantFitStatus:    "saddle_off_target",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_angle_miss_deg", "brp_target", "limited_by", "placement", "status"},
@@ -911,7 +910,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		{
 			name:             "grip off, fitted saddle rear_limit",
 			query:            withTargets(withFenrirFittedRear(fenrirBase()), &clampedBRP, nil, ""),
-			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
+			wantTopKeys:      []string{"assumed_inputs", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_angle_miss_deg", "brp_target", "rear_limited_by", "status"},
 			wantFitStatus:    "rear_limit",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_angle_miss_deg", "brp_target", "limited_by", "placement", "status"},
@@ -920,7 +919,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		{
 			name:            "brp off, hands reached",
 			query:           withTargets(withKrampusFittedFront(krampusBase()), nil, &reachableHnd, query.HandsFixed),
-			wantTopKeys:     []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "size", "stem_id"},
+			wantTopKeys:     []string{"assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "size", "stem_id"},
 			wantFitKeys:     []string{"grip_miss", "grip_miss_ratio", "grip_target", "status"},
 			wantFitStatus:   "reached",
 			wantBuildKeys:   []string{"assumed_inputs", "fork_id", "grip_miss", "grip_miss_ratio", "grip_target", "placement", "status", "stem_id"},
@@ -929,7 +928,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		{
 			name:            "brp off, hands_out_of_range",
 			query:           withTargets(fenrirBase(), nil, &farHnd, query.HandsFixed),
-			wantTopKeys:     []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "size", "stem_id"},
+			wantTopKeys:     []string{"assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "size", "stem_id"},
 			wantFitKeys:     []string{"grip_miss", "grip_miss_ratio", "grip_target", "status"},
 			wantFitStatus:   "hands_out_of_range",
 			wantBuildKeys:   []string{"assumed_inputs", "fork_id", "grip_miss", "grip_miss_ratio", "grip_target", "placement", "status", "stem_id"},
@@ -938,7 +937,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		{
 			name:             "both targets active, unfitted saddle_off_target",
 			query:            withTargets(krampusBase(), &reachableBRP, &reachableHnd, query.HandsCoupled),
-			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
+			wantTopKeys:      []string{"assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_miss", "brp_target", "grip_miss", "grip_miss_ratio", "grip_target", "status"},
 			wantFitStatus:    "saddle_off_target",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
@@ -949,7 +948,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		{
 			name:             "both targets active, fitted reached",
 			query:            withTargets(withKrampusFittedFront(withKrampusFittedRear(krampusBase())), &reachableBRP, &reachableHnd, query.HandsCoupled),
-			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
+			wantTopKeys:      []string{"assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_target", "grip_miss", "grip_miss_ratio", "grip_target", "status"},
 			wantFitStatus:    "reached",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
@@ -960,7 +959,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		{
 			name:             "both targets active, fitted hands_out_of_range",
 			query:            withTargets(withKrampusFittedRear(krampusBase()), &reachableBRP, &farHnd, query.HandsCoupled),
-			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
+			wantTopKeys:      []string{"assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_target", "grip_miss", "grip_miss_ratio", "grip_target", "status"},
 			wantFitStatus:    "hands_out_of_range",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_target", "placement", "status"},
@@ -971,7 +970,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 		{
 			name:             "both targets active, fitted rear_limit",
 			query:            withTargets(withFenrirFittedRear(fenrirBase()), &clampedBRP, &reachableHnd, query.HandsCoupled),
-			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
+			wantTopKeys:      []string{"assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_angle_miss_deg", "brp_target", "grip_miss", "grip_miss_ratio", "grip_target", "rear_limited_by", "status"},
 			wantFitStatus:    "rear_limit",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_angle_miss_deg", "brp_target", "limited_by", "placement", "status"},
@@ -983,7 +982,7 @@ func TestRunBikeAndCompareStatusTaggedNullFreeJSONContract(t *testing.T) {
 			// A BRP target 1 m above BB is beyond every seatpost extension.
 			name:             "both targets active, unfitted saddle at height_out_of_range",
 			query:            withTargets(fenrirBase(), &query.TargetPoint{XMm: -216, YMm: 1000}, &reachableHnd, query.HandsCoupled),
-			wantTopKeys:      []string{"all_fork_options", "assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
+			wantTopKeys:      []string{"assumed_inputs", "builds", "fit", "fork_id", "frame_id", "placement", "post_id", "saddle_fit", "size", "stem_id"},
 			wantFitKeys:      []string{"brp_miss", "brp_target", "grip_miss", "grip_miss_ratio", "grip_target", "status"},
 			wantFitStatus:    "saddle_off_target",
 			wantSaddleKeys:   []string{"assumed_inputs", "brp_height_miss_mm", "brp_target", "limited_by", "placement", "status"},
@@ -1117,7 +1116,6 @@ func TestRunBikeSaddleTopPitchSetsEveryBuildRailPitchJSON(t *testing.T) {
 	q.Build.RailOffsetMm = document.Some(4.0)
 	q.Target.BRP = document.Optional[query.TargetPoint]{}
 	q.Target.Hands = document.Some(query.HandsFixed)
-	q.Settings.ForkOptions = query.ForkOptionsAll
 	code, stdout, stderr := runQueryJSON(t, "bike", q)
 	if code != 0 || stderr != "" {
 		t.Fatalf("exit %d, stderr %q; want 0, empty", code, stderr)

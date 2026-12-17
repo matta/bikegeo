@@ -514,7 +514,7 @@ func (c ResolvedCoverage) ResolveResult(result compare.CoverageResult) CoverageR
 			Grip:  document.Some(c.Query.Target.Grip),
 			Hands: document.Some(HandsCoupled),
 		},
-		Settings: BikeSettings{SaddleTopPitchDeg: c.Query.Settings.SaddleTopPitchDeg, GripOval: c.Query.Settings.GripOval, ForkOptions: ForkOptionsSelected},
+		Settings: BikeSettings{SaddleTopPitchDeg: c.Query.Settings.SaddleTopPitchDeg, GripOval: c.Query.Settings.GripOval},
 	}
 
 	build := func(row compare.CoverageRow) CoverageBuild {

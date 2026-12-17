@@ -16,14 +16,11 @@ type bikeBenchCase struct {
 
 func bikeBenchmarkCases(tb testing.TB) []bikeBenchCase {
 	tb.Helper()
-	allForks := query.StartBike()
-	allForks.Settings.ForkOptions = query.ForkOptionsAll
 	queries := []struct {
 		name  string
 		query query.Bike
 	}{
 		{"default", querytest.BikeWithEntrySags(query.StartBike())},
-		{"all_forks", querytest.BikeWithEntrySags(allForks)},
 	}
 	cases := make([]bikeBenchCase, len(queries))
 	for i, tc := range queries {
@@ -60,8 +57,8 @@ func TestBenchmarkBikeSucceeds(t *testing.T) {
 	}
 }
 
-// BenchmarkBike measures single-bike resolution and evaluation across default
-// and all-fork options against phase 6a's 100 ms target.
+// BenchmarkBike measures resolving and evaluating the starting bike query
+// against phase 6a's 100 ms target.
 func BenchmarkBike(b *testing.B) {
 	for _, tc := range bikeBenchmarkCases(b) {
 		b.Run(tc.name, func(b *testing.B) {

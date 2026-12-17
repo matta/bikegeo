@@ -110,15 +110,14 @@ func unitOf(field document.Field) string {
 // allowedValueLists gives the values of each field that takes a closed set or
 // a catalog ID, by its struct and field name.
 var allowedValueLists = map[string]func() []string{
-	"Bike.frame":                frameIDs,
-	"CoverageAnchor.frame":      frameIDs,
-	"BikeSetup.fork":            forkIDs,
-	"BikeSetup.stem":            stemIDs,
-	"BikeSetup.seatpost":        seatpostIDs,
-	"ComparisonBuild.seatpost":  seatpostIDs,
-	"BikeSettings.sag_pct":      suspensionForkIDs,
-	"Settings.sag_pct":          suspensionForkIDs,
-	"BikeSettings.fork_options": func() []string { return []string{ForkOptionsSelected, ForkOptionsAll} },
+	"Bike.frame":               frameIDs,
+	"CoverageAnchor.frame":     frameIDs,
+	"BikeSetup.fork":           forkIDs,
+	"BikeSetup.stem":           stemIDs,
+	"BikeSetup.seatpost":       seatpostIDs,
+	"ComparisonBuild.seatpost": seatpostIDs,
+	"BikeSettings.sag_pct":     suspensionForkIDs,
+	"Settings.sag_pct":         suspensionForkIDs,
 	"Coverage.scenarios": func() []string {
 		return []string{string(coverageScenariosNominal), string(coverageScenariosUncertainty)}
 	},

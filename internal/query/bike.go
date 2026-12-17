@@ -21,12 +21,6 @@ import (
 	"github.com/matta/bikegeo/internal/pose"
 )
 
-// Fork options setting values.
-const (
-	ForkOptionsSelected = "selected"
-	ForkOptionsAll      = "all"
-)
-
 // RankedBuildLimit is the default number of ranked builds on /bike and CLI.
 const RankedBuildLimit = 5
 
@@ -97,26 +91,15 @@ type BikeSettings struct {
 	// GripOval is the HandGrip oval the build is fitted with.
 	GripOval GripOvalSetting `json:"grip_oval"`
 	// SagPct is the seated sag percentage of each suspension fork, keyed by
-	// fork ID. The forks the query evaluates need one; a sag for another
-	// suspension fork is unused.
+	// fork ID. The build's fork needs one if it is a suspension fork; a sag for
+	// another suspension fork is unused.
 	SagPct map[string]float64 `json:"sag_pct"`
-	// ForkOptions is "selected" to rank cockpit builds on the selected fork
-	// only, or "all" to rank them on every fork the frame offers.
-	ForkOptions string `json:"fork_options"`
 }
 
 // WithoutTargets returns a copy of b with both fit targets unset.
 func (b Bike) WithoutTargets() Bike {
 	b.Target = BikeTarget{}
 	return b
-}
-
-// BikeForkOption is one physical fork configuration a frame offers to build
-// fitting when every fork option is fitted.
-type BikeForkOption struct {
-	ForkOption catalog.ForkOption
-	SagPct     float64
-	LowerCup   parts.LowerCupSetup
 }
 
 // BikeParams holds the build's numeric inputs, each as entered or resolved.
@@ -154,9 +137,8 @@ type ResolvedBike struct {
 	fitTarget  assembly.FitTarget
 	GripOval   fit.GripOval
 	// ForkSagPct is the seated sag of each fork SagForks names, by fork ID.
-	ForkSagPct     map[string]float64
-	AllForkOptions bool
-	Params         BikeParams
+	ForkSagPct map[string]float64
+	Params     BikeParams
 	// typicalCup reports that the lower cup stack is unset, so it is the one
 	// the fork installs with.
 	typicalCup bool
@@ -180,17 +162,16 @@ type BikeBuildRanking struct {
 // BikeResult is a catalog-resolved single-bike evaluation for /bike and
 // bikegeo bike JSON output.
 type BikeResult struct {
-	FrameID        string
-	Size           string
-	ForkID         string
-	PostID         string
-	StemID         string
-	AssumedInputs  []datafile.Assumption
-	AllForkOptions bool
-	Placement      assembly.Placement
-	Fit            *BikeFit          // non-nil when any target is set
-	SaddleFit      *SaddleFit        // non-nil when BRP target is set
-	Builds         *BikeBuildRanking // non-nil when HandGrip target is set
+	FrameID       string
+	Size          string
+	ForkID        string
+	PostID        string
+	StemID        string
+	AssumedInputs []datafile.Assumption
+	Placement     assembly.Placement
+	Fit           *BikeFit          // non-nil when any target is set
+	SaddleFit     *SaddleFit        // non-nil when BRP target is set
+	Builds        *BikeBuildRanking // non-nil when HandGrip target is set
 }
 
 // The dotted paths of the /bike query fields that resolving checks.
@@ -206,7 +187,6 @@ const (
 	railOffsetPath   = "build.rail_offset_mm"
 	brpTargetPath    = "target.brp.x_mm"
 	gripTargetPath   = "target.grip.x_mm"
-	forkOptionsPath  = "settings.fork_options"
 	bikeSeatpostPath = seatpostPath
 )
 
@@ -273,13 +253,6 @@ func (b Bike) Resolve() (ResolvedBike, error) {
 		r.Params.StemLengthMm, r.Params.StemAngleDeg = stem.Part.LengthMm(), stem.Part.AngleDeg()
 	} else {
 		errs = append(errs, fieldError(stemPath, "unknown stem %q", b.Build.Stem))
-	}
-	switch b.Settings.ForkOptions {
-	case ForkOptionsSelected:
-	case ForkOptionsAll:
-		r.AllForkOptions = true
-	default:
-		errs = append(errs, fieldError(forkOptionsPath, "want %q or %q, got %q", ForkOptionsSelected, ForkOptionsAll, b.Settings.ForkOptions))
 	}
 	oval, err := b.Settings.GripOval.resolve(&errs)
 	if err != nil {
@@ -400,7 +373,7 @@ func (r ResolvedBike) WithPlacement(p assembly.Placement) (Bike, error) {
 }
 
 // WithRankedPlacement returns r's query moved to a ranked build: its stem,
-// its fork when every fork option was ranked, and its settings.
+// spacers, and adjustments.
 func (r ResolvedBike) WithRankedPlacement(build fit.Build) (Bike, error) {
 	stem, err := resolveFittedStem(build)
 	if err != nil {
@@ -408,13 +381,6 @@ func (r ResolvedBike) WithRankedPlacement(build fit.Build) (Bike, error) {
 	}
 	q := r.Query
 	q.Build.Stem = stem.ID
-	if forkIndex, hasFork := build.ForkOption(); hasFork {
-		options := r.ForkOptions()
-		if forkIndex < 0 || forkIndex >= len(options) {
-			return Bike{}, fmt.Errorf("unknown fitted fork index %d", forkIndex)
-		}
-		q.Build.Fork = options[forkIndex].ForkOption.ID()
-	}
 	return withSettings(q, build.Placement().Settings)
 }
 
@@ -459,15 +425,13 @@ func resolveFittedStem(build fit.Build) (fit.StemOption, error) {
 	return stem, nil
 }
 
-// SagForks lists the suspension forks b's query evaluates, in the frame's fork
-// order: the selected fork, or every one the frame offers when build fitting
-// tries them all.
+// SagForks lists the forks b's query needs a seated sag for: the build's fork,
+// or none when it is rigid.
 func (b ResolvedBike) SagForks() []catalog.ForkOption {
-	offered := []catalog.ForkOption{b.ForkOption}
-	if b.AllForkOptions && b.GripTarget != nil {
-		offered = b.Frame.ForkOptions()
+	if !b.ForkOption.Fork.Travel.IsSuspension() {
+		return nil
 	}
-	return slices.DeleteFunc(offered, func(opt catalog.ForkOption) bool { return !opt.Fork.Travel.IsSuspension() })
+	return []catalog.ForkOption{b.ForkOption}
 }
 
 // SagPct returns the selected fork's seated sag, 0 for a rigid fork.
@@ -558,17 +522,6 @@ func (b ResolvedBike) Assemble() (*assembly.Build, error) {
 // relation.
 func (b ResolvedBike) FitTarget() assembly.FitTarget { return b.fitTarget }
 
-// ForkOptions enumerates the frame's physical fork configurations offered to
-// build fitting, listed forks first, each once at its seated sag with its own
-// cup. The sag is 0 for a rigid fork and for one the query does not evaluate.
-func (b ResolvedBike) ForkOptions() []BikeForkOption {
-	var out []BikeForkOption
-	for _, opt := range b.Frame.ForkOptions() {
-		out = append(out, BikeForkOption{ForkOption: opt, SagPct: b.ForkSagPct[opt.ID()], LowerCup: opt.LowerCup})
-	}
-	return out
-}
-
 // BasisFrameset places b's size on its published chart frame with the chart's
 // basis fork and lower cup, for the basis readouts and ΔPitch.
 func (b ResolvedBike) BasisFrameset() (assembly.FramesetPlacement, error) {
@@ -630,14 +583,13 @@ func (b ResolvedBike) evaluate(limit int) (BikeResult, error) {
 	}
 	placement := build.Place(bounds.Dynamic)
 	res := BikeResult{
-		FrameID:        b.Frame.ID,
-		Size:           b.Size.Name,
-		ForkID:         b.ForkID,
-		PostID:         b.Post.ID,
-		StemID:         b.Stem.ID,
-		AssumedInputs:  b.placementAssumptions(),
-		AllForkOptions: b.AllForkOptions,
-		Placement:      placement,
+		FrameID:       b.Frame.ID,
+		Size:          b.Size.Name,
+		ForkID:        b.ForkID,
+		PostID:        b.Post.ID,
+		StemID:        b.Stem.ID,
+		AssumedInputs: b.placementAssumptions(),
+		Placement:     placement,
 	}
 	if b.BrpTarget == nil && b.GripTarget == nil {
 		return res, nil
@@ -678,113 +630,29 @@ func (b ResolvedBike) evaluate(limit int) (BikeResult, error) {
 			Handlebar:    b.Bar.Part,
 		}
 
-		var (
-			offeredForks []BikeForkOption
-			ranking      fit.Ranking
-		)
-		if !b.AllForkOptions {
-			var rear fit.RearSetup
-			if fittedRear != nil {
-				rear = *fittedRear
-			} else {
-				rear, err = b.openRearSetup(rearDoF, target)
-				if err != nil {
-					return BikeResult{}, err
-				}
-			}
-			ranking, err = fit.FitFrontBuilds(rear, target.Hands(), oval, frontOpts, limit)
-			if err != nil {
-				return BikeResult{}, err
-			}
+		var rear fit.RearSetup
+		if fittedRear != nil {
+			rear = *fittedRear
 		} else {
-			offeredForks = b.ForkOptions()
-			installedFrame, err := b.Frame.InstalledFrame(b.Size)
-			if err != nil {
-				return BikeResult{}, err
-			}
-			ranking, err = b.fitAcrossForks(installedFrame, offeredForks, saddle, target, oval, frontOpts, limit)
-			if err != nil {
-				return BikeResult{}, err
-			}
+			// A grip-only target keeps the submitted saddle position.
+			rear = fit.FixedRear(build.SeatedFrameset())
+		}
+		ranking, err := fit.FitFrontBuilds(rear, target.Hands(), oval, frontOpts, limit)
+		if err != nil {
+			return BikeResult{}, err
 		}
 
 		rows := make([]BikeBuild, len(ranking.Builds))
 		for i, c := range ranking.Builds {
-			row := BikeBuild{Build: c, ForkID: b.ForkID}
-			var offeredCup *parts.LowerCupSetup
-			if forkIndex, hasFork := c.ForkOption(); hasFork {
-				if forkIndex < 0 || forkIndex >= len(offeredForks) {
-					return BikeResult{}, fmt.Errorf("fork option index %d out of range [0, %d)", forkIndex, len(offeredForks))
-				}
-				row.ForkID = offeredForks[forkIndex].ForkOption.ID()
-				offeredCup = &offeredForks[forkIndex].LowerCup
+			rows[i] = BikeBuild{
+				Build:         c,
+				ForkID:        b.ForkID,
+				AssumedInputs: append(b.fittedAssumptions(), catalog.StemAssumptions(c.StemID())...),
 			}
-			row.AssumedInputs = append(b.fittedAssumptions(offeredCup), catalog.StemAssumptions(c.StemID())...)
-			rows[i] = row
 		}
 		res.Builds = &BikeBuildRanking{Evaluated: ranking.Evaluated, Builds: rows}
 	}
 	return res, nil
-}
-
-// openRearSetup levels the saddle for an automatic fit on rearDoF. A grip-only
-// target retains the submitted insertion and rail offset.
-func (b ResolvedBike) openRearSetup(rearDoF *assembly.RearCockpitDoF, target assembly.FitTarget) (fit.RearSetup, error) {
-	if brpTarget, ok := target.BRP(); ok {
-		return fit.FitRear(rearDoF, brpTarget)
-	}
-	seated, err := rearDoF.Clamp(b.Params.PostInsertMm, b.Params.RailOffsetMm)
-	if err != nil {
-		return fit.RearSetup{}, err
-	}
-	return fit.FixedRear(seated), nil
-}
-
-func (b ResolvedBike) fitAcrossForks(
-	installedFrame parts.Frame,
-	offeredForks []BikeForkOption,
-	saddle parts.Saddle,
-	target assembly.FitTarget,
-	oval fit.GripOval,
-	frontOpts fit.FrontOptions,
-	limit int,
-) (fit.Ranking, error) {
-	if limit < 1 {
-		return fit.Ranking{}, fmt.Errorf("build fitting needs a positive build limit, got %d", limit)
-	}
-	best := make([]fit.Build, 0, min(limit, 16))
-	evaluated := 0
-	for fi, o := range offeredForks {
-		sagPct, err := b.sagFor(o.ForkOption)
-		if err != nil {
-			return fit.Ranking{}, err
-		}
-		fk, err := o.ForkOption.PhysicalFork(sagPct)
-		if err != nil {
-			return fit.Ranking{}, err
-		}
-		fs, err := assembly.MateFrameset(installedFrame, o.LowerCup, catalog.UpperHeadsetStackMm(), fk, b.Wheels())
-		if err != nil {
-			return fit.Ranking{}, err
-		}
-		rearDoF, err := assembly.OpenRearCockpit(fs, b.Post.Part, saddle, b.Params.SaddleTopPitchDeg)
-		if err != nil {
-			return fit.Ranking{}, err
-		}
-		rear, err := b.openRearSetup(rearDoF, target)
-		if err != nil {
-			return fit.Ranking{}, err
-		}
-		sub, err := fit.FitFrontBuilds(rear, target.Hands(), oval, frontOpts, limit)
-		if err != nil {
-			return fit.Ranking{}, err
-		}
-		evaluated += sub.Evaluated
-		for _, cand := range sub.Builds {
-			best = fit.InsertRankedBuild(best, cand.WithForkOption(fi), limit)
-		}
-	}
-	return fit.Ranking{Builds: best, Evaluated: evaluated}, nil
 }
 
 // StemID reports the stem's catalog ID.

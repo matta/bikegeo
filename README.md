@@ -53,7 +53,6 @@ y_mm = 743
 
 [settings]
 saddle_top_pitch_deg = 0
-fork_options = "selected"
 
 [settings.grip_oval]
 semi_minor_mm = 10

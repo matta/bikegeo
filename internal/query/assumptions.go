@@ -4,7 +4,6 @@ package query
 import (
 	"github.com/matta/bikegeo/internal/catalog"
 	"github.com/matta/bikegeo/internal/datafile"
-	"github.com/matta/bikegeo/internal/parts"
 )
 
 func (b ResolvedBike) placementAssumptions() []datafile.Assumption {
@@ -17,12 +16,10 @@ func (b ResolvedBike) placementAssumptions() []datafile.Assumption {
 	return inputs
 }
 
-func (b ResolvedBike) fittedAssumptions(offeredCup *parts.LowerCupSetup) []datafile.Assumption {
+func (b ResolvedBike) fittedAssumptions() []datafile.Assumption {
 	inputs := catalog.BuildAssumptions(b.Post.ID)
 	inputs = append(inputs, catalog.SaddlePitchAssumptions()...)
-	if offeredCup != nil {
-		inputs = append(inputs, catalog.LowerCupAssumptions(*offeredCup)...)
-	} else if b.typicalCup {
+	if b.typicalCup {
 		inputs = append(inputs, catalog.LowerCupAssumptions(b.ForkOption.LowerCup)...)
 	}
 	return inputs

@@ -23,7 +23,6 @@ x_mm = 453.8
 y_mm = 743
 
 [settings]
-fork_options = "selected"
 # Level saddle top: the Fenrir survey models a level-nose installation.
 saddle_top_pitch_deg = 0
 
