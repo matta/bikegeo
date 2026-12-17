@@ -1,4 +1,5 @@
-// Package layering_test checks the import layering of the module's packages.
+// Package layering_test checks the import layering of the module's packages and
+// the placement of their package comments.
 //
 // Each package has a layer, and production code may import only packages in
 // lower layers. Domain packages below catalog never import it: callers pass
@@ -12,6 +13,7 @@ package layering_test
 
 import (
 	"fmt"
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -188,25 +190,48 @@ func TestCoreLeavesQueriesToCallers(t *testing.T) {
 // takes many seconds for the files a Rust build leaves in v2/target.
 var buildOutput = []string{"bin", "tmp", "v2/target"}
 
-// walkImports reads the module's source files once for all tests.
-var walkImports = sync.OnceValues(productionImports)
+// walkFiles reads the module's source files once for all tests.
+var walkFiles = sync.OnceValues(productionFiles)
 
-// mustProductionImports returns productionImports' map, which callers share
-// and must not change.
-func mustProductionImports(t *testing.T) map[string]map[string]bool {
+// mustProductionFiles returns productionFiles' map, which callers share and
+// must not change.
+func mustProductionFiles(t *testing.T) map[string]map[string]*ast.File {
 	t.Helper()
-	imports, err := walkImports()
+	files, err := walkFiles()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return imports
+	if len(files) == 0 {
+		t.Fatal("found no production Go files")
+	}
+	return files
 }
 
-// productionImports returns, for each module directory with non-test Go
-// files, the packages those files import, keyed by path relative to the
-// module root. Module packages are given relative to the root as well;
-// standard packages keep their import paths.
-func productionImports() (map[string]map[string]bool, error) {
+// mustProductionImports returns, for each package with production files, the
+// packages those files import. Module packages are given relative to the module
+// root; standard packages keep their import paths.
+func mustProductionImports(t *testing.T) map[string]map[string]bool {
+	t.Helper()
+	out := map[string]map[string]bool{}
+	for pkg, files := range mustProductionFiles(t) {
+		out[pkg] = map[string]bool{}
+		for _, file := range files {
+			for _, spec := range file.Imports {
+				imp, err := strconv.Unquote(spec.Path.Value)
+				if err != nil {
+					t.Fatal(err)
+				}
+				out[pkg][strings.TrimPrefix(imp, modulePath)] = true
+			}
+		}
+	}
+	return out
+}
+
+// productionFiles returns each module directory's non-test Go files, keyed by
+// the directory's path relative to the module root and then by file name. Files
+// are parsed only through their imports.
+func productionFiles() (map[string]map[string]*ast.File, error) {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		return nil, err
@@ -214,7 +239,7 @@ func productionImports() (map[string]map[string]bool, error) {
 	if _, err := os.Stat(filepath.Join(root, "go.mod")); err != nil {
 		return nil, fmt.Errorf("module root %s has no go.mod: %w", root, err)
 	}
-	out := map[string]map[string]bool{}
+	out := map[string]map[string]*ast.File{}
 	fset := token.NewFileSet()
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -235,21 +260,15 @@ func productionImports() (map[string]map[string]bool, error) {
 		if !strings.HasSuffix(rel, ".go") || strings.HasSuffix(rel, "_test.go") {
 			return nil
 		}
-		file, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		file, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly|parser.ParseComments)
 		if err != nil {
 			return err
 		}
 		pkg := pathpkg.Dir(rel)
 		if _, ok := out[pkg]; !ok {
-			out[pkg] = map[string]bool{}
+			out[pkg] = map[string]*ast.File{}
 		}
-		for _, spec := range file.Imports {
-			imp, err := strconv.Unquote(spec.Path.Value)
-			if err != nil {
-				return err
-			}
-			out[pkg][strings.TrimPrefix(imp, modulePath)] = true
-		}
+		out[pkg][d.Name()] = file
 		return nil
 	})
 	if err != nil {

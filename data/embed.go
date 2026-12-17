@@ -1,4 +1,5 @@
-// Package data holds the repository's editable TOML records for standalone builds.
+// Embeds the TOML files in the binary, so it runs without the data directory.
+
 package data
 
 import (
