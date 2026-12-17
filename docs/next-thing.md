@@ -20,9 +20,6 @@ code.
 
 ## Find the next thing
 
-- **While docs/query_open_issues.md exists, getting rid of it is the next
-  thing,** ahead of the current phase. Its "How this file goes away" section
-  says how. The commit that deletes it also deletes this bullet.
 - The current phase is the first one in docs/TAKE_FROM_V2.md section 4 not
   marked DONE. Its design doc's "Order of work" says what comes next. Check
   `git log` and the code too, and believe them over the doc.

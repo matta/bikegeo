@@ -180,5 +180,5 @@ Not checked: parts with `from`, ranges on parts, and a list of targets. Those ar
 ## Costs
 
 - **Overlapping records give a fork both sags.** A class rule at 15% and a record of 14.5% for one SID give that SID both, unless the rule excludes it.
-- **Two principles conflict with it,** as [query_open_issues.md](../query_open_issues.md) records.
+- **Two principles conflicted with it.** Both were reworded on 2026-12-17: "Let a query bring its own data" in the [principles](../query_design_principles.md) and "No partly specified parts" in [DESIGN.md](../DESIGN.md).
 - **It is more language to build.** Slice 3 needs only `fork_sag`. The rest waits for slice 7 or later, and only its shape is settled now.

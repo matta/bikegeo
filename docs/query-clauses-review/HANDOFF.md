@@ -162,8 +162,7 @@ One pass over `docs/QUERY_CLAUSES_DESIGN.md` folded in the synthesis's section A
 
 Slices 1 and 2 are done, and slice 3 is under way. The design's "Order of work" tracks them.
 
-- **What is open in the design:** its [Open Questions](../QUERY_CLAUSES_DESIGN.md#open-questions), the single list. The names for stating sag and the rule for overlapping sag records block the next step of slice 3.
-- **What the principles and other rules must change to match:** [query_open_issues.md](../query_open_issues.md).
+- **What is open in the design:** its [Open Questions](../QUERY_CLAUSES_DESIGN.md#open-questions), the single list.
 - **Loose ends from passes 9 and 10 that the design doesn't settle** (detail: `pass-9-defined-parts.md` finding 9, `pass-10-defined-parts-cost.md` sections 1, 2, 4, and Nits):
   - **Sag is modelled inconsistently.** A linkage seatpost's sag is a catalog property, a fork's is supplied by the query, and Matt's fork sag is measured in millimeters but converted to a percent of a travel class because the constructor wants one (`internal/measurements/fenrir.go:121-122`). Pass 10 recommends not changing the units now.
   - **Naming:** `parts.SuspensionFork` and `parts.BasisFork` are both forks as installed, and their names hide that. The design schedules the naming conversation in slice 3.
