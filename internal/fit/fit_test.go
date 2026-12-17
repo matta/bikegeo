@@ -571,7 +571,7 @@ func TestCompareBuildsOrderAndHardwareTieBreaks(t *testing.T) {
 	}
 }
 
-func TestSpacerStepBoundariesAndInputRejection(t *testing.T) {
+func TestVisitCockpitsSpacerStepBoundaries(t *testing.T) {
 	for _, tc := range []struct {
 		name       string
 		maxMm      float64
@@ -597,67 +597,24 @@ func TestSpacerStepBoundariesAndInputRejection(t *testing.T) {
 				SpacerStepMm: tc.stepMm,
 				Handlebar:    fx.handlebar,
 			}
-			res, err := fit.FitFrontBuilds(fit.FixedRear(seated), assembly.FixedHands(dynPt(460, 740)), standardOval(), front, 100)
-			if err != nil {
-				t.Fatalf("FitFrontBuilds: %v", err)
-			}
 			var got []float64
-			for _, b := range res.Builds {
-				got = append(got, b.Placement().Settings.SpacersMm)
+			err = fit.FixedRear(seated).VisitCockpits(assembly.FixedHands(dynPt(460, 740)), standardOval(), front, func(c fit.Cockpit) {
+				got = append(got, c.SpacersMm)
+			})
+			if err != nil {
+				t.Fatalf("VisitCockpits: %v", err)
 			}
 			slices.Sort(got)
-			if res.Evaluated != len(tc.wantStacks) || !slices.Equal(got, tc.wantStacks) {
-				t.Errorf("evaluated=%d stacks=%v, want %v", res.Evaluated, got, tc.wantStacks)
+			if !slices.Equal(got, tc.wantStacks) {
+				t.Errorf("stacks=%v, want %v", got, tc.wantStacks)
 			}
 		})
-	}
-
-	fx := newFixture(t, 30)
-	seated, _ := fx.rear.Clamp(180, 0)
-	rear := fit.FixedRear(seated)
-	oval := standardOval()
-	validFront := func() fit.FrontOptions {
-		return fit.FrontOptions{
-			Stems:        fx.stems,
-			SpacerStepMm: 5,
-			Handlebar:    fx.handlebar,
-		}
-	}
-
-	var inputErr *bounds.InputError
-	if _, err := fit.FitFrontBuilds(rear, assembly.FixedHands(dynPt(math.NaN(), 740)), oval, validFront(), 5); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetGrip {
-		t.Errorf("NaN grip err = %v, want InputFitTargetGrip", err)
-	}
-	if _, err := fit.FitFrontBuilds(rear, assembly.FixedHands(dynPt(460, 740)), oval, validFront(), 0); err == nil {
-		t.Error("limit=0: want error")
-	}
-
-	for _, tc := range []struct {
-		name   string
-		mutate func(*fit.FrontOptions)
-	}{
-		{"empty stems", func(o *fit.FrontOptions) { o.Stems = nil }},
-		{"invalid stem", func(o *fit.FrontOptions) { o.Stems = []fit.StemOption{{ID: "invalid"}} }},
-		{"missing stem ID", func(o *fit.FrontOptions) { o.Stems = []fit.StemOption{{Part: fixtureStem(60, -6).Part}} }},
-		{"duplicate stems", func(o *fit.FrontOptions) {
-			o.Stems = []fit.StemOption{fixtureStem(60, -6), fixtureStem(60, -6)}
-		}},
-		{"zero spacer step", func(o *fit.FrontOptions) { o.SpacerStepMm = 0 }},
-		{"negative spacer step", func(o *fit.FrontOptions) { o.SpacerStepMm = -1 }},
-		{"Inf spacer step", func(o *fit.FrontOptions) { o.SpacerStepMm = math.Inf(1) }},
-		{"pathological tiny spacer step", func(o *fit.FrontOptions) { o.SpacerStepMm = 1e-6 }},
-	} {
-		f := validFront()
-		tc.mutate(&f)
-		if _, err := fit.FitFrontBuilds(rear, assembly.FixedHands(dynPt(460, 740)), oval, f, 5); err == nil {
-			t.Errorf("%s: want error, got nil", tc.name)
-		}
 	}
 }
 
 func TestSpacerLadderGeometryAndGuards(t *testing.T) {
 	// Fine step (30 million stacks) succeeds in O(1) memory on SpacerLadder; the
-	// 10,000-stack enumeration budget belongs to FitFrontBuilds, not the ladder.
+	// 10,000-stack enumeration budget belongs to VisitCockpits, not the ladder.
 	fine, err := fit.NewSpacerLadder(30, 1e-6)
 	if err != nil {
 		t.Fatalf("NewSpacerLadder(30, 1e-6): %v", err)
@@ -1103,7 +1060,7 @@ func TestEvaluateSubmittedOutcomesAndGuards(t *testing.T) {
 	assertPanics(t, "zero SubmittedFit.GripMiss", func() { _, _ = zeroSub.GripMiss() })
 }
 
-func TestFitFrontBuildsKeepsStemsWithDifferentClampHeights(t *testing.T) {
+func TestVisitCockpitsKeepsStemsWithDifferentClampHeights(t *testing.T) {
 	fx := newFixture(t, 20)
 	seated, err := fx.rear.Clamp(180, 0)
 	if err != nil {
@@ -1118,23 +1075,35 @@ func TestFitFrontBuildsKeepsStemsWithDifferentClampHeights(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ranking, err := fit.FitFrontBuilds(fit.FixedRear(seated), assembly.FixedHands(setup.DynamicHandlebar().HandGrip.Origin()), standardOval(), fit.FrontOptions{
+	rear := fit.FixedRear(seated)
+	hands := assembly.FixedHands(setup.DynamicHandlebar().HandGrip.Origin())
+	oval := standardOval()
+	visited := visitAll(t, rear, hands, fit.FrontOptions{
 		Stems:        []fit.StemOption{{ID: "tall-clamp", Part: tall}, short},
 		SpacerStepMm: 25,
 		Handlebar:    fx.handlebar,
-	}, 2)
-	if err != nil {
-		t.Fatal(err)
+	})
+	if len(visited) != 2 {
+		t.Fatalf("visited %d cockpits, want 2", len(visited))
 	}
-	if ranking.Evaluated != 2 || len(ranking.Builds) != 2 {
-		t.Fatalf("evaluated %d placements and kept %d, want two of each", ranking.Evaluated, len(ranking.Builds))
+	byID := map[string]fit.Build{}
+	for _, c := range visited {
+		placed, err := rear.PlaceCockpit(hands, oval, fx.handlebar, c.SpacersMm, c.Stem)
+		if err != nil {
+			t.Fatalf("PlaceCockpit(%s): %v", c.Stem.ID, err)
+		}
+		byID[placed.StemID()] = placed
 	}
-	best, other := ranking.Builds[0], ranking.Builds[1]
-	if best.StemID() != short.ID || other.StemID() != "tall-clamp" {
-		t.Fatalf("ranked stems = %q, %q, want %q, tall-clamp", best.StemID(), other.StemID(), short.ID)
+	shortBuild, okShort := byID[short.ID]
+	tallBuild, okTall := byID["tall-clamp"]
+	if !okShort || !okTall {
+		t.Fatalf("placed stems = %v, want %q and %q", byID, short.ID, "tall-clamp")
+	}
+	if got := shortBuild.GripMiss().Norm(); got > 1e-9 {
+		t.Errorf("short clamp grip miss = %g mm, want 0", got)
 	}
 	// The steerer clamp center moves by half the height difference.
-	if got := other.GripMiss().Norm(); math.Abs(got-2) > 1e-9 {
+	if got := tallBuild.GripMiss().Norm(); math.Abs(got-2) > 1e-9 {
 		t.Errorf("taller clamp shifts the grip %g mm, want 2 mm", got)
 	}
 }

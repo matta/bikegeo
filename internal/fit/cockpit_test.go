@@ -4,7 +4,6 @@ import (
 	"errors"
 	"math"
 	"reflect"
-	"slices"
 	"testing"
 
 	"github.com/matta/bikegeo/internal/assembly"
@@ -131,20 +130,13 @@ func TestVisitCockpitsReportsEachOutcome(t *testing.T) {
 	}
 }
 
-func TestVisitedCockpitsEqualTheirPlacedBuildsAndFitFrontBuilds(t *testing.T) {
+func TestVisitedCockpitsEqualTheirPlacedBuilds(t *testing.T) {
 	fx := newFixture(t, 20)
 	front := fit.FrontOptions{Stems: fx.stems, SpacerStepMm: 5, Handlebar: fx.handlebar}
 	oval := standardOval()
 	for _, tc := range cockpitCases(t, fx) {
 		t.Run(tc.name, func(t *testing.T) {
 			visited := visitAll(t, tc.rear, tc.hands, front)
-			all, err := fit.FitFrontBuilds(tc.rear, tc.hands, oval, front, len(visited))
-			if err != nil {
-				t.Fatalf("FitFrontBuilds: %v", err)
-			}
-			if len(all.Builds) != len(visited) {
-				t.Fatalf("FitFrontBuilds kept %d builds, want %d", len(all.Builds), len(visited))
-			}
 			for _, c := range visited {
 				placed, err := tc.rear.PlaceCockpit(tc.hands, oval, front.Handlebar, c.SpacersMm, c.Stem)
 				if err != nil {
@@ -155,21 +147,12 @@ func TestVisitedCockpitsEqualTheirPlacedBuildsAndFitFrontBuilds(t *testing.T) {
 					t.Errorf("%v mm %s: cockpit (%s, R=%v) differs from its placed build (%s, R=%v, stem %q)",
 						c.SpacersMm, c.Stem.ID, c.Status, c.GripMissRatio, placed.Status(), placed.GripMissRatio(), placed.StemID())
 				}
-				index := slices.IndexFunc(all.Builds, func(b fit.Build) bool {
-					return b.StemID() == c.Stem.ID && b.Placement().Settings.SpacersMm == c.SpacersMm
-				})
-				if index < 0 {
-					t.Fatalf("FitFrontBuilds has no build for %v mm %s", c.SpacersMm, c.Stem.ID)
-				}
-				if !reflect.DeepEqual(placed, all.Builds[index]) {
-					t.Errorf("%v mm %s: PlaceCockpit differs from FitFrontBuilds' build", c.SpacersMm, c.Stem.ID)
-				}
 			}
 		})
 	}
 }
 
-func TestVisitCockpitsRejectsWhatFitFrontBuildsRejects(t *testing.T) {
+func TestVisitCockpitsRejectsInvalidInput(t *testing.T) {
 	fx := newFixture(t, 30)
 	seated, err := fx.rear.Clamp(180, 0)
 	if err != nil {
@@ -179,16 +162,18 @@ func TestVisitCockpitsRejectsWhatFitFrontBuildsRejects(t *testing.T) {
 	valid := func() fit.FrontOptions {
 		return fit.FrontOptions{Stems: fx.stems, SpacerStepMm: 5, Handlebar: fx.handlebar}
 	}
-	visit := func(hands assembly.HandRelation, front fit.FrontOptions) error {
-		return rear.VisitCockpits(hands, standardOval(), front, func(fit.Cockpit) {})
+	visit := func(hands assembly.HandRelation, front fit.FrontOptions) (int, error) {
+		visited := 0
+		err := rear.VisitCockpits(hands, standardOval(), front, func(fit.Cockpit) { visited++ })
+		return visited, err
 	}
-	if err := visit(assembly.FixedHands(dynPt(460, 740)), valid()); err != nil {
+	if _, err := visit(assembly.FixedHands(dynPt(460, 740)), valid()); err != nil {
 		t.Fatalf("valid input: %v", err)
 	}
 
 	var inputErr *bounds.InputError
-	if err := visit(assembly.FixedHands(dynPt(math.NaN(), 740)), valid()); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetGrip {
-		t.Errorf("NaN grip target error = %v, want InputFitTargetGrip", err)
+	if visited, err := visit(assembly.FixedHands(dynPt(math.NaN(), 740)), valid()); !errors.As(err, &inputErr) || inputErr.Field != bounds.InputFitTargetGrip || visited != 0 {
+		t.Errorf("NaN grip target = (%d visited, %v), want (0, InputFitTargetGrip)", visited, err)
 	}
 	for _, tc := range []struct {
 		name   string
@@ -205,8 +190,8 @@ func TestVisitCockpitsRejectsWhatFitFrontBuildsRejects(t *testing.T) {
 	} {
 		front := valid()
 		tc.mutate(&front)
-		if err := visit(assembly.FixedHands(dynPt(460, 740)), front); err == nil {
-			t.Errorf("%s: want an error", tc.name)
+		if visited, err := visit(assembly.FixedHands(dynPt(460, 740)), front); err == nil || visited != 0 {
+			t.Errorf("%s: got (%d visited, %v), want (0, error)", tc.name, visited, err)
 		}
 	}
 }
