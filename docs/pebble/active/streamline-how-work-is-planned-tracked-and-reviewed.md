@@ -34,6 +34,10 @@ Made by Matt on 2026-12-21:
 - **Agents commit nothing straight to `main`,** not even a task filing or a one-line fix. It goes on the current branch, or on a small branch that lands at once.
   - **Why:** `main` then always equals `origin/main`, and `git branch --no-merged main` lists every local branch that waits for Matt.
   - **Rejected:** allowing small, obvious changes on `main`, as Pebble's `AGENTS.md` does by default. Pebble's script refuses to land a branch while `main` has unpushed commits, so a forgotten one would block the next landing.
+- **Agents point out each policy change twice, without stopping for it.** It goes in its own commit, with any code fixes it needs to pass the checks. The agent describes it in the next report to Matt, and again at the top of the request to land: what it adds, drops, and changes in meaning.
+  - **What counts:** a change to the meaning of what agents must do (`AGENTS.md` files, skills, `docs/TESTING.md`, `docs/UPDATING_AGENTS.md`), of what the program is for or what its answers mean (the Goal and Scope in `docs/DESIGN.md`, the query design principles, the query specification), or of what has to pass (the `Makefile`, `.golangci.yml`, the CI workflow). Fixing a link or typo, or ticking off a step, doesn't count.
+  - **Why:** Matt can object before much is built on a rule, and still reviews them all in one place.
+  - **Rejected:** only listing them when asking to land, which can come after more work was built on a rule Matt dislikes. Stopping for approval each time, which halts work too often.
 - **Keep `v2/`.** It costs little, and agents aren't confused by it in practice. Rejected: removing it now and keeping a tagged worktree.
 
 Proposed by Claude. Matt mostly agrees, and settles the details when reviewing each step:
@@ -50,9 +54,6 @@ Not changing: the tests and brute-force comparisons, `docs/TESTING.md`, `docs/RI
 
 All for Matt.
 
-- [ ] **How do policy changes stand out when a branch is reviewed?** Agents commit them without asking, so landing is the review.
-  - **Recommended:** each goes in its own commit, and the request to land lists those commits first, with what each adds, drops, and changes in meaning.
-  - **Also to settle:** which files count. Suggested: `AGENTS.md` files, skills, `docs/TESTING.md`, `docs/UPDATING_AGENTS.md`, the Goal and Scope in `docs/DESIGN.md`, `docs/query_design_principles.md`, the query specification, and the checks in the `Makefile`.
 - [ ] **Where does the landing script live?** Pebble's `scripts/land.py` already lands branches safely, but it runs `just gauntlet` by name. bikegeo needs `make pre-commit`.
   - **Recommended:** let the script take the check command as an argument, and keep one copy that both repositories run, so that a fix reaches both.
   - **Alternative:** copy it into bikegeo. That works on any machine with a clone, but the copies drift apart.
