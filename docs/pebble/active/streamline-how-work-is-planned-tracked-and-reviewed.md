@@ -38,6 +38,9 @@ Made by Matt on 2026-12-21:
   - **What counts:** a change to the meaning of what agents must do (`AGENTS.md` files, skills, `docs/TESTING.md`, `docs/UPDATING_AGENTS.md`), of what the program is for or what its answers mean (the Goal and Scope in `docs/DESIGN.md`, the query design principles, the query specification), or of what has to pass (the `Makefile`, `.golangci.yml`, the CI workflow). Fixing a link or typo, or ticking off a step, doesn't count.
   - **Why:** Matt can object before much is built on a rule, and still reviews them all in one place.
   - **Rejected:** only listing them when asking to land, which can come after more work was built on a rule Matt dislikes. Stopping for approval each time, which halts work too often.
+- **Copy Pebble's `scripts/land.py` into bikegeo,** and have it run `make pre-commit` in place of `just gauntlet`. Any clone of bikegeo can then land a branch.
+  - **Rejected:** running one shared copy from `~/src/pebble`, which would need that checkout and would run any half-finished edit in it. A `pebble land` command, which means a rewrite in Rust and adds Git landing to a tool that leaves the timing of commits to each project.
+  - **Accepted cost:** a fix to either copy has to be carried to the other by hand.
 - **Keep `v2/`.** It costs little, and agents aren't confused by it in practice. Rejected: removing it now and keeping a tagged worktree.
 
 Proposed by Claude. Matt mostly agrees, and settles the details when reviewing each step:
@@ -54,9 +57,6 @@ Not changing: the tests and brute-force comparisons, `docs/TESTING.md`, `docs/RI
 
 All for Matt.
 
-- [ ] **Where does the landing script live?** Pebble's `scripts/land.py` already lands branches safely, but it runs `just gauntlet` by name. bikegeo needs `make pre-commit`.
-  - **Recommended:** let the script take the check command as an argument, and keep one copy that both repositories run, so that a fix reaches both.
-  - **Alternative:** copy it into bikegeo. That works on any machine with a clone, but the copies drift apart.
 - [ ] **Where should Pebble itself prescribe the branch workflow?** Matt wants Pebble improved to prescribe it, with frequent landings. Nothing has changed in `~/src/pebble` yet, and no task is filed there.
   - **Recommended:** start with the `AGENTS.md` of both repositories. Pebble's still says that small, obvious changes go directly on `main` by default. In `pebble guide`, which ships to every project and leaves the timing of commits to each one, add only the general rule: one branch per line of work, landed when the owner says so.
 - [ ] **Build a thin web UI right after slice 3 of phase 6a?** Matt: "probably makes sense".
@@ -81,7 +81,7 @@ One commit per step. **(Review)** marks a step that changes policy or a specific
 - [ ] Settle the open questions, except the web UI. That one can wait until slice 3 is nearly done.
 - [ ] **(Review)** `AGENTS.md`: add the bar, and point to `.pebble/AGENTS.md`. Fold in "Flag drift", the rule to list nits and Plausible findings, and the `project-manager` skill, then delete that skill.
 - [x] Land the commits waiting on `main`.
-- [ ] **(Review)** Add the landing script, and the branch rules in `AGENTS.md`.
+- [ ] **(Review)** Copy in the landing script and its tests, add `make land`, and add the branch rules to `AGENTS.md`. Its Python rule allows only verification oracles, so widen that too.
 - [ ] Check each finding in section 5 of `TAKE_FROM_V2.md` against the code and the bar. File the survivors and delete the section.
 - [ ] File the remaining phase 6a steps, its open questions, and the later phases as tasks, linked with `needs`. Delete the lists they came from.
 - [ ] **(Review)** Add the `next-pebble` and `decide-pebbles` skills, and delete `docs/next-thing.md` and `docs/kickoff.md`.
