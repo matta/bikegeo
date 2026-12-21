@@ -56,6 +56,8 @@ All for Matt.
 - [ ] **Where does the landing script live?** Pebble's `scripts/land.py` already lands branches safely, but it runs `just gauntlet` by name. bikegeo needs `make pre-commit`.
   - **Recommended:** let the script take the check command as an argument, and keep one copy that both repositories run, so that a fix reaches both.
   - **Alternative:** copy it into bikegeo. That works on any machine with a clone, but the copies drift apart.
+- [ ] **Where should Pebble itself prescribe the branch workflow?** Matt wants Pebble improved to prescribe it, with frequent landings. Nothing has changed in `~/src/pebble` yet, and no task is filed there.
+  - **Recommended:** start with the `AGENTS.md` of both repositories. Pebble's still says that small, obvious changes go directly on `main` by default. In `pebble guide`, which ships to every project and leaves the timing of commits to each one, add only the general rule: one branch per line of work, landed when the owner says so.
 - [ ] **Build a thin web UI right after slice 3 of phase 6a?** Matt: "probably makes sense".
   - **For:** real use would show which of slices 4 to 8 matter.
   - **Against:** some rework when phase 6b renames readout fields and gives each `status` its own Go struct.
@@ -75,7 +77,7 @@ All for Matt.
 
 One commit per step. **(Review)** marks a step that changes policy or a specification.
 
-- [ ] Settle the first three open questions. The web UI can wait until slice 3 is nearly done.
+- [ ] Settle the first four open questions. The web UI can wait until slice 3 is nearly done.
 - [ ] **(Review)** `AGENTS.md`: add the bar, and point to `.pebble/AGENTS.md`. Fold in "Flag drift", the rule to list nits and Plausible findings, and the `project-manager` skill, then delete that skill.
 - [ ] Land the commits waiting on `main`, once Matt says so. No branch can land before them.
 - [ ] **(Review)** Add the landing script, and the branch rules in `AGENTS.md`.
