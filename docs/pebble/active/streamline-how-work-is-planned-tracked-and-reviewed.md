@@ -31,6 +31,9 @@ Made by Matt on 2026-12-21:
 - **Work on short-lived branches, and land them often.** Each line of work gets a branch. Agents commit to it in targeted steps without waiting for review, and Matt says when to land it.
   - **Why:** what a branch has that `main` doesn't is exactly the work that Matt hasn't accepted yet, so nothing is forgotten. The gap between `main` and `origin/main` gave that signal for only one line of work at a time.
   - **Rejected:** Claude's suggestion of a small `make land` for `main` only, which keeps that limit.
+- **Agents commit nothing straight to `main`,** not even a task filing or a one-line fix. It goes on the current branch, or on a small branch that lands at once.
+  - **Why:** `main` then always equals `origin/main`, and `git branch --no-merged main` lists every local branch that waits for Matt.
+  - **Rejected:** allowing small, obvious changes on `main`, as Pebble's `AGENTS.md` does by default. Pebble's script refuses to land a branch while `main` has unpushed commits, so a forgotten one would block the next landing.
 - **Keep `v2/`.** It costs little, and agents aren't confused by it in practice. Rejected: removing it now and keeping a tagged worktree.
 
 Proposed by Claude. Matt mostly agrees, and settles the details when reviewing each step:
@@ -47,9 +50,6 @@ Not changing: the tests and brute-force comparisons, `docs/TESTING.md`, `docs/RI
 
 All for Matt.
 
-- [ ] **Does anything still go straight to `main`?**
-  - **Recommended:** no, not even a task filing or a one-line fix. Then `main` always equals `origin/main`, and `git branch --no-merged main` lists everything that waits for Matt. A task filing goes on the current branch, or on a small branch that lands at once.
-  - **Alternative:** allow small, obvious changes on `main`, as Pebble's `AGENTS.md` does by default. Pebble's script refuses to land a branch while `main` has unpushed commits, so each one has to be landed first anyway.
 - [ ] **How do policy changes stand out when a branch is reviewed?** Agents commit them without asking, so landing is the review.
   - **Recommended:** each goes in its own commit, and the request to land lists those commits first, with what each adds, drops, and changes in meaning.
   - **Also to settle:** which files count. Suggested: `AGENTS.md` files, skills, `docs/TESTING.md`, `docs/UPDATING_AGENTS.md`, the Goal and Scope in `docs/DESIGN.md`, `docs/query_design_principles.md`, the query specification, and the checks in the `Makefile`.
@@ -77,9 +77,9 @@ All for Matt.
 
 One commit per step. **(Review)** marks a step that changes policy or a specification.
 
-- [ ] Settle the first four open questions. The web UI can wait until slice 3 is nearly done.
+- [ ] Settle the open questions, except the web UI. That one can wait until slice 3 is nearly done.
 - [ ] **(Review)** `AGENTS.md`: add the bar, and point to `.pebble/AGENTS.md`. Fold in "Flag drift", the rule to list nits and Plausible findings, and the `project-manager` skill, then delete that skill.
-- [ ] Land the commits waiting on `main`, once Matt says so. No branch can land before them.
+- [x] Land the commits waiting on `main`.
 - [ ] **(Review)** Add the landing script, and the branch rules in `AGENTS.md`.
 - [ ] Check each finding in section 5 of `TAKE_FROM_V2.md` against the code and the bar. File the survivors and delete the section.
 - [ ] File the remaining phase 6a steps, its open questions, and the later phases as tasks, linked with `needs`. Delete the lists they came from.
