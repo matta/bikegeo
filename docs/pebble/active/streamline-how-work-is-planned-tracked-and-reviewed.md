@@ -33,7 +33,9 @@ Made by Matt on 2026-12-21:
   - **Rejected:** Claude's suggestion of a small `make land` for `main` only, which keeps that limit.
 - **Agents commit nothing straight to `main`,** not even a task filing or a one-line fix. It goes on the current branch, or on a small branch that lands at once.
   - **Why:** `main` then always equals `origin/main`, and `git branch --no-merged main` lists every local branch that waits for Matt.
-  - **Rejected:** allowing small, obvious changes on `main`, as Pebble's `AGENTS.md` does by default. Pebble's script refuses to land a branch while `main` has unpushed commits, so a forgotten one would block the next landing.
+  - **Why no exception for small changes:** agents judged badly what could go on `main`. Matt often ended up with multi-commit changes there, or with agents asking to create a branch after the fact.
+  - **Also in Pebble's repository:** its `AGENTS.md` allowed small, obvious changes on `main`. It moves to the same rule, on the branch `work-on-branches` there.
+  - **Rejected:** allowing small, obvious changes on `main`. Pebble's script refuses to land a branch while `main` has unpushed commits, so a forgotten one would block the next landing.
 - **Agents point out each policy change twice, without stopping for it.** It goes in its own commit, with any code fixes it needs to pass the checks. The agent describes it in the next report to Matt, and again at the top of the request to land: what it adds, drops, and changes in meaning.
   - **What counts:** a change to the meaning of what agents must do (`AGENTS.md` files, skills, `docs/TESTING.md`, `docs/UPDATING_AGENTS.md`), of what the program is for or what its answers mean (the Goal and Scope in `docs/DESIGN.md`, the query design principles, the query specification), or of what has to pass (the `Makefile`, `.golangci.yml`, the CI workflow). Fixing a link or typo, or ticking off a step, doesn't count.
   - **Why:** Matt can object before much is built on a rule, and still reviews them all in one place.
