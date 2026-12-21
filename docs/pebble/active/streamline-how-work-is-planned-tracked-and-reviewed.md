@@ -80,7 +80,7 @@ All for Matt.
 One commit per step. **(Review)** marks a step that changes policy or a specification.
 
 - [x] Settle the open questions, except the web UI. That one can wait until slice 3 is nearly done.
-- [ ] **(Review)** `AGENTS.md`: add the bar, and point to `.pebble/AGENTS.md`. Fold in "Flag drift", the rule to list nits and Plausible findings, and the `project-manager` skill, then delete that skill.
+- [x] **(Review)** `AGENTS.md`: add the bar, and point to `.pebble/AGENTS.md`. Fold in "Flag drift", the rule to list nits and Plausible findings, and the `project-manager` skill, then delete that skill.
 - [x] Land the commits waiting on `main`.
 - [ ] **(Review)** Copy in the landing script and its tests, add `make land`, and add the branch rules to `AGENTS.md`. Its Python rule allows only verification oracles, so widen that too.
 - [ ] Check each finding in section 5 of `TAKE_FROM_V2.md` against the code and the bar. File the survivors and delete the section.

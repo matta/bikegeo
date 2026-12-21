@@ -70,19 +70,27 @@ These rules say where this project's types, interfaces, and encapsulation depart
 - Before committing or finishing: `make pre-commit`. If `go fix` changes anything, re-run until it's clean.
 - When a check fails, fix the cause. Don't weaken the check, and never add a suppression without a reason.
 
-## Goal
+## What Is Worth Doing
 
-The Goal in [docs/DESIGN.md](docs/DESIGN.md) decides what work is worth doing.
+The Goal in [docs/DESIGN.md](docs/DESIGN.md) says what the project is for. A change is worth making if:
 
-- **Flag drift:** when a plan, task, or discussion stops serving the Goal, say so in one line, even if Matt started it. Name what it displaces and offer to add it to Deferred Follow-Ups.
+- Matt asked for it,
+- it fixes something that went wrong in real use, or
+- it corrects a wrong figure, or a silently missing result, for a plausible bike.
+
+Leave everything else alone, even if it is a real bug. Mention it in one line of your report, and don't file a task. Matt may pick one such leftover to fix per session.
+
+- **Flag drift:** when a plan, task, or discussion stops serving the Goal, say so in one line, even if Matt started it. Name what it displaces and offer to add it to Deferred Follow-Ups. Work that continues after its question has been answered is drift too.
 - **Change the Goal only on Matt's instruction:** never edit, reinterpret, or widen it on your own.
 
 ## Workflow
 
+Work is tracked as Pebble tasks. Read @.pebble/AGENTS.md before you pick, file, or finish one.
+
 Follow [docs/UPDATING_AGENTS.md](docs/UPDATING_AGENTS.md) whenever you edit `AGENTS.md`, `docs/TESTING.md`, or a skill. Plan each phase of [docs/TAKE_FROM_V2.md](docs/TAKE_FROM_V2.md) with Matt in conversation before code changes begin.
 
 - **Review architecture before structure gets built on:** run [review-architecture](.agents/skills/review-architecture/SKILL.md) once a change that adds or reshapes packages, types, schemas, or boundaries is complete, before more work depends on it. When planning multi-commit work, mark these points in the plan: usually once at the end, plus once right after the first slice that sets a pattern later slices will repeat. Skip it for test-only, data-only, and bug-fix work. Structural mistakes are what get expensive to fix later at this stage of the project, while deterministic oracles and tests carry correctness.
-- **Fix only what clears the bar:** fix Confirmed high or medium findings, list nits and Plausible findings for Matt, and don't re-review a fix unless it addressed a high-severity finding.
+- **Fix what the change under review got wrong:** fix its Confirmed high or medium findings, and list its nits and Plausible findings for Matt. A problem that predates the change has to be [worth fixing](#what-is-worth-doing) on its own. Don't re-review a fix unless it addressed a high-severity finding.
 - **Run open-ended review requests directly:** when asked for an open-ended review, run the review mode that fits the change rather than stopping to ask which mode to use.
 - **Recommend rather than auto-run after coding:** when finishing substantial work without a review request, recommend the matching review in one line.
 
