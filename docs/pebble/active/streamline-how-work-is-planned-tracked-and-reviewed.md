@@ -1,9 +1,10 @@
 ---
 id: bike-bsdj45qq
 title: Streamline how work is planned, tracked, and reviewed
-status: todo
+status: in_progress
 priority: 10
 created_at: 2026-12-21T23:27:10.192003+00:00
+modified_at: 2026-12-21T23:30:54.062045+00:00
 tags:
   - workflow
 ---
@@ -19,14 +20,17 @@ Seen at `ad9749dd`:
 - `docs/` holds about 212,000 words. `docs/query-clauses-review/` is about 104,000 of them, and `QUERY_CLAUSES_DESIGN.md` is about 19,000.
 - Since 2026-12-14, 81 of 155 commits touched no Go code or data.
 - The Go app has no browser UI until phase 6c, which waits for slices 4 to 8 of phase 6a and all of 6b.
-- `main` is 63 commits ahead of `origin/main`. CI runs only on pushes and pull requests, so it hasn't checked those commits either.
+- `docs/next-thing.md` says "Don't push", and nothing says when to. `main` is 63 commits ahead of `origin/main`. CI runs only on pushes and pull requests, so it hasn't checked those commits either.
 
 ## Decisions
 
 Made by Matt on 2026-12-21:
 
 - **Track work in Pebble,** starting with this task.
-- **Matt reviews key policy changes as they go.** That covers `AGENTS.md`, skills, specifications, and documents of the same kind. No step below that changes one is finished until Matt has reviewed its diff.
+- **Matt reviews key policy changes as they go.** That covers `AGENTS.md`, skills, specifications, and documents of the same kind. No branch that changes one lands until Matt has reviewed that change.
+- **Work on short-lived branches, and land them often.** Each line of work gets a branch. Agents commit to it in targeted steps without waiting for review, and Matt says when to land it.
+  - **Why:** what a branch has that `main` doesn't is exactly the work that Matt hasn't accepted yet, so nothing is forgotten. The gap between `main` and `origin/main` gave that signal for only one line of work at a time.
+  - **Rejected:** Claude's suggestion of a small `make land` for `main` only, which keeps that limit.
 - **Keep `v2/`.** It costs little, and agents aren't confused by it in practice. Rejected: removing it now and keeping a tagged worktree.
 
 Proposed by Claude. Matt mostly agrees, and settles the details when reviewing each step:
@@ -43,15 +47,15 @@ Not changing: the tests and brute-force comparisons, `docs/TESTING.md`, `docs/RI
 
 All for Matt.
 
-- [ ] **How should the review of policy changes work?**
-  - **Recommended:** the agent leaves each policy change uncommitted, says what it adds, drops, and changes in meaning, and commits only after Matt approves.
-  - **Alternative:** do this whole task on a branch and review each file against `main`, as in Pebble. That suits the large deletions, but tasks filed on the branch stay invisible on `main` until it lands.
+- [ ] **Does anything still go straight to `main`?**
+  - **Recommended:** no, not even a task filing or a one-line fix. Then `main` always equals `origin/main`, and `git branch --no-merged main` lists everything that waits for Matt. A task filing goes on the current branch, or on a small branch that lands at once.
+  - **Alternative:** allow small, obvious changes on `main`, as Pebble's `AGENTS.md` does by default. Pebble's script refuses to land a branch while `main` has unpushed commits, so each one has to be landed first anyway.
+- [ ] **How do policy changes stand out when a branch is reviewed?** Agents commit them without asking, so landing is the review.
+  - **Recommended:** each goes in its own commit, and the request to land lists those commits first, with what each adds, drops, and changes in meaning.
   - **Also to settle:** which files count. Suggested: `AGENTS.md` files, skills, `docs/TESTING.md`, `docs/UPDATING_AGENTS.md`, the Goal and Scope in `docs/DESIGN.md`, `docs/query_design_principles.md`, the query specification, and the checks in the `Makefile`.
-- [ ] **Should bikegeo have a `land` step?** Claude first advised against it, then changed that advice.
-  - **Why it's needed:** `next-thing.md` authorizes commits on `main` and says "Don't push", and no step ever says when to push. So work piles up on one laptop, unchecked by CI.
-  - **What Pebble's script would bring:** `scripts/land.py` is 478 lines with 892 lines of tests. Much of it merges branches, handles worktrees, and deletes landed branches. bikegeo mostly commits straight to `main`. The script also calls `just gauntlet` by name.
-  - **Recommended:** adopt the rule, with a small `make land` for `main` only. It stops on uncommitted work or if `origin/main` has moved, runs `make pre-commit`, stops if that changed files, and pushes the commit it tested. An agent runs it when Matt says to land, which ends each reviewed piece.
-  - **Alternative:** make Pebble's script take the check command as a setting and use it in both repositories. Choose this if bikegeo will use short-lived branches as Pebble does.
+- [ ] **Where does the landing script live?** Pebble's `scripts/land.py` already lands branches safely, but it runs `just gauntlet` by name. bikegeo needs `make pre-commit`.
+  - **Recommended:** let the script take the check command as an argument, and keep one copy that both repositories run, so that a fix reaches both.
+  - **Alternative:** copy it into bikegeo. That works on any machine with a clone, but the copies drift apart.
 - [ ] **Build a thin web UI right after slice 3 of phase 6a?** Matt: "probably makes sense".
   - **For:** real use would show which of slices 4 to 8 matter.
   - **Against:** some rework when phase 6b renames readout fields and gives each `status` its own Go struct.
@@ -71,9 +75,10 @@ All for Matt.
 
 One commit per step. **(Review)** marks a step that changes policy or a specification.
 
-- [ ] Settle the first two open questions. The third can wait until slice 3 is nearly done.
+- [ ] Settle the first three open questions. The web UI can wait until slice 3 is nearly done.
 - [ ] **(Review)** `AGENTS.md`: add the bar, and point to `.pebble/AGENTS.md`. Fold in "Flag drift", the rule to list nits and Plausible findings, and the `project-manager` skill, then delete that skill.
-- [ ] **(Review)** Add the landing step, if Matt wants one, and land the waiting commits.
+- [ ] Land the commits waiting on `main`, once Matt says so. No branch can land before them.
+- [ ] **(Review)** Add the landing script, and the branch rules in `AGENTS.md`.
 - [ ] Check each finding in section 5 of `TAKE_FROM_V2.md` against the code and the bar. File the survivors and delete the section.
 - [ ] File the remaining phase 6a steps, its open questions, and the later phases as tasks, linked with `needs`. Delete the lists they came from.
 - [ ] **(Review)** Add the `next-pebble` and `decide-pebbles` skills, and delete `docs/next-thing.md` and `docs/kickoff.md`.
