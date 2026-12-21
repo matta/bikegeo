@@ -46,7 +46,7 @@ Made by Matt on 2026-12-21:
   - **Accepted cost:** a fix to either copy has to be carried to the other by hand.
 - **Keep `v2/`.** It costs little, and agents aren't confused by it in practice. Rejected: removing it now and keeping a tagged worktree.
 
-Proposed by Claude. Matt mostly agrees, and settles the details when reviewing each step:
+Proposed by Claude, and not agreed. Confirm each one with Matt before starting a checklist step that carries it out, and name everything the step deletes:
 
 - **A bar for what is worth doing.** See the draft below.
 - **One tracker.** The remaining steps of phase 6a, its open questions, and the deferred findings that survive the bar become tasks, and the lists they came from are deleted. Later phases become one task each, without detailed plans. Ideas that wait on a trigger stay in a short list in `docs/DESIGN.md`, because Pebble would show them as ready.
@@ -80,7 +80,7 @@ All for Matt.
 One commit per step. **(Review)** marks a step that changes policy or a specification.
 
 - [x] Settle the open questions, except the web UI. That one can wait until slice 3 is nearly done.
-- [x] **(Review)** `AGENTS.md`: add the bar, and point to `.pebble/AGENTS.md`. Fold in "Flag drift", the rule to list nits and Plausible findings, and the `project-manager` skill, then delete that skill.
+- [x] **(Review)** `AGENTS.md`: add the bar, and point to `.pebble/AGENTS.md`. Fold in "Flag drift" and the rule to list nits and Plausible findings. Keep the `project-manager` skill.
 - [x] Land the commits waiting on `main`.
 - [ ] **(Review)** Copy in the landing script and its tests, add `make land`, and add the branch rules to `AGENTS.md`. Its Python rule allows only verification oracles, so widen that too.
 - [ ] Check each finding in section 5 of `TAKE_FROM_V2.md` against the code and the bar. File the survivors and delete the section.
