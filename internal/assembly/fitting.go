@@ -13,6 +13,11 @@ import (
 // coordinates (BB at origin, +X forward, +Y up, mm). A landmark that is not
 // set is not fitted, and the inputs that would fit it are kept from the setup.
 //
+// Targets are points because that is how they are measured. A BRP height and
+// angle would name the same point, and would turn measured coordinates into
+// decimals nobody measured. The rear fit needs only the point's distance and
+// heading from BB.
+//
 // NewFitTarget is the only way to build a non-empty FitTarget; its fields are
 // unexported so a target cannot disagree with the hand relation it carries.
 // The zero value is the empty target, which fits nothing. The hand relation

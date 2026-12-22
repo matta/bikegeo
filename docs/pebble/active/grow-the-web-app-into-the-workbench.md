@@ -23,6 +23,13 @@ Section 2.6 of `docs/TAKE_FROM_V2.md` describes the layout, and `docs/WEB_API_DE
 
 The thin web UI should show which of these are worth building, so plan from what using it taught.
 
+## Findings
+
+The web pages deleted from the Go app followed these rules when the rider switched frame, size, fork, or seatpost. They are worth considering for the workbench:
+
+- **Keep the size and fork only if the new frame offers them.** Otherwise, mark the old choice as invalid, list what the new frame does offer, and show no result until the rider chooses.
+- **Leave a typed value as typed,** even when the switch puts it out of range, and report that it is.
+
 ## Open questions
 
 - **Do the thresholds for little room left (30 mm of insertion, 5 mm of rail) become settings,** or does the app show only the room left?
