@@ -72,11 +72,9 @@ All for Matt.
 
 ## Current state
 
-As of 2026-12-21, on the branch `streamline-workflow`. Nothing on it has landed or been pushed.
+As of 2026-12-21, the checked steps below have landed. Start a new branch for the next one.
 
-`make land` can land this branch, but Matt has said not to land it yet. The request to land must list the policy changes at the top.
-
-Next is checking section 5 of `TAKE_FROM_V2.md`. It carries out part of "One tracker", which Matt hasn't agreed to, so confirm that first.
+Next is checking section 5 of `TAKE_FROM_V2.md`. It carries out part of "One tracker", which Matt hasn't agreed to, so confirm that first. Claude offered to check each finding against the code and bring Matt the full list, with what it would do with each, before filing or deleting anything. Matt hasn't answered yet.
 
 ## Checklist
 
