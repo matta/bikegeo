@@ -1,8 +1,10 @@
 ---
 id: bike-yguz3ugnpn
 title: Say who decides without naming Matt in the rules
-status: todo
+status: done
 created_at: 2026-12-22T04:10:30.456865+00:00
+modified_at: 2026-12-22T13:41:23.835261+00:00
+resolved_at: 2026-12-22T13:41:23.835260+00:00
 tags:
   - workflow
 ---
@@ -24,21 +26,25 @@ Made by Matt on 2026-12-21:
 - **Rules don't name Matt.**
 - **Records may:** decisions, approvals, and the like keep the name, because it says who decided.
 
-## Open questions
+Made by Matt on 2026-12-22:
 
-- **What should a rule say instead?** Claude recommends naming nobody where that reads naturally ("Don't land without being asked"), and "the maintainer" elsewhere.
-  - "The user" is the usual word in agent instructions, but here it could mean someone who uses bikegeo.
-  - "The owner" could mean who owns a file or a task.
-  - "The operator" sounds like someone running a machine.
-- **What about rules that concern Matt's body and bikes?** "Read it before asking him about his fit" in `AGENTS.md` is about the rider, who needn't be the maintainer. Claude suggests "the rider" in such rules. `docs/RIDER_FIT.md` itself holds facts about Matt and can keep the name.
-- **Do the facts in `docs/DESIGN.md` stay as they are?** It names Matt only when it describes his fit and its history, so Claude would leave it alone.
+- **Prefer to say what agents must or must not do,** as in "Don't land until asked" rather than "Only the maintainer can land". Most readers of these rules are agents, so this is usually natural.
+- **Say "the maintainer" where that is clearer.** The term is fine. Avoiding it is a preference for where that reads naturally, never a reason for stilted or awkward wording.
+- **Avoid stark terms** such as "the operator".
+- **The Goal in `docs/DESIGN.md` keeps "The maintainer chooses what to explore",** and the facts there about Matt's fit keep the name.
+
+Settled by Claude:
+
+- **Rules about fit don't need "the rider" as a stand-in.** "Read it before asking about rider fit" reads naturally.
+- **`docs/chat/AGENTS.md` uses "the maintainer" most,** because it describes what the person does between turns. Its `awaiting Matt` mark is now `awaiting an answer`.
+- **`decide-pebbles` looks for "a similar heading"** instead of `**For Matt to think about:**`, which only finished tasks still use.
 
 ## Scope
 
 - **Policy change** in wording only. No rule may change its meaning.
 - Reword the documents listed above, and any rule that names Matt by then.
 - Reword "him", "he", and "his" along with the name.
-- Say in `docs/UPDATING_AGENTS.md`, under "Writing it", that a rule names a role and not a person.
+- Say in `docs/UPDATING_AGENTS.md`, under "Writing it", how to word a rule without naming a person.
 
 ## How to verify
 

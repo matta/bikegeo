@@ -1,21 +1,21 @@
 ---
 name: decide-pebbles
-description: Interview Matt about the unsettled choices in bikegeo's open Pebble tasks, and record the answers in the tasks so they can be built without interruption. Use when Matt wants to make decisions on pebbles, plan ahead, or unblock tasks.
+description: Interview the maintainer about the unsettled choices in bikegeo's open Pebble tasks, and record the answers in the tasks so they can be built without interruption. Use when the maintainer wants to make decisions on pebbles, plan ahead, or unblock tasks.
 ---
 
 # Decide pebbles
 
 Settle the open decisions in Pebble tasks, so that a later session can build each task without asking. This session only decides and records. Don't implement anything.
 
-Cover the task IDs that Matt gave along with this skill. If Matt gave none, cover all ready tasks, in the order of `pebble list --is-ready`.
+Cover the task IDs given along with this skill. If there are none, cover all ready tasks, in the order of `pebble list --is-ready`.
 
 First check your model as [next-pebble](../next-pebble/SKILL.md) says.
 
 ## Find the decisions
 
-Read each task with `pebble show <id>`, then the code, documents, and older tasks it refers to. Open choices may be under `## Open questions` or `**For Matt to think about:**`, or not written down at all: think each build through far enough to see what it needs.
+Read each task with `pebble show <id>`, then the code, documents, and older tasks it refers to. Open choices may be under `## Open questions` or a similar heading, or not written down at all: think each build through far enough to see what it needs.
 
-A decision is Matt's when it:
+Ask about a decision when it:
 
 - is costly to reverse, such as the query language, the output or data file formats, or a new dependency
 - names a package, query key, or output field
@@ -34,14 +34,14 @@ Ask up to four questions at a time, in task order. Each question must make sense
 
 If an answer raises a new question, ask it in the next batch.
 
-If Matt wants research before deciding, don't press for an answer. Turn the task into that research, ending with a recommendation for Matt to decide on.
+If the maintainer wants research before deciding, don't press for an answer. Turn the task into that research, ending with a recommendation to decide on later.
 
 ## Record
 
 After a series of questions, write the answers into the tasks together:
 
-- **`## Decisions`:** what was decided, why, and what was rejected. Say which ones Matt made and which you settled.
-- **The rest of the body:** update the scope to match, and remove the questions that are now answered. Whatever Matt leaves open goes under `## Open questions`.
+- **`## Decisions`:** what was decided, why, and what was rejected. Name who made each one, and say which you settled yourself.
+- **The rest of the body:** update the scope to match, and remove the questions that are now answered. Whatever is left open goes under `## Open questions`.
 - **A canceled task:** say why in the body, then set its status to `canceled`.
 
 Edit the body in the Markdown file, and the frontmatter with `pebble update`. Then run `pebble check` and commit.

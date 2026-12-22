@@ -1,10 +1,11 @@
 ---
 id: bike-bsdj45qq
 title: Streamline how work is planned, tracked, and reviewed
-status: in_progress
+status: done
 priority: 10
 created_at: 2026-12-21T23:27:10.192003+00:00
-modified_at: 2026-12-22T04:10:30.456871+00:00
+modified_at: 2026-12-22T13:41:49.626722+00:00
+resolved_at: 2026-12-22T13:41:49.626720+00:00
 needs:
   - bike-12xo9u9ag
   - bike-1ai7qede3
@@ -74,7 +75,7 @@ Not changing: the tests and brute-force comparisons, `docs/TESTING.md`, `docs/RI
 
 ## Current state
 
-The first steps have landed: Pebble is set up, `AGENTS.md` says what is worth doing, and `make land` lands a branch. Every remaining step is a task that this one needs, with the tag `workflow`. Close this one when they are all done or canceled, then go back to slice 3 of the query language.
+Every task that this one needs is done or canceled. The next work is slice 3 of the query language. The last check below, on where new tasks come from and whether `docs/` grew, is still to be made once about ten more tasks are finished.
 
 ## How to verify
 

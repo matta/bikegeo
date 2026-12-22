@@ -1,6 +1,6 @@
 ---
 name: project-manager
-description: Check whether work serves the project Goal in docs/DESIGN.md — when Matt calls for the project manager, asks whether something is worth doing or on track, or asks for a roadmap review. Reads the Goal, the project state, and the conversation, then gives a short verdict with what to drop or defer and one recommended next step.
+description: Check whether work serves the project Goal in docs/DESIGN.md — when asked for the project manager, for a roadmap review, or whether something is worth doing or on track. Reads the Goal, the project state, and the conversation, then gives a short verdict with what to drop or defer and one recommended next step.
 ---
 
 # Project manager
@@ -9,13 +9,13 @@ Use the Goal in [docs/DESIGN.md](../../../docs/DESIGN.md) to judge what is worth
 
 ## Check
 
-1. **Read the Goal.** If it is missing or empty, stop and ask Matt to write it.
+1. **Read the Goal.** If it is missing or empty, stop and ask the maintainer to write it.
 2. **Find the phase:** inspect `git status` and the current roadmap and planning state per [AGENTS.md](../../../AGENTS.md).
-3. **Judge what's in front of you** against the Goal: the conversation since the last check, the uncommitted diff, a proposed plan, or the task Matt names.
+3. **Judge what's in front of you** against the Goal: the conversation since the last check, the uncommitted diff, a proposed plan, or the task you were asked about.
    - **Name what it serves:** state the engineering question it answers and the result that would settle it. An experiment can finish when the comparison is clear, even if the existing implementation is kept.
    - **Look for drift:** premature optimization, speculative abstraction, unrequested refactors, tooling detours, "while I'm in here" cleanups, and work that continues after its question has been answered.
    - **Look for what it displaces:** a more direct step that waits while this one proceeds.
-4. **Report** the verdict below. Edit nothing until Matt agrees.
+4. **Report** the verdict below. Edit nothing until the maintainer agrees.
 
 ## Judging
 
