@@ -450,7 +450,7 @@ func gripShiftNote(entered, coupled pose.Point) string {
 }
 
 func gripTooltip(entered, coupled pose.Point, status string, gripMissRatio float64, miss pose.Vector) string {
-	tip := fmt.Sprintf("Target HandGrip (%.1f, %.1f) mm — %s (R = %.2f, miss %+.1f, %+.1f mm)",
+	tip := fmt.Sprintf("Target HandGrip (%.1f, %.1f) mm — %s (miss ratio %.2f, miss %+.1f, %+.1f mm)",
 		cleanZero(coupled.X(), 0.05), cleanZero(coupled.Y(), 0.05), status, cleanZero(gripMissRatio, 0.005), cleanZero(miss.X(), 0.05), cleanZero(miss.Y(), 0.05))
 	if note := gripShiftNote(entered, coupled); note != "" {
 		tip += "; " + note
