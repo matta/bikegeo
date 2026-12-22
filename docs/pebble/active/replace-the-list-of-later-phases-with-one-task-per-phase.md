@@ -21,9 +21,9 @@ Made by Matt on 2026-12-21, about phases 6b to 10 in section 4 of `docs/TAKE_FRO
 - **Every phase becomes a task, tagged `phase`.**
 - **Phase 6c, the web API, stays separate from phase 8, the workbench.** Rejected: Claude's proposal to merge them.
 - **Phase 7 loses its `solve` and `check` commands.** `bikegeo compare <file>` and Go tests cover them.
-- **Phase 9 becomes three tasks:** independent checks, drawing a part on its own, and diagrams that compare bikes. Claude proposed dropping the second. Matt keeps it as an essential debugging facility.
+- **Phase 9 becomes three tasks:** independent checks, drawing a part on its own, and diagrams that compare bikes. Claude proposed dropping the second. Matt keeps it as an essential debugging facility, and wants it as a page in the web app.
 
-Settled by Claude: the checks and the part drawing wait for nothing, and both come before `v2/` is deleted. The diagrams don't have to.
+Settled by Claude: the checks wait for nothing, and the part drawing only for the thin web UI. Both come before `v2/` is deleted. The diagrams don't have to.
 
 ## Scope
 
