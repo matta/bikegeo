@@ -299,7 +299,7 @@ spacers = [{ spacers_mm_range = { start = 0, end = 30, step = 1 } }]
 
 - **`on` is the join's `ON`.** It is one condition in the filter's language, over the columns of the part being adjusted as they stand before the adjustment: for sag, `fork.id`, `fork.kind`, `fork.travel_mm`, `fork.offset_mm`, and `fork.static_a2c_mm`. Any other column is an error. Left out, the entry applies to every part of that kind. The saddle position and the spacer stack belong to the whole setup and take no `on`.
 - **A fact about a class of parts is stated once.** The three entries above give the starting query's sag for every catalog suspension fork (checked against all 12 configurations), and a 120 mm fork added to the catalog later is covered.
-- **Each matching entry adds its values,** as a SQL `JOIN ... ON` does. Overlapping entries both apply (settled with Matt): two sags for one fork are two entries, and giving one fork the same sag value twice is an error.
+- **Each matching entry adds its values,** as a SQL `JOIN ... ON` does. Overlapping entries both apply (settled with Matt): two sags for one fork are two entries, and giving one fork the same sag value twice is an error. To give one fork its own sag instead of its class's, exclude it from the class's entry, as in `fork.travel_mm = 110 and fork.id <> 'sid_d1_110'`.
 - **A range** uses inclusive bounds (`start`, `end`, `step`): it gives every value starting at `start`, advancing by `step`, and stopping at or before `end`, as BigQuery's `GENERATE_ARRAY(start, end, step)` does. All three fields are required. A step that isn't positive, or a range with `start > end`, is an error.
 - **An entry gives each field as a value or as a range, never both.** Two ranges in one entry give every combination. Values that belong together, such as an insertion and its rail offset, are one entry for each pair.
 - **Spacers become an adjustment in slice 7.** Until then a comparison tries every 1 mm stack the steerer allows, as the code does today.
@@ -580,15 +580,3 @@ Review rule: all requirements from AGENTS.md, DESIGN.md and other design files a
 - [ ] **Retired keys.** Does every retired key (`build.seatpost`, `limit.rows_per_frame`, `settings.fork_options`) fail with an "unknown key" error that names the full key?
 - [ ] **Behavior preserved where claimed.** Is every pin change treated as a stop for Matt's decision?
 - [ ] **Docs follow the code.** When each slice lands, do the settled contracts move into doc comments and the CLI field reference, leaving this document to describe only what has no code home?
-
-## Open Questions
-
-- [ ] Names for every new key, field, and package (see Names above), settled with Matt slice by slice.
-- [x] **What overlapping sag entries mean (settled: both apply).** Overlapping entries follow SQL `JOIN ... ON` semantics: every matching entry adds its values (duplicate sag values for the same fork remain an error). To override a class rule for one fork, exclude it from the class rule with `and fork.id <> 'sid_d1_110'`.
-- [ ] **When a suspension fork with no sag is an error, before slice 3 wires the filter into `/compare`.** "Naming a fork, and its sag" says a fork is skipped only when the facts known before computing any figure already make the filter false. That lets the engine's order of work decide which queries fail, so an engine that computed a figure earlier could accept a query this one rejects.
-  - **Recommended:** name the columns that count instead. The error depends only on the columns of the parts themselves, before any adjustment, so not on `fork.sag_pct` or `fork.dynamic_a2c_mm`. Every other column counts as unknown, even to `is null`. A suspension fork with no sag is an error unless the filter is false for every combination that includes it.
-  - **To settle:** whether those are the right columns, and how the CLI help lists them.
-- [ ] **How `from` names a fork that comes in several configurations, before slice 7.** `fox34_120` has two offsets, so its ID alone doesn't say which dimensions to copy. Recommended: make `from` a condition that must match exactly one configuration, as `on` is a condition.
-- [ ] **What stays fixed when a supplied frame changes an angle, before any slice defines frames.** `from` keeps every other dimension the chart gives. The Seven Rev 2 drawing gives effective top tube and not reach, so a new seat tube angle moves its reach. On a frame charted by reach, it wouldn't.
-- [ ] **Whether a comparison must state its spacer stacks, in slice 7.** Recommended: yes, because a range the engine supplies is a hidden default.
-- [ ] **When `target` becomes a list.** It changes every saved query, so it should land before phase 7 saves scenario files.

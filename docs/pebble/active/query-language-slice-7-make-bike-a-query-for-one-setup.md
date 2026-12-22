@@ -15,6 +15,11 @@ The design is `docs/QUERY_CLAUSES_DESIGN.md`. Its "Speed targets" apply to any c
 
 **One setup as a query.** Needs slice 6's columns for every slot. The `bike` query fixes every slot and is one row; the saddle position and the spacer stack are stated as adjustments, in `compare` as well as `bike`, and the resolver's midpoint insertion and zero rail offset go; `saddle_off_target` joins the outcomes; the query-defined parts mechanism, with fork and cup definitions, offered by physics and stated limits, and based on a catalog part with `from` where the query asks; `bikegeo bike` names a fork by entry and configuration; and `compare` takes a HandGrip-only target with a stated saddle position, with a brute-force case for it.
 
+## Open questions
+
+- **Must a comparison state the spacer stacks it tries?** Recommended: yes, because a range that the engine supplies is a hidden default. The scope above and "What people see change" below assume so.
+- **How does `from` name a fork that comes in several configurations?** `fox34_120` has two offsets, so its ID alone doesn't say which dimensions to copy. Recommended: make `from` a condition that must match exactly one configuration, since `on` in a sag entry is a condition too. The design's examples write `from` as a plain ID.
+
 ## Remove the web UI's temporary workarounds
 
 `bike-yo5e113dla` makes each `compare` row's `bike_query` state the fitted saddle position and use the old built fork ID, because `bike` needs both until this slice. Both go here:

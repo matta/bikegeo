@@ -3,6 +3,9 @@ id: bike-6hlwer5fqc
 title: "Query language slice 3: add the filter to compare"
 status: todo
 created_at: 2026-12-22T04:17:30.008336+00:00
+modified_at: 2026-12-22T04:29:26.683964+00:00
+needs:
+  - bike-zx6ii1mefu
 ---
 
 **Purpose:** let a `compare` query filter on any part or figure, and state each fork's sag by a condition.
