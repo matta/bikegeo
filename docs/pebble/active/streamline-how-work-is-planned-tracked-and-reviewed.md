@@ -34,7 +34,7 @@ Made by Matt on 2026-12-21:
 - **Agents commit nothing straight to `main`,** not even a task filing or a one-line fix. It goes on the current branch, or on a small branch that lands at once.
   - **Why:** `main` then always equals `origin/main`, and `git branch --no-merged main` lists every local branch that waits for Matt.
   - **Why no exception for small changes:** agents judged badly what could go on `main`. Matt often ended up with multi-commit changes there, or with agents asking to create a branch after the fact.
-  - **Also in Pebble's repository:** its `AGENTS.md` allowed small, obvious changes on `main`. It moves to the same rule, on the branch `work-on-branches` there.
+  - **Also in Pebble's repository:** its `AGENTS.md` allowed small, obvious changes on `main`. It now has the same rule, landed as `38c4a93` with Matt's edits. Start from that wording for bikegeo's `AGENTS.md`.
   - **Rejected:** allowing small, obvious changes on `main`. Pebble's script refuses to land a branch while `main` has unpushed commits, so a forgotten one would block the next landing.
 - **Agents point out each policy change twice, without stopping for it.** It goes in its own commit, with any code fixes it needs to pass the checks. The agent describes it in the next report to Matt, and again at the top of the request to land: what it adds, drops, and changes in meaning.
   - **What counts:** a change to the meaning of what agents must do (`AGENTS.md` files, skills, `docs/TESTING.md`, `docs/UPDATING_AGENTS.md`), of what the program is for or what its answers mean (the Goal and Scope in `docs/DESIGN.md`, the query design principles, the query specification), or of what has to pass (the `Makefile`, `.golangci.yml`, the CI workflow). Fixing a link or typo, or ticking off a step, doesn't count.
@@ -74,6 +74,16 @@ All for Matt.
 > - it corrects a wrong figure, or a silently missing result, for a plausible bike.
 >
 > Leave everything else alone, even if it is a real bug. Mention it in one line of your report, and don't file a task. Matt may pick one such leftover to fix per session.
+
+## Current state
+
+As of 2026-12-21, on the branch `streamline-workflow`. Nothing on it has landed or been pushed.
+
+Waiting for Matt's answer:
+
+- **Is the bar right as written?** It is already in `AGENTS.md` on this branch, under "What Is Worth Doing". Matt approved starting that step, but hasn't confirmed the bar itself. Claude recommends keeping it. The risk is that a real bug outside the bar gets one mention and is then forgotten.
+
+After that comes the landing script step in the checklist. bikegeo has no script to land this branch until then.
 
 ## Checklist
 
