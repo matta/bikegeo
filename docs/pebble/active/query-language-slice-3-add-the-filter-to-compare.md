@@ -3,9 +3,10 @@ id: bike-6hlwer5fqc
 title: "Query language slice 3: add the filter to compare"
 status: todo
 created_at: 2026-12-22T04:17:30.008336+00:00
-modified_at: 2026-12-22T13:09:21.769853+00:00
+modified_at: 2026-12-22T14:13:21.704501+00:00
 needs:
   - bike-9j0dzedj16
+  - bike-prz5pgrgjy
   - bike-zx6ii1mefu
 ---
 
