@@ -1,9 +1,10 @@
 ---
 id: bike-vppghpru76
 title: Rework the design doc template and have AGENTS.md require it
-status: todo
+status: in_progress
 priority: 10
 created_at: 2026-12-22T03:55:23.287673+00:00
+modified_at: 2026-12-22T13:20:29.091285+00:00
 needs:
   - bike-bugumpul4p
 tags:
@@ -16,8 +17,8 @@ tags:
 
 Matt approved these on 2026-12-21, and the template's contents only as a first version: "I approve the initial contents but am not convinced yet."
 
-- **A design is a Pebble task** tagged `design`, and its body follows `docs/mini-design-doc.md`. It stays open until everything that builds it is closed.
-- **The template stays at that path.** No new skill, and no `docs/templates/` folder.
+- **A design is a Pebble task** tagged `design`, and its body follows `docs/design_doc_template.md`. It stays open until everything that builds it is closed.
+- **The template is renamed** from `docs/mini-design-doc.md`, so that its name says what it is. Matt asked for this on 2026-12-22. No new skill, and no `docs/templates/` folder.
 - **`AGENTS.md` only links to the template.** What a design contains, and when to write one, is said in the template.
 
 ## Scope
@@ -26,10 +27,10 @@ Matt approved these on 2026-12-21, and the template's contents only as a first v
 
 In `AGENTS.md`:
 
-- Add one rule, roughly: "Write a design as a Pebble task tagged `design`, following docs/mini-design-doc.md."
+- Add one rule, roughly: "Write a design as a Pebble task tagged `design`, following docs/design_doc_template.md."
 - Stop sending active plans to `docs/`. Lasting design rationale that spans packages still goes there. The plans already in `docs/` stay where they are.
 
-In `docs/mini-design-doc.md`, starting from [Design Docs at Google](https://www.industrialempathy.com/posts/design-docs-at-google/), which the template was distilled from:
+In the template, starting from [Design Docs at Google](https://www.industrialempathy.com/posts/design-docs-at-google/), which the template was distilled from:
 
 - **Say when to write one, at the top:** when the right design isn't obvious, and Matt and the agents need to agree before starting. A document that would only say "this is how we'll build it", with no trade-offs, isn't needed.
 - **Say how a design task runs:**
@@ -53,6 +54,10 @@ Keep the other headings, and keep it short: it is a template, not a copy of the 
 
 ## Checklist
 
-- [ ] Change the template and `AGENTS.md`
-- [ ] `make md-links` and `make pre-commit` pass
+- [x] Change the template and `AGENTS.md`
+- [x] `make md-links` and `make pre-commit` pass
 - [ ] Matt reviews the template carefully, and it is changed to match. This is the last step: until Matt has done it, leave this task `in_progress`, and don't treat the contents as settled.
+
+## Current state
+
+The first version is on the branch `design-doc-template`, waiting for the review that ends the checklist.

@@ -42,7 +42,7 @@ Made by Matt on 2026-12-21. `bike-vppghpru76` builds them.
 
 Settled by Claude:
 
-- **The template keeps its path.** A `docs/templates/` folder would hold one file.
+- **The template keeps its path.** Matt later had it renamed to `docs/design_doc_template.md`. A `docs/templates/` folder would hold one file.
 - **No trial on phase 6b is planned.** Claude had proposed one. The next design that is needed will test the format.
 
 ## Problem

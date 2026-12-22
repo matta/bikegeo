@@ -42,4 +42,4 @@ Made by Matt on 2026-12-21:
 
 ## How to verify
 
-`git grep -nw Matt -- '*AGENTS.md' .agents docs/TESTING.md docs/UPDATING_AGENTS.md docs/mini-design-doc.md ':!v2'` finds only records and facts.
+`git grep -nw Matt -- '*AGENTS.md' .agents docs/TESTING.md docs/UPDATING_AGENTS.md docs/design_doc_template.md ':!v2'` finds only records and facts.
