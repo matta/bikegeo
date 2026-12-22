@@ -315,7 +315,7 @@ spacers = [{ spacers_mm_range = { start = 0, end = 30, step = 1 } }]
 - **An entry gives each field as a value or as a range, never both.** Two ranges in one entry give every combination. Values that belong together, such as an insertion and its rail offset, are one entry for each pair.
 - **Spacers become an adjustment in slice 7.** Until then a comparison tries every 1 mm stack the steerer allows, as the code does today.
 - **Sag applies to suspension forks only.** A rigid fork is always at 0%, so a condition such as `fork.travel_mm <= 110` can't give it one. A record that matches no suspension fork adds nothing, as in the filter: an unknown ID is an error, and a number that matches nothing isn't.
-- **Where SQL would be silent, these are errors:** a suspension fork that could still pass the filter but has no sag, which a join would drop, and the same value stated twice for one part, whether by two records or a value inside a range.
+- **Where SQL would be silent, these are errors:** a suspension fork with no sag, which a join would drop (see "Naming a fork, and its sag"), and the same value stated twice for one part, whether by two records or a value inside a range.
 
 **Parts.** One list for each slot. A part is stated in full, or starts from a catalog part:
 
@@ -363,7 +363,16 @@ grip = { x_mm = 453.8, y_mm = 743 }
 
 - **Sag is a percent of travel,** because riders discuss it that way and one value can apply to forks of different travel. Workshop measurements stay in millimeters.
 - **Catalog length and sagged length are separate columns.** Sag shortens the installed fork but doesn't change which configuration it is.
-- **Only forks the filter could keep need a sag.** The resolver checks the filter on each combination's known part facts before computing any figure. A figure not computed yet is unknown, which is different from missing: even `is null` on it is unknown. A fork is skipped only when the known facts already make the filter false. A fork that could still pass and has no sag is a typed error naming it. Treating "not computed yet" as missing would wrongly drop rows under `is not null` (measured).
+- **Every suspension fork needs a sag, whatever the filter says.** A `compare` query that gives no sag for some suspension fork, from the catalog or its own, is an error naming that fork, even if the filter would drop every setup with it. An entry with no `on` covers them all, and the filter still decides which forks appear:
+
+  ```toml
+  filter = ["fork.id = 'sid_d1_110'"]
+
+  [adjustments]
+  fork_sag = [{ sag_pct = 15 }]
+  ```
+
+  This is stricter than it has to be, partly because it can be relaxed. If it proves annoying or confusing in practice, the filter can excuse some forks later, without changing the answer of any query that already works (see Alternatives Considered).
 - **The resolver applies sag,** so the option lists the engine takes hold installed forks, and the engine needs no separate fork-to-sag map that must agree with its fork list.
 
 #### `/bike`
@@ -402,6 +411,7 @@ fork_sag = [
     { on = "fork.id = 'sid_d1_110'", sag_pct = 15 },
     { on = "fork.id = 'sid_d1_110'", sag_pct = 20 },
     { on = "fork.travel_mm = 120", sag_pct_range = { start = 15, end = 25, step = 1 } },
+    { on = "fork.travel_mm in (100, 130)", sag_pct = 20 },
 ]
 ```
 
@@ -432,7 +442,7 @@ Settled with Matt:
 
 This is how the engine is built, not part of what a query means (see The as-if rule). Any engine whose answers the brute-force test accepts conforms, and later engines may work differently.
 
-- **Streaming, not materializing.** The engine is the enumeration and the general clauses together, and it never stores all ~3 million setups. The physical core enumerates setups to a caller-supplied function (`compare.VisitSetups` and `fit.RearSetup.VisitCockpits`, which stay callbacks, as settled with Matt). Before computing a combination's figures, the enumeration asks the caller whether its known part facts already rule it out, so a filtered-out handlebar is never placed. The conditions answer that for any row with some columns not known yet, without knowing which columns are parts. They check the rest as each setup arrives, and `internal/clause` keeps only the setups that can still survive grouping and the limits under the query's order. Only surviving rows get a full `Build.Place`.
+- **Streaming, not materializing.** The engine is the enumeration and the general clauses together, and it never stores all ~3 million setups. The physical core enumerates setups to a caller-supplied function (`compare.VisitSetups` and `fit.RearSetup.VisitCockpits`, which stay callbacks, as settled with Matt). Before computing a combination's figures, the enumeration asks the caller whether its known part facts already rule it out, so a filtered-out handlebar is never placed. The conditions answer that for any row with some columns not known yet, without knowing which columns are parts. A column not known yet is different from a missing one: even `is null` on it is undecided. Treating it as missing would wrongly drop rows under `is not null` (measured). The conditions check the rest as each setup arrives, and `internal/clause` keeps only the setups that can still survive grouping and the limits under the query's order. Only surviving rows get a full `Build.Place`.
 - **Cost.** Work scales with the rows that part facts alone can't rule out. The engine runs on one thread. Measured on an Apple M3 under light load:
   - the starting query's 2,991,934 setups (902 framesets × 107 stems × 31 spacer stacks) take about 0.20 s through the HandGrip function, against 0.56 s for today's eight-thread `compare.Rank` and 1.8 s for `AttachFront` per setup on one thread;
   - opening every seatpost gives 14,959,670 setups and takes 1.0 to 1.1 s;
@@ -480,6 +490,11 @@ The planning session settled each of these as a question. Each entry gives the c
 - **Filters for only the slots the current catalog varies.** Rejected because it ties the query engine to today's catalog, so adding a second handlebar would need an engine change.
 - **Naming a fork.** Permanent IDs written in the catalog for every configuration were considered. They would fix the renaming, but lock in names that state a configuration the columns already give.
 - **Sag.** A setting with one value per fork was the earlier choice. It can't show one fork at two sags, or a different sag on each frame.
+- **A suspension fork with no sag.** An error whatever the filter says, chosen by Matt on 2026-12-22 on Claude's recommendation. The rule is one sentence and never mentions the filter, so it can't depend on the order an engine works in. It can also be relaxed later without changing the answer of any query that works, if it proves annoying or confusing in practice. The others:
+  - **No rows and no error,** as a SQL join gives. A forgotten sag, or a new catalog fork with a travel no entry covers, would go missing silently. Making that an error later would break queries that ran.
+  - **An error only if the filter could keep the fork,** judged by the fork's own columns before sag, with every other column unknown. This is the likely way to relax the rule. It is small to build, but harder to explain, and it helps only a filter on the fork itself: one on `frame.id`, `status`, or `spacers_mm` still needs a sag for every suspension fork.
+  - **Judging by more columns than the fork's own** would check combinations of parts, which multiply with each slot.
+  - **The accepted costs:** a query about rigid forks states a sag that changes nothing, and one that gives a sag only to the fork it filters for is an error until it covers the rest.
 - **How a query supplies rows.** Parts, adjustments, and targets, each a list of records, where a record may apply to parts by a condition and may give a range. It was tested against the [use cases](query_use_cases.md). The others:
   - **Tables of literal rows under `values`,** with `values.fork_sag` naming each fork by ID, were the first choice. They can only list rows. The usual sag for each class of fork takes ten rows and misses the next fork the catalog gains, the Krampus sag question takes 93 rows, and a custom frame varied over two angles takes 55 complete frames. Records of plain values, IDs as values, and parts kept apart from sag all carry over from it.
   - **A `FROM` clause,** in which the query states its own joins, would let a query say how its tables combine. But no use case changes how parts join each other, so every query would restate the same physics.
@@ -488,7 +503,7 @@ The planning session settled each of these as a question. Each entry gives the c
   - **Everything about a part under its ID,** with a fork's definition beside its sag, makes one key both refer to parts and define them, and looks like a choice of which forks to compare.
   - **One list of forks holding both** repeats a defined fork's dimensions for each sag.
   - **No key, with every whole percent of sag in the table for the filter to narrow,** is the purest SQL. But a forgotten condition would silently show whichever sag fits best, and Matt's measured 16 mm of 110 mm falls between the steps.
-  - **The accepted costs:** conditions are used in a second place besides the filter, as SQL uses them in both `ON` and `WHERE`. A rule for a class and a record for one of its forks overlap unless the rule excludes that fork. A new catalog fork in a travel class no record covers still breaks a saved query that could include it, until the query gives its sag.
+  - **The accepted costs:** conditions are used in a second place besides the filter, as SQL uses them in both `ON` and `WHERE`. A rule for a class and a record for one of its forks overlap unless the rule excludes that fork. A new catalog fork in a travel class no record covers breaks a saved query, even one about other forks, until the query gives its sag.
 - **Which slots are row dimensions.** All ten. The review proposed deferring wheel and upper headset, and treating the lower cup as derived from frame and fork rather than a slot. Rejected because cup and headset stacks and wheel or tire choice change the fit and the handling, saddle and handlebar additions are planned, and each of these must later arrive without engine work. A slot with one option costs no rows.
 - **Naming a part in a slot with one option.** Unset is allowed only when exactly one option is compatible. Required keys for every slot would give `bike`, `coverage`, and the Fenrir survey keys with one legal value. Taking the first entry would be a hidden default that changes silently when a second option is added.
 - **Testing a slot with two options.** The engine and the oracle take their option lists as an argument, and the equivalence test runs on a fixture with two options in every slot. An injectable catalog, so code above the engine could run with two options, was rejected as test infrastructure for parts that don't exist. The one-option rule's error is tested on its resolver instead.

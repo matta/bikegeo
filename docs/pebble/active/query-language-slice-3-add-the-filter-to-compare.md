@@ -22,8 +22,8 @@ The figures and their columns, the condition parser in `internal/condition`, and
 
 The order and the split are provisional.
 
-- [ ] Give `/compare` sags stated by condition, as a value or a range (see "Rows the query supplies"), and name each row's fork by entry and configuration. `fork.travel_mm` is the one number column no row reports, so decide then whether a row should.
-- [ ] Wire the filter into `/compare`, with the early check on known part facts, the IDs of the catalog in use as the ID columns' allowed values, CLI help with each column's quantity, and the row cap. An unknown column in `order` gets no suggestion today, and could use the conditions' near matches. The error for forks with no sag should offer both remedies, adding the sags or narrowing the filter.
+- [ ] Give `/compare` sags stated by condition, as a value or a range (see "Rows the query supplies"), and name each row's fork by entry and configuration. Every suspension fork needs a sag, whatever the filter says (see "Naming a fork, and its sag"). The error should name the forks with none and say that an item with no `on` covers every fork. `fork.travel_mm` is the one number column no row reports, so decide then whether a row should.
+- [ ] Wire the filter into `/compare`, with the early check on known part facts, the IDs of the catalog in use as the ID columns' allowed values, CLI help with each column's quantity, and the row cap. An unknown column in `order` gets no suggestion today, and could use the conditions' near matches.
 - [ ] Add filters and a two-sag fork to the brute-force tests in `internal/clausetest` and `internal/query`.
 - [ ] Settle the Go type names with Matt, then rename everything that says "build" or "setup" for something else, in one piece. See "Say what is meant" below.
 - [ ] Run the CLI help check with fresh agents.
