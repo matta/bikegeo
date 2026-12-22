@@ -83,7 +83,7 @@ WITH fork AS (
 
 My Redshift seatpost at two different sags.
 
-- **Source:** plausible. [Pass 13](query-clauses-review/pass-13-supplied-rows.md) used seatpost sag as a case. Matt ruled on 2026-12-10 that the Redshift has a fixed sag, so the product offers no way to try several, and no product feature should. He wants the *language* to say it anyway, should the catalog model ever express it. So the language must not treat sag as something only a fork has.
+- **Source:** plausible. A review of the query design used seatpost sag as a case. Matt ruled on 2026-12-10 that the Redshift has a fixed sag, so the product offers no way to try several, and no product feature should. He wants the *language* to say it anyway, should the catalog model ever express it. So the language must not treat sag as something only a fork has.
 - **Tests:** several rows from one part that differ in a rider-dependent fact, written the same way as for a fork. A seatpost's sag is two numbers that only make sense together, along the shaft and rearward, so a design that handles a fork's single percentage may still fail here. The columns are made up.
 - **Priority:** should
 

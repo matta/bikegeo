@@ -1,9 +1,10 @@
 ---
 id: bike-ylfuxv20a
 title: Delete the folder of query clauses reviews
-status: todo
+status: in_progress
 priority: 10
 created_at: 2026-12-22T00:37:20.904599+00:00
+modified_at: 2026-12-22T12:59:24.011250+00:00
 needs:
   - bike-bom5jx7v6
 tags:
