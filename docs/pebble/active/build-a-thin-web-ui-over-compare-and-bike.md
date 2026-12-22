@@ -37,9 +37,12 @@ Until slice 7, `bike` can't take the query that `compare` would naturally write,
 
 Mark each place that does this, tests included, with a comment that starts `FIXME(bike-5gdn8eh0bo):` and says in plain English what `bike` can't do yet and what replaces the workaround. Keep each one in a single Go function, and none in TypeScript.
 
-## Open questions
+## Open questions for Matt
 
 - **For Matt: which request returns the diagram?** The design names none.
+- Choosing aspects of the TypeScript/React ecosystem: npm -vs- pnpm, prettier vs. biome, typescript linting (no type casting rules, strict TypeScript?), and any maner of other things that one could choose.
+- How a Go + React repository should be laid out. What are the options, pros/cons, etc.
+- How is the web app tested? Playwright? In CI? Do failures gate commit? Or are they run only on demand, at least to start?
 
 ## How to verify
 
