@@ -118,7 +118,7 @@ Landing a branch means moving `main` to include it, here and on `origin`.
   - **what has to pass:** the `Makefile`, `.golangci.yml`, the CI workflow
 - **Don't rebase a branch to land it.** Merge `main` into it only when it needs something from `main` or landing hits a conflict.
 - **Open a pull request only when Matt asks.**
-- **After changing `scripts/land.py` or its tests,** run `make test-land`, which neither `make check` nor CI does. Tell Matt if Pebble's copy needs the same fix.
+- **After changing `scripts/land.py` or its tests,** run `make test-land`, which neither `make check` nor CI does.
 
 ## Architecture
 
