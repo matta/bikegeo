@@ -24,15 +24,15 @@ Checked against the code at `00355b8a`. None makes `bikegeo` give a wrong answer
 - **Slice 4:** `bikegeo compare --help` says `RowsPerFrame`, where a query needs `rows_per_frame`.
 - **Slice 7:** `ResolvedBike.Completed` is a leftover that only a test reads.
 - **Slice 8 (two entries):** the `bike_query` that `bikegeo coverage` prints uses the starting bike's stem and spacers, which aren't chosen to reach the hands, and `--help` doesn't say so.
-- **Phase 6b:** `internal/compare` measures BRP angles in the opposite direction from the results, which all agree.
-- **Phase 6c:** the diagram's HandGrip tooltip says `R = 11.01`, and should say "miss ratio 11.01".
-- **Phase 7:** the seatpost is a filter in `compare` and a fixed part in `coverage`.
+- **`bike-45ia340hxu`, on miss signs:** `internal/compare` measures BRP angles in the opposite direction from the results, which all agree.
+- **`bike-kqgie74u77`, on the web API:** the diagram's HandGrip tooltip says `R = 11.01`, and should say "miss ratio 11.01".
+- **`bike-zogcagzoh0`, on scenario files:** the seatpost is a filter in `compare` and a fixed part in `coverage`.
 
 **Drop, because the code they describe is gone (13):** lost sag after a fork switch, browser validation, blank file strings, round-trip coverage, hand-written paths, when a rejection happens, the Q# test name, dropped sags, the `withStart` merge, remaining dotted strings, the unasserted field, `mustBikeLink`, and `overlayValues`.
 
 **Drop, because they are planned elsewhere (2):**
 
 - Unchosen defaults: slice 4 retires the ones on `compare`. The ones on `coverage` remain, and its `--help` states them.
-- Warnings about little room left: `docs/WEB_API_DESIGN.md` leaves them to phase 8.
+- Warnings about little room left: `docs/WEB_API_DESIGN.md` leaves them to `bike-ha00je64d1`.
 
 **Drop, because they are true but harmless (11):** unknown section errors, `BikeSettings`, float formatting, prose duplicates, `make deadcode` failing, the unnamed pitch error (it takes a nearly vertical saddle), repeated cockpit fields, `runCompare`'s exit code, the shared sag map, `idmatchTargets`, and merging the round-trip tests.

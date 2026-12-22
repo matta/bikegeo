@@ -880,7 +880,7 @@ func TestCompareRowReportedNumbersHaveColumns(t *testing.T) {
 
 	// Documented exceptions per docs/QUERY_CLAUSES_DESIGN.md:
 	// - drawing coordinates (poses) and target coordinates
-	// - signed misses (until phase 6b settles their signs)
+	// - signed misses (their sign convention isn't settled)
 	// - placement.bounds.*.min_mm/max_mm endpoints (room columns cover distances)
 	// - part attributes arriving in Slice 6 (lower cup, wheel)
 	exceptions := map[string]string{

@@ -79,7 +79,7 @@ No engineering slice is selected.
 - **`v2` engineering:**
   - Browser-edited scenarios, URL-encoded deltas from persisted scenarios, and in-app persistence (scenarios stay read-only `v2/data/scenarios/*.toml` files edited on disk).
   - Frame flip chips and fork travel spacers: keep distinct chip positions as separate frame entries (such as `otso-fenrir-stainless-rear`) until a second multi-chip frame enters the catalog.
-  - Eccentric-BB chart normalization and `chart_basis` metadata: keep `chart_basis` out of `frames.toml` until an eccentric-BB frame enters `frames.toml` or `bikegeo check` adds chart-consistency verification, so unused basis hypotheses cannot leak into `assumed_inputs`.
+  - Eccentric-BB chart normalization and `chart_basis` metadata: keep `chart_basis` out of `frames.toml` until an eccentric-BB frame enters `frames.toml` or a test needs it to check frames against their charts, so unused basis hypotheses cannot leak into `assumed_inputs`.
   - 49-scenario uncertainty coverage and statewise dominance: port `v1`'s uncertainty-box statewise dominance into `analysis` as an analysis mode after single-target scenario solving settles in the workbench.
   - Parametric frame optimization: looping Layer 3 over Layer 1 parameters (such as sweeping seat tube angle on a custom frame sketch) waits until `Scenario` comparison is in daily use.
   - Expanded mechanical standards: bottom-bracket shell standards, axle spacing, brake mounts, tire clearance, steerer cut limits, and seatpost shims remain out of scope until catalog breadth requires them.

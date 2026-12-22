@@ -16,7 +16,7 @@ It follows `docs/WEB_API_DESIGN.md`, with only the parts that this first version
 Made by Matt on 2026-12-21. `bike-cx5yqv0c` holds the reasons and what was rejected.
 
 - **The app edits the query as text.** It opens with the starting comparison's results in a table. A box holds the whole query as JSON, with a Run button and Go's error messages beside it. Clicking a row shows that bike's figures and its diagram.
-- **Only one part of phase 6b comes first:** each `status` of a readout becomes its own exported Go struct. The JSON doesn't change. Signs and field names change under the UI later, and until then two misses in it may use opposite signs.
+- **Only one part of `bike-45ia340hxu` comes first:** each `status` of a readout becomes its own exported Go struct. The JSON doesn't change. Signs and field names change under the UI later, and until then two misses in it may use opposite signs.
 - **The two workarounds below are temporary, until slice 7.** Each one gets a `FIXME` comment in the code, and `bike-5gdn8eh0bo` removes them.
 
 ## Scope
@@ -26,7 +26,7 @@ Made by Matt on 2026-12-21. `bike-cx5yqv0c` holds the reasons and what was rejec
 - `compare` rows gain a `bike_query`, so that the app doesn't work out a row's bike itself.
 - The React app does what the first decision says.
 
-These stay in phase 6c: the coverage endpoint, the lists of parts and columns in `GET /api/catalog`, the comparison with the published chart, the note about sliding dropouts, and the warnings about little room left.
+These stay in `bike-kqgie74u77`: the coverage endpoint, the lists of parts and columns in `GET /api/catalog`, the comparison with the published chart, the note about sliding dropouts, and the warnings about little room left.
 
 ## Temporary workarounds in `bike_query`
 

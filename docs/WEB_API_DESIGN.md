@@ -10,7 +10,7 @@ Today's pages must encode every query in a flat URL and a form. Phase 6a's filte
 
 - **Go owns every fact.** Geometry, validation, filtering, sorting, warnings, and diagrams come from Go. The React app edits a query and shows the answer.
 - **One contract for the CLI and the API.** `POST /api/compare`, `/api/bike`, and `/api/coverage` take the CLI's query documents as JSON and return the CLI's readouts. Invalid input returns `400` with `{"errors": [{"path": ..., "message": ...}]}`.
-- **`GET /api/catalog`** lists parts, columns (type, unit, allowed values, whether a value can be missing), starting queries, and saved scenarios once phase 7 adds them, so the app copies no tables.
+- **`GET /api/catalog`** lists parts, columns (type, unit, allowed values, whether a value can be missing), starting queries, and saved scenarios once `bike-zogcagzoh0` adds them, so the app copies no tables.
 - **Diagrams are SVG made in Go.** The API and `bikegeo bike --svg` use the same code, and `data-*` attributes let the app highlight parts.
 - **Generated TypeScript types.** `go generate` writes them from the Go query and readout structs, and `make pre-commit` checks that they are current. Each `status` of a readout is its own exported Go struct, so TypeScript can narrow on `status`.
 - **The API is also the seam for another server.** Its tests use recorded request and response files, which could check a server in any language. Their queries must not tie, because the engine shuffles tied rows. Nothing else is done for a port.
@@ -40,8 +40,8 @@ Today's pages must encode every query in a flat URL and a form. Phase 6a's filte
    - Delete `dotted.go`, blank-input handling, the rule that a single value is a one-item list, and `FieldError`'s `Raw` text.
    - The CLI takes TOML or JSON from a file or stdin, and coverage's `bike_query` becomes a JSON object that `bikegeo bike` accepts.
 3. **Build a thin API and React app** right after slice 3 of [QUERY_CLAUSES_DESIGN.md](QUERY_CLAUSES_DESIGN.md), before the readouts are settled. The Pebble task "Build a thin web UI over compare and bike" says what it includes.
-4. **Finish the API,** as phase 6c, once phase 6b has settled the readouts: `POST /api/coverage`, the lists of parts and columns in `GET /api/catalog`, and the facts listed below.
-5. **Grow it into the workbench** in phase 8 of [TAKE_FROM_V2.md](TAKE_FROM_V2.md).
+4. **Finish the API** (`bike-kqgie74u77`), once `bike-45ia340hxu` has settled the readouts: `POST /api/coverage`, the lists of parts and columns in `GET /api/catalog`, and the facts listed below.
+5. **Grow it into the workbench** (`bike-ha00je64d1`).
 
 ## Facts only today's pages show
 
@@ -49,9 +49,9 @@ The app needs these from a readout. The last commit whose `internal/web` still h
 
 - The comparison with the published chart: head tube angle, wheelbase, and the change in pitch from the charted bike.
 - The note for frames with sliding dropouts.
-- Warnings when little seatpost insertion (30 mm) or saddle rail (5 mm) is left. Phase 8 decides whether the thresholds become settings or the app shows only the room left.
+- Warnings when little seatpost insertion (30 mm) or saddle rail (5 mm) is left. `bike-ha00je64d1` decides whether the thresholds become settings or the app shows only the room left.
 
-Static workshop measurements appear nowhere today, and phase 8 needs them too.
+Static workshop measurements appear nowhere today, and the workbench needs them too.
 
 ## Alternatives considered
 

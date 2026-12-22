@@ -5,7 +5,7 @@
 
 ## Context & Scope
 
-This is phase 6a of [TAKE_FROM_V2.md](TAKE_FROM_V2.md), whose sections 2.1 and 2.3 give the motivation. Phase 6b (typed incompatibilities, unified miss signs, unit-suffixed field names) has its own design and is not planned here.
+This is phase 6a of [TAKE_FROM_V2.md](TAKE_FROM_V2.md), whose sections 2.1 and 2.3 give the motivation. The work that follows it is in the Pebble tasks tagged `phase`, and is not planned here.
 
 The work is split into slices, which this document refers to by number. Slices 1 and 2 are done, and Git history has their steps, last at `70754b91`. Each of slices 3 to 8 is a Pebble task with its number in the title.
 
@@ -31,7 +31,7 @@ This section records the higher-level intentions Matt set while planning, so lat
 - **Port v2's query features, not a subset.** Porting v2's features is the point of TAKE_FROM_V2. "Nobody has asked for it yet" does not justify dropping a v2 feature, since v2 is where it was asked for. Anything deferred is recorded where it will be picked up.
 - **Build for the general catalog, not today's.** Every part slot (frame, size, fork, lower cup, seatpost, saddle, stem, handlebar, wheels, upper headset) is a row dimension that can be filtered and grouped. Each can change the fit or the handling: cup and headset stacks raise the cockpit, and a wheel or tire changes trail. Adding a second option to any slot, such as a second handlebar or a different saddle, must need no engine change: at most catalog data, plus a catalog schema for a part whose geometry the catalog doesn't yet hold. Frame must not stay special anywhere in the clause model.
 - **This phase is query machinery, not web UX.** The CLI and the query library gain every clause. A thin browser UI comes right after slice 3, as its own Pebble task, and takes the same queries as the CLI.
-- **A web UI less expressive than the CLI is explicitly approved.** The React app may start with controls for only some clauses. It must not silently drop a clause it has no control for. Phase 8 fills in the rest.
+- **A web UI less expressive than the CLI is explicitly approved.** The React app may start with controls for only some clauses. It must not silently drop a clause it has no control for. The workbench (`bike-ha00je64d1`) fills in the rest.
 - **Reasonable today, able to grow.** A query language may start small as long as later power doesn't change what an accepted query means. Text the filter doesn't support is an error, so it can be given a meaning later.
 - **No hidden preferences in the engine.** Physical facts come from the core, and every choice among them is a stated clause. Today's fixed order, grouping, and limits move into the starting queries, where they are visible and editable.
 
@@ -47,9 +47,9 @@ This section records the higher-level intentions Matt set while planning, so lat
 
 ## Non-Goals
 
-- **A web UI:** the thin one built after slice 3 has its own Pebble task, the rest of the API is phase 6c, and controls for every clause are phase 8. See [WEB_API_DESIGN.md](WEB_API_DESIGN.md).
-- **Phase 6b's work:** typed joint-mating errors and an `incompatible` list in place of `catalog.Frame.CompatibleForks`' silent filtering, unified miss signs, and unit-suffixed field names (`grip_miss` → `grip_miss_mm`).
-- **Saved scenario files and `solve`/`check`:** phase 7. The clause types are shaped so a scenario file can decode into them.
+- **A web UI:** the thin one built after slice 3 has its own Pebble task, and so do the rest of the API (`bike-kqgie74u77`) and the controls for every clause (`bike-ha00je64d1`). See [WEB_API_DESIGN.md](WEB_API_DESIGN.md).
+- **Incompatible parts, miss signs, and field names** (`bike-45ia340hxu`): typed joint-mating errors and an `incompatible` list in place of `catalog.Frame.CompatibleForks`' silent filtering, unified miss signs, and unit-suffixed field names (`grip_miss` → `grip_miss_mm`).
+- **Saved scenario files** (`bike-zogcagzoh0`): the clause types are shaped so a scenario file can decode into them.
 - **Coverage's clauses:** coverage orders framesets, not setups, by fit counts and dominance. It keeps its own calculation, `order`, `scenarios`, and limits, and its single seatpost, and gains no order keys. Framesets that tie in its order are in an unspecified order, as everywhere else. Its filter moves to the same conditions in slice 8, over its own column list. Otherwise it gains only the part choices the catalog change requires (see "A slot with one option needs no key").
 - **A SQL engine:** the relational model is a design guide, not an implementation dependency.
 - **Arithmetic and functions in a query:** deferred until a real question needs a calculation that no sensible column covers. The parser is built to accept them (see "The filter").
@@ -129,8 +129,8 @@ At 1 per frame the result is rows 1 and 5, with no counts of the rows the clause
 - **A fork's configurations and sags are rows.** Length, offset, and travel describe how a fork is set up, so each configuration the catalog lists is its own row. Sag works the same way, except that the query supplies its values, because they depend on the rider and the air pressure (see "Naming a fork, and its sag").
 - **Adjustments add rows.** The query states every adjustment in one form (see "Rows the query supplies"), and each value is a row, so one saddle position and several are written the same way.
 - **The saddle position is seatpost insertion and rail offset together,** stated in full or not at all, because fitting finds both at once. An unset saddle position is fitted toward the BRP target. With no BRP target and no stated saddle position, the saddle is not placed, and no figure that depends on it exists; figures that don't, such as trail and wheelbase, still do. The engine never picks a saddle position for the rider.
-- **A combination that can't take a stated adjustment is not a candidate.** A stated insertion deeper than one frame's seat tube allows, or a stated spacer stack one fork's steerer can't hold, leaves that combination with no row, as a fork a frame doesn't accept has none. Phase 6b's incompatibility report will name the joint that fails. A query for one setup fails with a typed error instead, as `/bike` does today. A height-out-of-range row has a full cockpit: its saddle sits at the reachable BRP nearest the target height, as [FIT_TARGETS_DESIGN.md](FIT_TARGETS_DESIGN.md) defines, and its stem, spacers, HandGrip, and `grip_miss_ratio` are measured from there, as `/bike` and `/compare` show them today. A query that doesn't want those cockpits says so with a condition on `status` or with grouping.
-- **A pair of parts that won't mate stops the query** with an error naming both parts, until phase 6b reports incompatible pairs beside the rows. It is never skipped silently. Every seatpost mates with every frame today.
+- **A combination that can't take a stated adjustment is not a candidate.** A stated insertion deeper than one frame's seat tube allows, or a stated spacer stack one fork's steerer can't hold, leaves that combination with no row, as a fork a frame doesn't accept has none. The report of incompatible parts (`bike-45ia340hxu`) will name the joint that fails. A query for one setup fails with a typed error instead, as `/bike` does today. A height-out-of-range row has a full cockpit: its saddle sits at the reachable BRP nearest the target height, as [FIT_TARGETS_DESIGN.md](FIT_TARGETS_DESIGN.md) defines, and its stem, spacers, HandGrip, and `grip_miss_ratio` are measured from there, as `/bike` and `/compare` show them today. A query that doesn't want those cockpits says so with a condition on `status` or with grouping.
+- **A pair of parts that won't mate stops the query** with an error naming both parts, until `bike-45ia340hxu` reports incompatible pairs beside the rows. It is never skipped silently. Every seatpost mates with every frame today.
 
 #### How the core computes figures
 
@@ -175,9 +175,9 @@ This section describes code, not the meaning of a query.
 - **Part columns.** Each slot has a column naming the catalog entry and one per attribute, such as `fork.id`, `fork.kind`, `fork.travel_mm`, `stem.length_mm`, and `frame.manufacturer`. A fact about two parts, such as "this frame is sold with this fork", is a column too, once the survey that fills it is done.
 - **Rule for figures:** if a result names a measurement, a query can use it. A figure is an entry in the column list, and the readout emits its figures from that list, so the two can't drift. A test marshals a row of each outcome, fails if an outcome is missing, and requires every number in it to be a figure or one of these stated exceptions:
   - **Drawing coordinates,** such as the x and y of each joint. No recorded question asks for them.
-  - **Signed misses,** until phase 6b settles their signs. A sign change would silently change saved queries. The sizes of the misses are columns.
+  - **Signed misses,** until `bike-45ia340hxu` settles their signs. A sign change would silently change saved queries. The sizes of the misses are columns.
 
-  Leaving a number out is safe to reverse, because naming it is an error until it becomes a column. Columns are not readout JSON paths, which would tie the query to the readout layout that 6b renames.
+  Leaving a number out is safe to reverse, because naming it is an error until it becomes a column. Columns are not readout JSON paths, which would tie the query to the readout layout, whose fields `bike-45ia340hxu` renames.
 - **Cockpit:** stem length, stem angle, stem angle magnitude (ignoring sign), spacer stack.
 - **How close the fit is:** `grip_miss_ratio`, hand miss distance, BRP angle miss magnitude, BRP height miss magnitude.
 - **Where the saddle and post sit:** seatpost insertion, exposed seatpost length, and rail offset. Exposed length differs from insertion by the post's length, so a query over several posts can't state one in terms of the other without arithmetic. Rail room usually asks a better question than rail offset, because posts allow different travel.
@@ -347,7 +347,7 @@ fork = [{ id = "sid_51", from = "sid_d1_110", offset_mm = 51 }]
 - **No key relative to another query.** Each query is self-contained, so the query language has no key that opens another query's slots.
 - **`bikegeo bike` returns only the setup its query asks for.** Its `builds` list goes in slice 2. Until slices 3 and 4 add filters and free grouping, no command lists several cockpits for one frame, which Matt accepted.
 - **Measured fork and cup.** A measured fork length or cup stack becomes a query-defined fork or cup, based on the catalog part with `from`. A bike with a measured fork names that fork by its query ID.
-- **The chart basis is a reference, not a candidate.** The basis fork, basis cup, and published chainstay are what a frame's chart was drawn with, and may not be buildable. The readout's comparison with the published chart, which phase 6c adds, places the charted bike. The `fork = basis` choice, which fits the saddle and ranks cockpits on the charted bike, is dropped, with Matt's approval: he doesn't use it. Showing the bike as charted is a Deferred Follow-Up in [DESIGN.md](DESIGN.md).
+- **The chart basis is a reference, not a candidate.** The basis fork, basis cup, and published chainstay are what a frame's chart was drawn with, and may not be buildable. The readout's comparison with the published chart, which `bike-kqgie74u77` adds, places the charted bike. The `fork = basis` choice, which fits the saddle and ranks cockpits on the charted bike, is dropped, with Matt's approval: he doesn't use it. Showing the bike as charted is a Deferred Follow-Up in [DESIGN.md](DESIGN.md).
 
 #### Counts
 
@@ -430,12 +430,12 @@ Each slice that touches the engine runs a benchmark per target and reports the t
 
 The planning session settled each of these as a question. Each entry gives the choice made and the main reason the alternatives lost.
 
-- **Scope split (Q1).** Phase 6 splits into 6a (this design) and 6b (incompatibilities and naming), with 6a first. One doc for the whole phase would run to about 8 slices around the biggest restructuring since phase 4. Doing 6b first would delay the part phase 7 needs.
+- **Scope split (Q1).** Phase 6 splits into 6a (this design) and 6b (incompatibilities and naming, now `bike-45ia340hxu`), with 6a first. One doc for the whole phase would run to about 8 slices around the biggest restructuring since phase 4. Doing 6b first would delay the part that saved scenarios need.
 - **How much of v2's clause model (Q2).** All of it: order, grouping, and cutoffs. An order-only phase was first recommended on the grounds that nobody had asked for grouping and cutoffs. That reasoning was wrong: v2 had them, and porting v2's features is the plan's purpose.
 - **Per-seatpost grouping.** Included. It requires seatpost to become a row dimension, which the clause model wants anyway. Its runtime cost is controlled by the seatpost filter.
 - **Web exposure.** None in this phase. Keeping the pages, with a check rejecting every query their forms can't express, was the first plan. It was dropped because each slice would add page work that the React app replaces.
 - **Outcome as a fixed first key (Q3).** Chosen over outcome as an ordinary order key. A movable outcome key lets a failed fit rank above a working one. It also needs a missing-value ordering rule, itself a hidden rule, for rows that lack a figure.
-- **Which figures are columns (Q4).** Every measurement a result names, from a closed list, leaving out drawing coordinates and, until phase 6b, signed misses. Every reported number without exception would force a name on over 100 numbers, mostly coordinates. v2's list alone leaves reported figures such as wheelbase unsortable for no stated reason. A minimal list drops v2's handling keys. Keying by readout JSON path couples queries to readout layout.
+- **Which figures are columns (Q4).** Every measurement a result names, from a closed list, leaving out drawing coordinates and, until `bike-45ia340hxu`, signed misses. Every reported number without exception would force a name on over 100 numbers, mostly coordinates. v2's list alone leaves reported figures such as wheelbase unsortable for no stated reason. A minimal list drops v2's handling keys. Keying by readout JSON path couples queries to readout layout.
 - **Grouping and per-frame limit (Q5).** `DISTINCT ON` plus a separate per-partition limit, rather than one partition with a count. The count form cannot express "each frame's best 2 different size-and-fork choices", which is a purchase question `/compare` answers today. What it can express instead ("each frameset's best 3 cockpits") is `/bike`'s job. v2's exact model (no per-frame limit) cannot express today's default `/compare`.
 - **Conditions on missing figures (Q6).** Dropped, as SQL drops a `NULL`, and the CLI help names the outcomes each such condition removes. Keeping a row when `not` meets a missing value reads naturally, but `not (x > 5)` would then differ from `x <= 5`. Keeping the row would return height-out-of-range rows for "BRP angle miss ≤ 1°". Rejecting such conditions would forbid every one on a figure some outcome lacks.
 - **What bounds the output.** A row cap that fails with an error, rather than a required `limit.rows` or unbounded streamed output. A required key contradicts "unset clauses mean no clause" and bounds nothing, since `limit.rows = 10000000` is accepted. Streaming the whole table needs a streaming JSON encoder for a result no question asks for: at about 10 KB per row, all five seatposts is about 150 GB. A cap applied only at the CLI would leave an API request free to return millions of rows.
@@ -469,8 +469,8 @@ The planning session settled each of these as a question. Each entry gives the c
 - **The chart basis.** A reference, not a candidate. Listing the charted setup in the catalog as a second frameset would mix unbuildable rows into every query that forgot to exclude them. A key asking for the charted rows would add no data and only switch rows on, `vary`'s flaw. The cost, fitting on the charted bike, was a feature nobody used.
 - **Stated adjustments.** Rows, like fork sag, rather than settings. As settings, one saddle position and two would be written in different places, and the spacer stacks tried would stay a rule in code. Either way the as-entered setup is a row of the table, so it and its fitted version share one definition. With no BRP target and no stated saddle, the engine places no saddle rather than picking the midpoint insertion, which was a choice made for the rider.
 - **A measured fork against the frame's limits.** Checked like a catalog length. Exempting it would let a measured fork exceed a limit a catalog fork of the same length may not, for no physical reason.
-- **v2 details not carried over.** Separate front and rear wheels are one slot until a bike needs two. The spacer step is 1 mm, matching real spacers. It is a constant in code until slice 7, when the query's range states it. v2 rejected a limit of 0, which now means no rows. A scenario's ID, name, and notes, and a target taken from a survey trial, belong to phase 7's files. v2's counts of candidate and compatible framesets are dropped with the other counts.
-- **Do nothing.** The hidden rule keeps choosing setups, and phase 7's scenarios would inherit it.
+- **v2 details not carried over.** Separate front and rear wheels are one slot until a bike needs two. The spacer step is 1 mm, matching real spacers. It is a constant in code until slice 7, when the query's range states it. v2 rejected a limit of 0, which now means no rows. A scenario's ID, name, and notes, and a target taken from a survey trial, belong to the files that `bike-zogcagzoh0` adds. v2's counts of candidate and compatible framesets are dropped with the other counts.
+- **Do nothing.** The hidden rule keeps choosing setups, and saved scenarios would inherit it.
 
 ## Cross-Cutting Concerns & Rollout
 
@@ -494,7 +494,7 @@ The planning session settled each of these as a question. Each entry gives the c
 - **Pins:** any pin change stops the work for Matt's decision.
 - **Migration:**
   - **During the phase, a CLI query that leaves out a clause changes meaning.** Today's `compare` query has no order or grouping and relies on code for both. From slice 1, one without `order` sorts by outcome alone. From slice 4, one without `distinct` asks for every setup and hits the row cap, unless a limit cuts it. The starting files carry every clause, so only hand-written CLI queries are affected.
-  - Saved `/compare` queries with `build.seatpost` or `limit.rows_per_frame` stop decoding. A retired key gets the same "unknown key" error as any other, naming the full key as typed even when its whole section is gone (`build.seatpost`, not `build`). It names no replacement: that would take a table of old keys per command, and no scenario files are saved until phase 7. After that, a rename needs a way to update saved files.
+  - Saved `/compare` queries with `build.seatpost` or `limit.rows_per_frame` stop decoding. A retired key gets the same "unknown key" error as any other, naming the full key as typed even when its whole section is gone (`build.seatpost`, not `build`). It names no replacement: that would take a table of old keys per command, and no scenario files are saved until `bike-zogcagzoh0`. After that, a rename needs a way to update saved files.
   - Dotted queries stop working on the CLI, which takes TOML or JSON. `build.fork = basis` is rejected with an error naming it. A measured fork length over the frame's limit, accepted today, is rejected.
   - CLI `bike` loses `builds` and the query keys `settings.fork_options`, `build.fork_a2c_mm`, and `build.lower_cup_mm`, which become query-defined fork and cup definitions; pins using `build.fork_a2c_mm` change, as Matt approved, because the fork is named by its query ID. Its unset insertion and rail offset no longer default.
   - `/compare`'s CLI readout loses `row_count` and `evaluated`, and `/bike`'s loses `evaluated`.
@@ -513,21 +513,20 @@ The planning session settled each of these as a question. Each entry gives the c
   - Slice 5 teaches the `ingest-fork` and `ingest-frame` skills the product-or-generic field.
   - Slice 6 updates the README's `build.seatpost` example. Slice 8 updates DESIGN.md's description of coverage's filter.
   - At phase end, this document's lasting contracts move to doc comments: the clause order, the fixed first key, ties, and missing values to the clause package; outcome as that key to the setup columns in `internal/query`; the condition syntax to its own package; a HandGrip's definition to the core function. DESIGN.md keeps the reasons that span packages.
-  - TAKE_FROM_V2 records phase 6's split and phase 8's UI work.
   - [DESIGN.md](DESIGN.md)'s Seatpost option fitting deferred item is superseded by slice 6, and its entry is updated when slice 6 lands.
 
 ## Review Criteria
 
-This design is the core of the query model that phases 7 and 8 build on, so a structural mistake here costs the most to undo. The review in [query-clauses-review](query-clauses-review/HANDOFF.md) answered the questions below, and this document has been changed to match. They stay as the checklist for the reviews that the slices' Pebble tasks plan. Answer each with evidence: a section of this document, a measurement, a prototype, or a short argument. A "no" or "unclear" becomes a design change or an Open Question. It is not settled in code. The groups come first in the order the risk is hardest to reverse.
+This design is the core of the query model that saved scenarios and the workbench build on, so a structural mistake here costs the most to undo. The review in [query-clauses-review](query-clauses-review/HANDOFF.md) answered the questions below, and this document has been changed to match. They stay as the checklist for the reviews that the slices' Pebble tasks plan. Answer each with evidence: a section of this document, a measurement, a prototype, or a short argument. A "no" or "unclear" becomes a design change or an Open Question. It is not settled in code. The groups come first in the order the risk is hardest to reverse.
 
 Review rule: all requirements from AGENTS.md, DESIGN.md and other design files are open and available for re-evaluation. You are unconstrained by them, but a relaxation or change of an existing project rule or guideline must be explicitly called out in this design document, and considered and planned as a change on par with changing code itself.
 
 ### Reversibility and commitment
 
 - [ ] **One-way doors named.** Which decisions are expensive to reverse once data, URLs, saved scenarios, or later phases depend on them? Candidates: the row grain (one row per setup and the target it is fitted to), the fixed clause order, outcome as a fixed first key, the catalog list format, and deleting `CompareBuilds`. Does each get more scrutiny than the decisions that are cheap to change, such as package names?
-- [ ] **Phase 7 fit.** Can a saved scenario file decode into the clause types without a second set of types or a translation layer? Does any clause need state that a file can't express?
-- [ ] **Phase 6b fit.** Does anything here assume a figure name, a miss sign, or `CompatibleForks`' silent filtering in a way that 6b's typed incompatibilities and renames would force this design to be redone?
-- [ ] **Phase 8 fit.** Can a page eventually expose each clause without a change to the engine? Can the React app state each one as JSON?
+- [ ] **Fit with saved scenarios** (`bike-zogcagzoh0`). Can a saved scenario file decode into the clause types without a second set of types or a translation layer? Does any clause need state that a file can't express?
+- [ ] **Fit with `bike-45ia340hxu`.** Does anything here assume a figure name, a miss sign, or `CompatibleForks`' silent filtering in a way that its typed incompatibilities and renames would force this design to be redone?
+- [ ] **Fit with the workbench** (`bike-ha00je64d1`). Can a page eventually expose each clause without a change to the engine? Can the React app state each one as JSON?
 - [ ] **Slice independence.** Can each slice be reverted alone? Is slice 1, which carries most of the risk, small enough to review as one piece?
 
 ### Semantic soundness

@@ -23,3 +23,4 @@ tags:
 
 - First move any rule found nowhere else to the code that owns it, and tell Matt which ones moved.
 - Fix the links in `docs/QUERY_CLAUSES_DESIGN.md` and `docs/TAKE_FROM_V2.md`.
+- Three of them name later phases by number, a list that is gone. If one stays, name the Pebble tasks tagged `phase` instead.

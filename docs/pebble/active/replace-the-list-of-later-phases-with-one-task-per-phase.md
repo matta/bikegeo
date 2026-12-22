@@ -1,9 +1,10 @@
 ---
 id: bike-c07hb608o
 title: Replace the list of later phases with one task per phase
-status: todo
+status: in_progress
 priority: 10
 created_at: 2026-12-22T00:37:20.837484+00:00
+modified_at: 2026-12-22T04:59:17.616600+00:00
 needs:
   - bike-cx5yqv0c
 tags:
@@ -12,7 +13,16 @@ tags:
 
 **Purpose:** make Pebble the only place that says what comes after the query language.
 
-**For Matt to think about:** are phases 6b, 6c, 7, 8, 9, and 10 in section 4 of `docs/TAKE_FROM_V2.md` all still wanted? Claude proposes one task for each that is, without a detailed plan, and deleting the list.
+## Decisions
+
+Made by Matt on 2026-12-21, about phases 6b to 10 in section 4 of `docs/TAKE_FROM_V2.md`:
+
+- **Every phase becomes a task, tagged `phase`.**
+- **Phase 6c, the web API, stays separate from phase 8, the workbench.** Rejected: Claude's proposal to merge them.
+- **Phase 7 loses its `solve` and `check` commands.** `bikegeo compare <file>` and Go tests cover them.
+- **Phase 9 becomes three tasks:** independent checks, drawing a part on its own, and diagrams that compare bikes. Claude proposed dropping the second. Matt keeps it as an essential debugging facility.
+
+Settled by Claude: the checks and the part drawing wait for nothing, and both come before `v2/` is deleted. The diagrams don't have to.
 
 ## Scope
 

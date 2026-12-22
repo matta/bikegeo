@@ -38,8 +38,8 @@ const (
 // hardware tie-break (spacers, stem length, stem angle) decides any row either,
 // so this can't catch a wrong one.
 //
-// Delete it with its recording when phase 6a of docs/TAKE_FROM_V2.md ends, or
-// when the starting query's order changes on purpose. Until then a mismatch is
+// Delete it with its recording when docs/QUERY_CLAUSES_DESIGN.md is fully
+// built, or when the starting query's order changes on purpose. Until then a mismatch is
 // a surprise to explain, not a reason to record again. A catalog change that
 // adds or alters rows is the exception: record again with
 //
