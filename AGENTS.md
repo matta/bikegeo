@@ -94,6 +94,7 @@ Follow [docs/UPDATING_AGENTS.md](docs/UPDATING_AGENTS.md) whenever you edit `AGE
 
 Write a design as a Pebble task tagged `design`, following [docs/design_doc_template.md](docs/design_doc_template.md).
 
+- **Name who made each decision you record,** whether a person or an agent.
 - **Review architecture before structure gets built on:** run [review-architecture](.agents/skills/review-architecture/SKILL.md) once a change that adds or reshapes packages, types, schemas, or boundaries is complete, before more work depends on it. When planning multi-commit work, mark these points in the plan: usually once at the end, plus once right after the first slice that sets a pattern later slices will repeat. Skip it for test-only, data-only, and bug-fix work. Structural mistakes are what get expensive to fix later at this stage of the project, while deterministic oracles and tests carry correctness.
 - **Fix what the change under review got wrong:** fix its Confirmed high or medium findings, and list its nits and Plausible findings in your report. A problem that predates the change has to be [worth fixing](#what-is-worth-doing) on its own. Don't re-review a fix unless it addressed a high-severity finding.
 - **Run open-ended review requests directly:** when asked for an open-ended review, run the review mode that fits the change rather than stopping to ask which mode to use.

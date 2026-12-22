@@ -20,7 +20,7 @@ How to add, change, move, or delete a rule in `AGENTS.md`, [TESTING.md](TESTING.
 
 - **One directive per bullet.**
 - **Directives, not education:** readers know Go and Rust.
-- **Name no person in a rule:** prefer to say what agents must or must not do ("Don't land until asked"), since agents are most of a rule's readers. Say "the maintainer" wherever avoiding it would be stilted or less clear. Records of decisions and facts may name people.
+- **Name no person in a rule:** prefer to say what agents must or must not do ("Don't land until asked"), since agents are most of a rule's readers. Say "the maintainer" wherever avoiding it would be stilted or less clear.
 - **Generic general rules:** keep project names and jargon out of general programming rules.
 - **Don't restate checks:** name what a check can't enforce, not what it does.
 

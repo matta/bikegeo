@@ -31,6 +31,7 @@ Made by Matt on 2026-12-22:
 - **Prefer to say what agents must or must not do,** as in "Don't land until asked" rather than "Only the maintainer can land". Most readers of these rules are agents, so this is usually natural.
 - **Say "the maintainer" where that is clearer.** The term is fine. Avoiding it is a preference for where that reads naturally, never a reason for stilted or awkward wording.
 - **Avoid stark terms** such as "the operator".
+- **A record of a decision should name who made it,** a person or an agent. This strengthens "Records may" above, and is a rule of its own in `AGENTS.md`, not part of how to word a rule.
 - **The Goal in `docs/DESIGN.md` keeps "The maintainer chooses what to explore",** and the facts there about Matt's fit keep the name.
 
 Settled by Claude:
