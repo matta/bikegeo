@@ -18,6 +18,15 @@ The repository has no defined way to handle a design. Each agent makes up its ow
 
 A task and a design differ in what they are for. A task is a unit of work with a status and an end. A design is a set of connected decisions that several pieces of work must agree on.
 
+## Matt's view so far
+
+Said on 2026-12-21, as thoughts and not as decisions:
+
+- A design document is for a bigger task that needs more detailed planning. Its headings prompt the writer to work through issues that might be overlooked.
+- Plan mode or a "grill me" interview may already do this job in AI harnesses.
+- Codifying the structure, location, naming, and treatment of designs could have small benefits, such as blanket rules for the files in one folder, or for tasks with a `design` tag.
+- Don't over-engineer the process.
+
 ## Findings
 
 From Git history and Matt's Claude Code, Codex, and Antigravity sessions. Matt asked for a mini design doc by name four times, all on 2026-12-13 and 14:
