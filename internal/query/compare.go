@@ -42,7 +42,7 @@ type Compare struct {
 	// the outcome alone sorts them, and each row's stem and spacers are an
 	// arbitrary choice among those with the best outcome.
 	Order []string `json:"order"`
-	// Limit caps the ranked rows. RowsPerFrame defaults to 1 and Rows to 0,
+	// Limit caps the ranked rows. Unset, rows_per_frame is 1, and rows is 0,
 	// which keeps every row.
 	Limit Limit `json:"limit"`
 }
