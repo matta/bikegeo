@@ -38,12 +38,12 @@ The reviews are in Git, last at `062d3f90`, under `docs/query-clauses-review/`. 
 
 ## Recommendation
 
-**Keep text, for the filter, for `on`, and for order keys.** Claude recommends it; Matt hasn't decided. The analysis was done on the branch `text-or-tree-conditions`, without reading the other attempt on `condition-forms`.
+**Keep text, for the filter, for `on`, and for order keys.** Claude recommends it; Matt hasn't decided. Gemini Neon compared the two separately, on the branch `condition-forms` at `d2b5568a`, and recommended the same. Its points that this comparison lacked are included below and credited to it.
 
 - **The tree's main promise mostly fails.** Types generated from the Go structs can't check column names, operators, or whether a value suits its column.
 - **The tree is hard to read and write by hand,** at 2 to 4 times the characters, and people and agents write these queries by hand.
 - **Reading a filter back into web controls is cheap with text,** at about 50 lines of Go and no parser in the browser.
-- **What text costs:** about 230 more lines of Go than a tree, most of them already written and tested, and a second small syntax inside the document.
+- **What text costs:** a scanner and grammar to maintain, already written and tested, and a second small syntax inside the document. Code size doesn't decide this (see "Code").
 
 ## Findings
 
@@ -132,6 +132,7 @@ filter = [
 ]
 ```
 
+- **A calculation on the right-hand side is awkward for a tree** (Gemini Neon's point). `rear_center_mm >= 0.38 * wheelbase_mm` needs either a full expression on each side of every test from the start, which makes simple tests longer, or more fields later, such as a calculation beside `other_column`. Text already reads both sides the same way.
 - **Both forms can say all of them.** Nine filters, most of them from `docs/query_use_cases.md`, ran in both forms over the starting query's 2,991,934 setups, and each pair kept exactly the same ones. Arithmetic wasn't run.
 - **Size as compact JSON,** text then tree, in bytes:
   - frame shortlist: 172 and 426
@@ -140,7 +141,7 @@ filter = [
   - the `not` above: 68 and 163
   - two columns: 55 and 104
 - **The text shortlist is one long line.** It is the hardest of these to read as text, and the tree's layout is clearer there. A TOML `"""` string can break the line, but JSON has nothing like it.
-- **`--example` would print a tree badly.** `document.Write` gives each object its own `[[filter.any_of]]` section, with a comment for each unset field. The six-line "rigid or my SID" filter comes out at 20 lines, and the shortlist at 69. The writer would have to learn inline tables.
+- **`--example` would print a tree badly.** `document.Write` gives each object its own `[[filter.any_of]]` section, with a comment for each unset field. The six-line "rigid or my SID" filter comes out at 20 lines, and the shortlist at 69. The writer would have to learn inline tables. A tree written by hand can be laid out freely, because our TOML library accepts line breaks inside `{ }`.
 
 ### What TypeScript would check
 
@@ -149,6 +150,7 @@ Checked with Deno's TypeScript, on a type written as the Go struct would generat
 - **Caught:** a misspelled field name, and text in `number`.
 - **Not caught:** the column `fork.knd`, the value `rigd`, the operator `biggest`, `text` given for a length, no value at all, and an empty object.
 - **A stricter type is possible,** with one variant for each column. It needs a second generator that reads the column list. It would also reject a control whose column name arrives at run time, and `docs/WEB_API_DESIGN.md` has the app get its columns from `GET /api/catalog`.
+- **No generated type could check the ID of a part that the query defines itself** (Gemini Neon's point).
 - **The first web UI gains nothing either way.** Matt decided that it edits the whole query as JSON in a text box (`bike-yo5e113dla`), so Go does all the checking.
 
 ### Reading a saved filter back into a control
@@ -160,14 +162,18 @@ Take a control that picks forks.
   - It recognizes two spellings of one condition, such as `fork.id = 'a' or fork.id = 'b'`, because it reads the parsed condition.
   - The browser finds the control's column in one line, and writes a condition with one line that adds quotes.
   - A condition no control can show, such as a comparison of two columns, stays an editable line of text.
+  - The catch, which Gemini Neon pointed out: a control can't fill in until Go has answered, or from a condition with a syntax error. Until then it shows the text.
 - **With a tree,** the browser matches the object itself, in about 6 lines for one spelling. Each other spelling is another case. A tree saves the parsing but not the recognizing. A condition no control can show needs a nested editor or raw JSON.
 - **Each entry of the list stands alone in both forms,** so a control replaces its own entry and leaves the rest.
 
 ### Code
 
+The two forms cost about the same, so code size shouldn't decide this.
+
 - **A tree would remove about 370 lines** from `internal/condition`: the scanner (100) and the grammar (about 270). The other half of the package stays, because both forms need columns, evaluation, type and quantity checks, and near matches.
-- **A tree would add about 190:** 166 to check and compile it, and about 25 so that `internal/document` accepts a type that contains itself. Today `Decode` and `Fields` both overflow the stack on one. Better `--example` output would be extra.
-- **Text would add 48,** for the web controls, when they are built.
+- **A tree would add at least 190:** 166 to check and compile it, and about 25 so that `internal/document` accepts a type that contains itself. Today `Decode` and `Fields` both overflow the stack on one. This comes from the prototype, which leaves out doc comments, help output, and better `--example` output.
+- **Gemini Neon estimated that a tree would add 400 to 590 lines,** comments included, for a net change from nothing to 170 more. That counts help output, and pointer support that `none_of` avoids. The true figure is probably between the two.
+- **Text would add about 50,** for the web controls, when they are built.
 - **The generated field help works** once `Fields` stops at a type it is already inside. It lists ten fields for one condition. Which combinations are allowed still has to be explained in prose.
 - **Generated TypeScript types** would need nothing special, because an interface can name itself.
 
