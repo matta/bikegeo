@@ -14,8 +14,8 @@ A design is a Pebble task tagged `design`, and its body follows the template bel
 2. **Get it approved.** An agent never approves a design. Once it is approved:
    - Record who approved it, and the date, under `## Decisions`. Close the `approval` task if there is one.
    - File the first building tasks with `pebble add --blocks <design>`, and leave the design `in_progress`. The design needs those tasks. They never need the design, because that would make a cycle.
-3. **Build it.** Update the design when the work shows that it was wrong or incomplete. Later parts can stay a checklist in its body until they are clear enough to file.
-4. **Close it.** When every part is built and its task is closed, move lasting rules to the code or the specification, check the whole against the goals, and mark the design `done`. Report any building task that was filed or started before approval without an `approval` task.
+3. **Build it.** Update the design when the work shows that it was wrong or incomplete. Later parts can stay a checklist in its body until they are clear enough to file as a separate task.
+4. **Close it.** When every part is built and its task is closed, move lasting rules to the code or the specification, check the whole against the goals, and mark the design `done`.
 
 ## Writing it well
 
