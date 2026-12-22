@@ -25,4 +25,3 @@ Settled by Claude: the other paragraphs of the Goal stay as they are. They rule 
 ## Scope
 
 - **Policy change.** Replace that paragraph. Nothing else in the Goal changes.
-- "Simplicity against generality" under "Review Criteria" in `docs/QUERY_CLAUSES_DESIGN.md` quotes the dropped phrase. Reword it so that it doesn't rely on the Goal.

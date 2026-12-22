@@ -1,9 +1,10 @@
 ---
 id: bike-bom5jx7v6
 title: Decide whether to shorten the query clauses design
-status: todo
+status: in_progress
 priority: 10
 created_at: 2026-12-22T00:37:20.895400+00:00
+modified_at: 2026-12-22T05:37:30.189886+00:00
 needs:
   - bike-yixhtclao
 tags:
