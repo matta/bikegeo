@@ -1,6 +1,6 @@
 # Web API and React Workbench Design
 
-**Status:** Adopted 2026-12-16. Steps 1 and 2 are done; the API and React app arrive in step 3.
+**Status:** Adopted 2026-12-16. Steps 1 and 2 are done. A thin API and React app arrive in step 3.
 
 `bikegeo` moves from server-rendered pages with forms and dotted URL queries to a Go server that answers JSON and SVG requests, with a separate React app as its browser UI. The reasoning and measurements are in the chat thread that ends at commit `fc9f3c4a` (`docs/chat/turn01.md` to `turn06.md`).
 
@@ -39,10 +39,9 @@ Today's pages must encode every query in a flat URL and a form. Phase 6a's filte
    - `internal/document` reads and writes JSON without `null`, and supports lists and maps of structs in `Decode`, `Write`, and `Fields`. Whole numbers stay distinct from decimals, and a map key may contain a dot.
    - Delete `dotted.go`, blank-input handling, the rule that a single value is a one-item list, and `FieldError`'s `Raw` text.
    - The CLI takes TOML or JSON from a file or stdin, and coverage's `bike_query` becomes a JSON object that `bikegeo bike` accepts.
-3. **Build the API and a first React app,** as phase 6c, once phase 6b has settled the readouts. The app starts with a comparison table, one bike's readout, and its diagram.
-   - `compare` rows gain a `bike_query`, so the app never works out a row's bike itself.
-   - The `bike` readout gains the facts listed below.
-4. **Grow it into the workbench** in phase 8 of [TAKE_FROM_V2.md](TAKE_FROM_V2.md).
+3. **Build a thin API and React app** right after slice 3 of [QUERY_CLAUSES_DESIGN.md](QUERY_CLAUSES_DESIGN.md), before the readouts are settled. The Pebble task "Build a thin web UI over compare and bike" says what it includes.
+4. **Finish the API,** as phase 6c, once phase 6b has settled the readouts: `POST /api/coverage`, the lists of parts and columns in `GET /api/catalog`, and the facts listed below.
+5. **Grow it into the workbench** in phase 8 of [TAKE_FROM_V2.md](TAKE_FROM_V2.md).
 
 ## Facts only today's pages show
 

@@ -1,9 +1,11 @@
 ---
 id: bike-cx5yqv0c
 title: Move the query language slices into Pebble tasks
-status: todo
+status: done
 priority: 10
 created_at: 2026-12-22T00:37:20.815764+00:00
+modified_at: 2026-12-22T04:18:08.739692+00:00
+resolved_at: 2026-12-22T04:18:08.739690+00:00
 tags:
   - workflow
 ---
