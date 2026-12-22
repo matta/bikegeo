@@ -1,10 +1,11 @@
 ---
 id: bike-72jiqu626
 title: Delete two old reports
-status: todo
+status: done
 priority: 10
 created_at: 2026-12-22T00:37:20.923192+00:00
-modified_at: 2026-12-22T03:55:35.827759+00:00
+modified_at: 2026-12-22T13:17:11.184029+00:00
+resolved_at: 2026-12-22T13:17:11.184027+00:00
 needs:
   - bike-bugumpul4p
 tags:
