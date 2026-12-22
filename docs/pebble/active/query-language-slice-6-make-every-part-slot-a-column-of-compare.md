@@ -18,6 +18,8 @@ The design is `docs/QUERY_CLAUSES_DESIGN.md`. Its "Speed targets" apply to any c
 - **Before writing those options, propose shared builders for test parts to Matt.** The tests of `assembly`, `fit`, `compare`, and `query` each build their own frames, saddles, and seatposts, with their own `must…` helpers, and two options in every slot would add more. Share only the builders, which fail the test on an invalid part, and keep each test's dimensions written in that test. Shared dimensions would let a change made for one package's test break another's.
 - **The brute-force test's catalog** gains two options in every slot, seatposts included, within one table.
 
+**Documents:** "Seatpost option fitting" under Deferred Follow-Ups in `docs/DESIGN.md` is what this slice builds, so remove it from that list.
+
 ## What people see change
 
 Each `compare` row names all its parts, and the top-level `post_id` goes.

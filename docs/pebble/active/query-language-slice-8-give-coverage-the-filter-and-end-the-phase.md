@@ -18,6 +18,7 @@ The design is `docs/QUERY_CLAUSES_DESIGN.md`. Its "Speed targets" apply to any c
 - **Shuffle coverage's ties.** Today frame ID, size, and fork position break them, so alphabetical order looks like a ranking. Shuffle the rows once, by a seed, before they are ranked, and drop those three tie-breaks. The order of each frameset's `beaten_by` list is unspecified too.
 - **Cost:** about 0.05 ms for 902 rows, against about 0.25 s for the starting coverage query and 9 s with all 49 targets (measured, Apple M3). If a later optimization needs the shuffle gone, removing it changes no specification.
 - **Tests:** in a trial, seven tests in `internal/compare` and `cmd/bikegeo` depended on the old tie order. Each fixes the seed or compares without regard to the order of ties. The frame decision tests didn't depend on it.
+- **Documents:** update what `docs/DESIGN.md` says about coverage's filter.
 
 ## What people see change
 
@@ -33,6 +34,11 @@ Anything else that moves is a surprise and stops the work for Matt's decision.
 
 - [ ] Give one check a new home: that a comparison without limits returns a row for every size and fork of every catalog frame. Only `TestStartCompareOrderIsUnchanged` checks it, and the new test must not depend on the recorded order.
 - [ ] Delete `TestStartCompareOrderIsUnchanged` and its recording.
+- [ ] Move the design's lasting contracts to doc comments, where they aren't there already. `docs/DESIGN.md` keeps the reasons that span packages.
+  - `internal/clause`: the clause order, the fixed first key, ties, and missing values.
+  - The setup columns in `internal/query`: outcome as that first key.
+  - `internal/condition`: the condition syntax.
+  - The core function that computes HandGrip: its definition.
 - [ ] Run review-architecture over the phase's commit range, aimed at:
   - no clause logic in `pose`, `bounds`, `parts`, `assembly`, or `fit`, and none added to `internal/compare`;
   - the fixed clause order (filter before order before grouping and limits);
