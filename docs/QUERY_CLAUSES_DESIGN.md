@@ -11,9 +11,9 @@ The work is split into slices, which this document refers to by number. Slices 1
 
 The server-rendered pages and the dotted URL query format are deleted, as [WEB_API_DESIGN.md](WEB_API_DESIGN.md) records. `/bike` and `/compare` in this document mean the `bikegeo bike` and `bikegeo compare` queries.
 
-Today a hidden rule decides which setups `/bike` and `/compare` show. `fit.CompareBuilds` sorts by status, then rear miss size, then `grip_miss_ratio`, then fewer spacers, shorter stem, smaller `|stem angle|`, and upward over downward stems. That last group is a preference the code makes for the rider. `compare.Rank` keeps one winning setup per frame, size, and fork while it enumerates (`FitFrontBuilds(..., 1)`), and `/bike` keeps the top `RankedBuildLimit = 5`. The starting compare query places about 3.0 million setups across 902 frame, size, and fork rows in about 1.2 s and discards nearly all of them under that rule. No query can ask "most rail room first", although the Stage 5 audit found top-ranked frames with 2.4 mm of rail left.
+The phase exists because a rule hidden in the code decided which setups `/bike` and `/compare` showed: status, then rear miss size, then `grip_miss_ratio`, then fewer spacers, shorter stem, smaller `|stem angle|`, and upward over downward stems. That last group is a preference the code made for the rider. The starting compare query covers about 3.0 million setups across 902 frame, size, and fork rows, and nearly all of them were discarded under that rule. No query could ask "most rail room first", although the Stage 5 audit found top-ranked frames with 2.4 mm of rail left. Slices 1 and 2 replaced the rule with the query's own `order`.
 
-The rest of the query vocabulary is also fixed in code:
+The rest of the query vocabulary is still fixed in code:
 
 - **One seatpost per comparison.** `/compare` takes one required `build.seatpost`.
 - **One saddle, handlebar, wheel, and upper headset in the catalog.** `data/components.toml` holds a single `[saddle]`, `[handlebar]`, `[wheel]`, and `[upper_headset]`, and the code uses them without a query choice (`catalog.DefaultSaddle`, `catalog.DefaultHandlebar`). The handlebar's geometry is not in the catalog: it comes from the Fenrir workshop measurement (`measurements.Fenrir2026_11_30`).
