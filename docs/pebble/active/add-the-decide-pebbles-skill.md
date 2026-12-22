@@ -15,7 +15,8 @@ tags:
 ## Decisions
 
 - **Add the skill** (Matt, 2026-12-21).
-- **Differences from Pebble's copy** (Claude): it asks one question at a time instead of up to four, records each answer before asking the next, and works in both Claude Code and Antigravity, without `$ARGUMENTS` or a named question tool. It also has the model check from `next-pebble`, because this is planning work.
+- **Ask up to four questions at a time, as Pebble's copy does, and save the answers after a series of questions** (Matt, 2026-12-21). Rejected: one question at a time, and saving after each answer, which costs tokens.
+- **Differences from Pebble's copy** (Claude): it fits bikegeo's kinds of costly choices and its `AGENTS.md`, has the model check from `next-pebble`, and works in both Claude Code and Antigravity, without `$ARGUMENTS` or a named question tool.
 
 ## Scope
 

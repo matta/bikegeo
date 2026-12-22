@@ -5,7 +5,7 @@ description: Interview Matt about the unsettled choices in bikegeo's open Pebble
 
 # Decide pebbles
 
-Settle the open decisions in Pebble tasks, so that a later session can build each task without asking. This session only decides and records. Don't implement anything, even when an answer leaves only a small change to make.
+Settle the open decisions in Pebble tasks, so that a later session can build each task without asking. This session only decides and records. Don't implement anything.
 
 Cover the task IDs that Matt gave along with this skill. If Matt gave none, cover all ready tasks, in the order of `pebble list --is-ready`.
 
@@ -26,22 +26,25 @@ Settle everything else yourself. If the code, a document, or a rule already answ
 
 ## Ask
 
-Start by saying in a few lines which tasks have decisions to make, and how many. Then ask **one question at a time**, in task order, and wait for the answer. Use your harness's question tool if the whole question fits in it, and plain text otherwise. Each question must make sense to someone who hasn't read the task:
+Ask up to four questions at a time, in task order. Each question must make sense to someone who hasn't read the task:
 
-- Say in plain English what happens today and what would change, with an example where it helps.
-- Give each option its real cost, and recommend one with the reason. Offer canceling the task when that is a serious option.
+- Say what happens today, and what would change.
+- Put your recommendation first. Give each option its real cost.
+- Offer canceling the task when that is a serious option.
 
-If an answer raises a new question, ask that one next. If Matt wants research before deciding, don't press for an answer: turn the task into that research, ending with a recommendation. Matt can stop at any point.
+If an answer raises a new question, ask it in the next batch.
+
+If Matt wants research before deciding, don't press for an answer. Turn the task into that research, ending with a recommendation for Matt to decide on.
 
 ## Record
 
-Write each answer into its task before you ask the next question, so that nothing is lost if the session ends:
+After a series of questions, write the answers into the tasks together:
 
 - **`## Decisions`:** what was decided, why, and what was rejected. Say which ones Matt made and which you settled.
 - **The rest of the body:** update the scope to match, and remove the questions that are now answered. Whatever Matt leaves open goes under `## Open questions`.
 - **A canceled task:** say why in the body, then set its status to `canceled`.
 
-Edit the body in the Markdown file, and the frontmatter with `pebble update`. Run `pebble check` and commit after each task.
+Edit the body in the Markdown file, and the frontmatter with `pebble update`. Then run `pebble check` and commit.
 
 ## Report
 
