@@ -1,9 +1,9 @@
 # Do the next thing
 
-Land one small piece of the current phase, tell me about it,
+Finish one small piece of the current phase, tell me about it,
 and stop. I'll review it by hand and we'll talk it over before I ask for the
-next one. Commits on main are authorized once I accept your offer below. Don't
-push. Anything I write alongside this prompt steers which piece you pick.
+next one. Commits on a branch are authorized once I accept your offer below. Don't
+land it. Anything I write alongside this prompt steers which piece you pick.
 
 **Check your model first, before reading anything else.** Planning needs a model
 in a Opus at High effort or higher, or Neon at High effort or higher. If you
@@ -52,7 +52,7 @@ code.
   have made differently.
 - **Stop and tell me** when a pinned result or visible behavior changes in a
   way the design doesn't list, when the design doesn't fit the code, or when
-  the piece is turning out much bigger than you said. Leave main at the last
+  the piece is turning out much bigger than you said. Leave the branch at the last
   good commit, and describe what is uncommitted.
 
 ## Offer it to me
@@ -136,7 +136,7 @@ Keep it short enough to read before the diff:
 - If you think I'm wrong, say so and why before doing it my way.
 - Make small changes yourself. Send bigger ones to the subagent that wrote the
   code, which still has the context.
-- Land changes as new commits, so I can see what my comments did.
+- Make changes as new commits, so I can see what my comments did.
 - When what we settle changes later work, update the design doc in the same
   commit, including the provisional list. If no code changes, commit the doc
   update by itself right away.

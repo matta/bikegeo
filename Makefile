@@ -1,4 +1,4 @@
-.PHONY: all fix fmt vet generate generated lint lint-install boundary unsafe-entry deadcode md-links test check v2-fmt v2-check pre-commit bench profile build watch clean
+.PHONY: all fix fmt vet generate generated lint lint-install boundary unsafe-entry deadcode md-links test check v2-fmt v2-check pre-commit land test-land bench profile build watch clean
 
 export PATH := $(HOME)/go/bin:$(PATH)
 
@@ -125,6 +125,15 @@ pre-commit:
 	  echo "  (a first run after a Go upgrade, or a busy machine, can also be slow)"; \
 	  exit 1; \
 	fi
+
+# Land the current branch on main and push it. scripts/land.py has the rules.
+land:
+	uv run python scripts/land.py
+
+# Test scripts/land.py against temporary Git repositories. Neither `check` nor
+# CI runs these tests, so run them after changing either script.
+test-land:
+	uv run scripts/test_land.py
 
 watch:
 	watchexec -c -f '*.go' -f 'go.*' -f '*.json' -f '*.s' -f '*.[ch]' "go vet ./... && go test ./..."

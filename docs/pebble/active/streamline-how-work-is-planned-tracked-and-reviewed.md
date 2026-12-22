@@ -74,7 +74,9 @@ All for Matt.
 
 As of 2026-12-21, on the branch `streamline-workflow`. Nothing on it has landed or been pushed.
 
-Next is the landing script step in the checklist. Tell Matt what it adds, changes and deletes, and wait for a go-ahead. bikegeo has no script to land this branch until then.
+`make land` can land this branch, but Matt has said not to land it yet. The request to land must list the policy changes at the top.
+
+Next is checking section 5 of `TAKE_FROM_V2.md`. It carries out part of "One tracker", which Matt hasn't agreed to, so confirm that first.
 
 ## Checklist
 
@@ -83,7 +85,7 @@ One commit per step. **(Review)** marks a step that changes policy or a specific
 - [x] Settle the open questions, except the web UI. That one can wait until slice 3 is nearly done.
 - [x] **(Review)** `AGENTS.md`: say what is worth doing, and point to `.pebble/AGENTS.md`. Fold in "Flag drift" and the rule to list nits and Plausible findings. Keep the `project-manager` skill.
 - [x] Land the commits waiting on `main`.
-- [ ] **(Review)** Copy in the landing script and its tests, add `make land`, and add the branch rules to `AGENTS.md`. Its Python rule allows only verification oracles, so widen that too.
+- [x] **(Review)** Copy in the landing script and its tests, add `make land`, and add the branch rules to `AGENTS.md`. Its Python rule allows only verification oracles, so widen that too.
 - [ ] Check each finding in section 5 of `TAKE_FROM_V2.md` against the code. File the ones that are still wrong answers, and delete the section.
 - [ ] File the remaining phase 6a steps, its open questions, and the later phases as tasks, linked with `needs`. Delete the lists they came from.
 - [ ] **(Review)** Add the `next-pebble` and `decide-pebbles` skills, and delete `docs/next-thing.md` and `docs/kickoff.md`.

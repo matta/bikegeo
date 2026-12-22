@@ -4,7 +4,7 @@ Active development in this repository lives in the **Go** application at the rep
 
 ## Python
 
-Run Python with `uv run python`, not bare `python` or `python3`. If `uv` is missing, fall back to `python3` and say so. Python is reserved for standalone verification oracles, not interactive product UIs.
+Run Python with `uv run python`, not bare `python` or `python3`. If `uv` is missing, fall back to `python3` and say so. Python is reserved for standalone verification oracles and repository scripts under `scripts/`, not interactive product UIs.
 
 ## Commit Messages
 
@@ -102,6 +102,23 @@ Subdirectory `AGENTS.md` files do not auto-load in every harness when working fr
 - **[docs/fit-audit/AGENTS.md](docs/fit-audit/AGENTS.md):** Fit audit, Fenrir workshop measurements, and `cmd/geosolve` rules.
 - **[docs/chat/AGENTS.md](docs/chat/AGENTS.md):** Cross-agent chat thread protocol (`TOPIC.md`, `OUTCOME.md`, `turnNN.md`).
 - **[.gemini/AGENTS.md](.gemini/AGENTS.md):** Deprecation notice for `.gemini/commands/` and `.gemini/workflows/`.
+
+## Branches and Landing
+
+Landing a branch means moving `main` to include it, here and on `origin`.
+
+- **Do all work on a short-lived branch, never directly on `main`.** That includes task filings, doc tweaks, and one-line fixes: put them on the current branch, or on a small branch of their own.
+- **Give each line of work its own branch,** before its first commit.
+- **Commit to the branch in targeted steps, without waiting for review.**
+- **Land only when Matt asks.** Offer to land when the work is done. Until Matt says so, don't run `make land`, merge into `main`, or push to `origin/main`.
+- **Land only with `make land`,** run on the branch to land. It runs `make pre-commit`, pushes, and deletes the landed branch here and on `origin`. If it fails before the push, nothing has landed: fix the cause and run it again.
+- **Point out each policy change twice, without stopping for it.** Give it its own commit, with any code fixes it needs to pass the checks. Say what it adds, drops, and changes in meaning, in your next report to Matt and again at the top of your request to land. A policy change alters the meaning of one of these, so fixing a link or typo doesn't count:
+  - **what agents must do:** `AGENTS.md` files, skills, `docs/TESTING.md`, `docs/UPDATING_AGENTS.md`
+  - **what the program is for, or what its answers mean:** the Goal and Scope in `docs/DESIGN.md`, `docs/query_design_principles.md`, the query specification
+  - **what has to pass:** the `Makefile`, `.golangci.yml`, the CI workflow
+- **Don't rebase a branch to land it.** Merge `main` into it only when it needs something from `main` or landing hits a conflict.
+- **Open a pull request only when Matt asks.**
+- **After changing `scripts/land.py` or its tests,** run `make test-land`, which neither `make check` nor CI does. Tell Matt if Pebble's copy needs the same fix.
 
 ## Architecture
 

@@ -4,10 +4,10 @@ understand the phase to deliver, and wait for my go-ahead.
 
 ## Done means
 
-- Every slice in the design doc's "Order of work" has landed, in that order,
+- Every slice in the design doc's "Order of work" is committed, in that order,
   because each slice depends on the one before it.
-- Each commit passes `make pre-commit` and is committed on main with a
-  plain-language subject. I authorize these commits; don't push.
+- Each commit passes `make pre-commit` and is committed on a branch with a
+  plain-language subject. I authorize these commits; don't land them.
 - A review-architecture pass has run over the phase's commit range in a fresh
   subagent, aimed at what the phase's **Review:** line names. Fix its
   Confirmed high or medium findings, with a test that would have caught each
