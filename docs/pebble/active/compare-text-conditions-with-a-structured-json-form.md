@@ -1,9 +1,10 @@
 ---
 id: bike-9j0dzedj16
 title: Compare text conditions with a structured JSON form
-status: in_progress
+status: done
 created_at: 2026-12-22T13:09:21.769847+00:00
-modified_at: 2026-12-22T17:34:12.303025+00:00
+modified_at: 2026-12-22T17:51:09.449404+00:00
+resolved_at: 2026-12-22T17:51:09.449401+00:00
 ---
 
 **Purpose:** decide whether a query writes its conditions as text or as a tree of JSON and TOML objects, before slice 3 (`bike-6hlwer5fqc`) connects the text parser to `compare`.
@@ -36,13 +37,15 @@ Matt chose text on 2026-12-15. A nested structured form was hardly considered:
 
 The reviews are in Git, last at `062d3f90`, under `docs/query-clauses-review/`. The passage is in `pass-11-part-selection-codex.md`, at the end of "Common conditions plus alternative records".
 
-## Recommendation
+## Decisions
 
-**Keep text, for the filter, for `on`, and for order keys.** Claude recommends it; Matt hasn't decided. Gemini Neon compared the two separately, on the branch `condition-forms` at `d2b5568a`, and recommended the same. Its points that this comparison lacked are included below and credited to it.
+**Conditions stay text, in the filter and in `on`, and so do order keys.** Matt decided this on 2026-12-22, on Claude's recommendation. Gemini Neon compared the two separately and recommended the same. Its points that this comparison lacked are included below and credited to it.
 
 - **The tree's main promise mostly fails.** Types generated from the Go structs can't check column names, operators, or whether a value suits its column.
 - **The tree is hard to read and write by hand,** at 2 to 4 times the characters, and people and agents write these queries by hand.
 - **Reading a filter back into web controls is cheap with text,** at about 50 lines of Go and no parser in the browser.
+- **Order keys match the filter.** `"stem.angle_deg desc"` reads as SQL's `ORDER BY`, and most keys are only a column name.
+- **Accepting both forms was rejected,** because it would leave two public ways to write a filter.
 - **What text costs:** a scanner and grammar to maintain, already written and tested, and a second small syntax inside the document. Code size doesn't decide this (see "Code").
 
 ## Findings
@@ -198,13 +201,4 @@ Saved queries (`bike-zogcagzoh0`) come before the workbench's controls (`bike-ha
 - [x] Sketch how one web control reads a saved filter back, for each form. For text, consider having the API return the parsed condition.
 - [x] Check what `internal/document` and the generated field help and TypeScript types would need for a type that contains itself.
 - [x] Estimate the code each form adds and removes.
-- [ ] Recommend one, and record Matt's decision here and in the design. The recommendation is above. Once Matt decides, update "How a filter is written (Q7)" and "How an order key is written" in the design, where the tree is missing or this task is named.
-
-## Open questions
-
-For Matt:
-
-- **Text or a tree?** Claude recommends text, for the reasons under "Recommendation". Accepting both would leave two public ways to write a filter.
-- **Do `on` and order keys follow the filter?** Claude recommends that both stay text.
-  - `on` is a condition, so it should take the filter's form whichever that is.
-  - An order key such as `"stem.angle_deg desc"` reads as SQL's `ORDER BY`, and most keys are only a column name. If the filter became a tree, order keys should become records too, because nothing else in a query would need parsing.
+- [x] Recommend one, and record Matt's decision here and in the design.

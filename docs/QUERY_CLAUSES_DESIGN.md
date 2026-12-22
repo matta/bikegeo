@@ -1,7 +1,7 @@
 # Query Clauses Design
 
 **Status:** In Review
-**Last Updated:** 2026-12-21
+**Last Updated:** 2026-12-22
 
 ## Context & Scope
 
@@ -481,10 +481,11 @@ The planning session settled each of these as a question. Each entry gives the c
 - **How a filter is written (Q7).** A list of SQL-style conditions over one column list. In a small trial, two agents per form answered eleven questions each from a short manual: 22 of 22 right with conditions, and 17 of 22 with the groups described below. The choice rests on the reasons here, not on that trial.
   - **Include, exclude, and maker lists per slot, plus a min and max per figure,** was this design's first choice. It can't say "a rigid fork or 110 mm of travel", or mix a part and a figure in one choice, and it is three mechanisms where one will do.
   - **Groups of those conditions,** where a row must match one of several, need no parser and make cleaner URLs. They can't compare two columns, independent choices multiply (16 lines against 2 for the frame decision's shortlist), and adding expressions later would leave two public ways to write a filter.
+  - **A tree of JSON and TOML objects,** with nested `any_of`, `all_of`, and `none_of`, has the same power and needs no parser. It takes 2 to 4 times the characters, and saves little or no code once the document codec, help, and checks handle a type that contains itself. TypeScript types generated from the Go structs would not check its column names, operators, or values. A web control can read a text condition back if Go tells it which values or range the condition holds. Matt kept text on 2026-12-22, on Claude's recommendation. `bike-9j0dzedj16` has the cases both ways and the measurements.
   - **One expression instead of a list** has the same power, but a forgotten pair of parentheses changes the answer silently (389 rows instead of 61 in one example).
   - **Arithmetic now** was close. It waits because adding it later changes no accepted query (measured on a prototype), and no recorded question needs it.
   - **The accepted costs** are a parser to maintain, estimated at 500 to 700 lines before tests, noisier URLs, and column names that Go's compiler can't check.
-- **How an order key is written.** Text in the syntax of SQL's `ORDER BY`, such as `"stem.angle_deg desc"`, to match the filter, which uses the syntax of `WHERE`. A record with a column and a direction would need no parsing, but is longer to write, and most keys are only a column name. Either form could later take a calculation, such as `abs(trail_mm - 100)`, where the column goes. `bike-9j0dzedj16` reconsiders this along with the filter.
+- **How an order key is written.** Text in the syntax of SQL's `ORDER BY`, such as `"stem.angle_deg desc"`, to match the filter, which uses the syntax of `WHERE`. A record with a column and a direction would need no parsing, but is longer to write, and most keys are only a column name. Either form could later take a calculation, such as `abs(trail_mm - 100)`, where the column goes. Matt confirmed this on 2026-12-22, along with the filter's form.
 - **One fixed order of clauses.** Chosen over two stages, which would order the cockpits within each bike and then order the bikes. Two stages can't express "the 50 best setups in the catalog" or "each frame's best 3 handlebars".
 - **Grouping or a limit with no order key.** Allowed, where v2 rejected grouping with none so that an ID never picked the row shown. That guard misses order keys that tie, and requiring a key specific enough to separate cockpits would forbid a fair question such as "which frames have the most rail room?" from someone who doesn't care which cockpit is shown. Leaving ties unspecified covers both cases.
 - **Filters for only the slots the current catalog varies.** Rejected because it ties the query engine to today's catalog, so adding a second handlebar would need an engine change.
