@@ -4,7 +4,21 @@ title: Streamline how work is planned, tracked, and reviewed
 status: in_progress
 priority: 10
 created_at: 2026-12-21T23:27:10.192003+00:00
-modified_at: 2026-12-21T23:30:54.062045+00:00
+modified_at: 2026-12-22T00:37:20.932533+00:00
+needs:
+  - bike-12xo9u9ag
+  - bike-1ai7qede3
+  - bike-4rkie6vv7
+  - bike-72jiqu626
+  - bike-bom5jx7v6
+  - bike-c07hb608o
+  - bike-cx5yqv0c
+  - bike-nyi1o9dte
+  - bike-sqlwdrewp
+  - bike-uddwztpea
+  - bike-walwmmmjh
+  - bike-yixhtclao
+  - bike-ylfuxv20a
 tags:
   - workflow
 ---
@@ -49,63 +63,15 @@ Made by Matt on 2026-12-21:
   - **Why levels:** Matt wants rock solid tests and polished APIs in some parts, such as the core geometry model, and the quickest route to an answer in others, such as `geosolve`.
   - **The query language is exploratory but aims to be foundational,** because agents and the web will use bikegeo through it. Matt considers the length of `QUERY_CLAUSES_DESIGN.md` warranted, and accepts that it is time to build and test its ideas.
   - **Rejected:** one bar for every change (Matt asked for it, it went wrong in real use, or it corrects a wrong answer). It didn't tie work to the project's goals, and it treated every part alike.
+- **One small task per branch.** Each remaining step is its own task, about one thing, that Matt can think over in about five minutes and land. Its proposals are Claude's until Matt agrees to them there.
+  - **Rejected:** one branch that carries the whole checklist, which was far too much to go through at once.
 - **Keep `v2/`.** It costs little, and agents aren't confused by it in practice. Rejected: removing it now and keeping a tagged worktree.
-
-Proposed by Claude, and not agreed. Confirm each one with Matt before starting a checklist step that carries it out, and name everything the step deletes:
-
-- **Rewrite the Goal in `docs/DESIGN.md`** from Matt's description of the project as an exploration, recorded above.
-- **One tracker.** The remaining steps of phase 6a, its open questions, and the deferred findings that are wrong answers become tasks, and the lists they came from are deleted. Later phases become one task each, without detailed plans. Ideas that wait on a trigger stay in a short list in `docs/DESIGN.md`, because Pebble would show them as ready.
-- **Skills instead of `docs/next-thing.md`.** Bring over Pebble's `next-pebble` and `decide-pebbles`. Keep the model check, the offer before coding, small reviewable pieces, and the short report. Task bodies replace the handoff rules.
-- **Delete finished documents.** Git keeps them.
-- **Less design and review up front.** Settle only what the next slice needs. Get one second opinion, and only on a choice that is costly to reverse. Keep `review-architecture` at its current checkpoints. Don't ask code reviews for nits or bugs that predate the change.
 
 Not changing: the tests and brute-force comparisons, `docs/TESTING.md`, `docs/RIDER_FIT.md`, `docs/FRAME_DECISION.md`, the fit audit, and the catalog's source records. The program's correctness rests on them.
 
-## Open questions
-
-All for Matt.
-
-- [ ] **Build a thin web UI right after slice 3 of phase 6a?** Matt: "probably makes sense".
-  - **For:** real use would show which of slices 4 to 8 matter.
-  - **Against:** some rework when phase 6b renames readout fields and gives each `status` its own Go struct.
-  - **To settle:** what the first version shows, and whether any of 6b has to come first.
-
 ## Current state
 
-As of 2026-12-21, the checked steps below have landed. The next two are on the branch `check-deferred-findings`.
-
-All 33 findings in section 5 of `TAKE_FROM_V2.md` are checked against the code at `00355b8a`. None is a wrong answer, so none needs a task of its own. Nothing is filed or deleted yet: that carries out part of "One tracker", which Matt hasn't agreed to. Proposed for each:
-
-- **Gone with the pages and the dotted format (13), delete:** lost sag after a fork switch, browser validation, blank file strings, round-trip coverage, hand-written paths, when a rejection happens, the Q# test name, dropped sags, the `withStart` merge, remaining dotted strings, the unasserted field, `mustBikeLink`, and `overlayValues`.
-- **Already planned elsewhere (2), delete:**
-  - Unchosen defaults: slice 4 of phase 6a retires the ones on `compare`. The ones on `coverage` remain, and its `--help` states them.
-  - Warnings that flag a row: `docs/WEB_API_DESIGN.md` leaves the thresholds to phase 8.
-- **Move into the task for the work that settles it (5):**
-  - `ResolvedBike.Completed`, which only a test reads: slice 7.
-  - The two entries on the starting stem and spacers in coverage's `bike_query`: slice 8. `bikegeo coverage --help` still doesn't say that they aren't chosen to reach the hands.
-  - The two angle conventions: phase 6b. Every reported BRP angle already follows the chart convention, and only `internal/compare` works in the other one.
-  - The seatpost's two roles: phase 7.
-- **Small wording fixes (2), make now:** `R = ` in the HandGrip tooltip, and `RowsPerFrame` in `bikegeo compare --help`.
-- **Still true, but harmless (11), delete:** unknown section errors, `BikeSettings`, float formatting, prose duplicates, `make deadcode`, the unnamed pitch error (it takes a nearly vertical saddle), repeated cockpit fields, `runCompare`'s exit code, the shared sag map, `idmatchTargets`, and merging the round-trip tests.
-
-Slices 7 and 8 and phases 6b and 7 get their tasks in the next checklist step, so do both steps on one branch and delete section 5 once those tasks hold its five entries.
-
-## Checklist
-
-One commit per step. **(Review)** marks a step that changes policy or a specification.
-
-- [x] Settle the open questions, except the web UI. That one can wait until slice 3 is nearly done.
-- [x] **(Review)** `AGENTS.md`: say what is worth doing, and point to `.pebble/AGENTS.md`. Fold in "Flag drift" and the rule to list nits and Plausible findings. Keep the `project-manager` skill.
-- [x] Land the commits waiting on `main`.
-- [x] **(Review)** Copy in the landing script and its tests, add `make land`, and add the branch rules to `AGENTS.md`. Its Python rule allows only verification oracles, so widen that too.
-- [ ] Check each finding in section 5 of `TAKE_FROM_V2.md` against the code. File the ones that are still wrong answers, and delete the section.
-- [ ] File the remaining phase 6a steps, its open questions, and the later phases as tasks, linked with `needs`. Delete the lists they came from.
-- [ ] **(Review)** Add the `next-pebble` and `decide-pebbles` skills, and delete `docs/next-thing.md` and `docs/kickoff.md`.
-- [ ] **(Review)** Cut `QUERY_CLAUSES_DESIGN.md` down to what a query means. Ask Matt whether to do this at all, since Matt considers its length warranted. First move in any reasoning it still links to in `docs/query-clauses-review/`, then delete that folder and fix the links to it in `docs/DESIGN.md` and `docs/query_use_cases.md`.
-- [ ] Delete `FIT_TARGETS_DESIGN.md`, `QUERY_DOCUMENTS_DESIGN.md`, `QUERY_TEST_CONSTRUCTION_DESIGN.md`, `REJECTION_TESTS_PLAN.md`, `mini-design-doc.md`, `GO_V_RUST_AGENT_REPORT.md`, and `token_use_report.md` from `docs/`. First move any contract found nowhere else to the code that owns it.
-- [ ] **(Review)** Trim `AGENTS.md`. Move the query and data-encoding rules to a document that agents read for that work.
-
-Then go back to slice 3.
+The first steps have landed: Pebble is set up, `AGENTS.md` says what is worth doing, and `make land` lands a branch. Every remaining step is a task that this one needs, with the tag `workflow`. Close this one when they are all done or canceled, then go back to slice 3 of the query language.
 
 ## How to verify
 
