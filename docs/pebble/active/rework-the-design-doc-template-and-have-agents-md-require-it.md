@@ -1,10 +1,11 @@
 ---
 id: bike-vppghpru76
 title: Rework the design doc template and have AGENTS.md require it
-status: in_progress
+status: done
 priority: 10
 created_at: 2026-12-22T03:55:23.287673+00:00
-modified_at: 2026-12-22T13:20:29.091285+00:00
+modified_at: 2026-12-22T13:34:08.721121+00:00
+resolved_at: 2026-12-22T13:34:08.721119+00:00
 needs:
   - bike-bugumpul4p
 tags:
@@ -57,8 +58,4 @@ Keep the other headings, and keep it short: it is a template, not a copy of the 
 
 - [x] Change the template and `AGENTS.md`
 - [x] `make md-links` and `make pre-commit` pass
-- [ ] Matt reviews the template carefully, and it is changed to match. This is the last step: until Matt has done it, leave this task `in_progress`, and don't treat the contents as settled.
-
-## Current state
-
-The first version is on the branch `design-doc-template`, waiting for the review that ends the checklist.
+- [x] Matt reviews the template carefully, and it is changed to match. Done on 2026-12-22.
