@@ -27,7 +27,8 @@ This needs Opus or Neon at high effort or above, or a stronger model. In Claude 
 ## Offer before you change code
 
 - **Choose a piece Matt can review:** one to three commits that make sense together, with at most a few hundred changed lines to read closely. Recorded test data, generated files, and mechanical renames don't count. Estimate from what similar recent commits took. Split a bigger task into steps that each pass every check.
-- **Ask first** about a choice that the task leaves open, if it would be expensive to undo or names a package, query key, or output field. Ask up to four questions at a time, each with your recommendation. Decide the rest yourself.
+- **Ask Matt about every open choice that would be expensive to undo, or that names a package, query key, or output field.** Give your recommendation with each question. Ask at most four at a time, in as many rounds as it takes.
+- **Make the other open choices yourself,** the ones that are cheap to undo and name none of those.
 - **Then offer the piece in a few lines, and wait for a yes:** what you're taking, where you'll stop, and who should write it.
   - **A Sonnet or Hydrogen subagent** when your brief can settle every design choice.
   - **An Opus or Neon subagent** when the writer has to make real judgments.
