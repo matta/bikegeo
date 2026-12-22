@@ -35,6 +35,17 @@ This section records the higher-level intentions Matt set while planning, so lat
 - **Reasonable today, able to grow.** A query language may start small as long as later power doesn't change what an accepted query means. Text the filter doesn't support is an error, so it can be given a meaning later.
 - **No hidden preferences in the engine.** Physical facts come from the core, and every choice among them is a stated clause. Today's fixed order, grouping, and limits move into the starting queries, where they are visible and editable.
 
+### Hard to reverse
+
+These decisions lock in when saved queries arrive (`bike-zogcagzoh0`), because every saved file then depends on them. Until then, changing one costs only rework. Most costly first:
+
+- **What a row is:** one setup and the target it is fitted to (see "What a row is").
+- **What leaving out a clause means:** no clause, and never a default (see "Part slots").
+- **How each clause is written:** its shape and its key names, column names included (see "Clause shapes" and "Names").
+- **The fixed order of the clauses:** filter, order, grouping, per-group limit, overall limit (see "Overview").
+
+Two others look costly but aren't. Sorting by outcome first can be relaxed later by a new key that a query sets to opt out, which leaves saved queries as they are. The catalog's file format is read by one decoder, and every file in it is in this repository.
+
 ## Goals
 
 - A query answers as if every candidate setup reached its clauses. No rule the query didn't state affects the answer, and `fit.CompareBuilds`, `fit.InsertRankedBuild`, and `FitFrontBuilds`'s limit are deleted.

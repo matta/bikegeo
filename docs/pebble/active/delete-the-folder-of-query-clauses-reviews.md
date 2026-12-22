@@ -17,3 +17,4 @@ tags:
 ## Scope
 
 - `docs/DESIGN.md`, `docs/QUERY_CLAUSES_DESIGN.md`, and `docs/query_use_cases.md` link to it. Open tasks may too.
+- Check that the design gives its reasons for each decision under "Hard to reverse", and copy over any that only the reviews hold.
