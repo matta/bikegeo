@@ -6,9 +6,25 @@ This document records `bikegeo`'s goal, its scope, and its Active Roadmap. Packa
 
 ## 0. Goal
 
-Build a small, durable bicycle fit and geometry workbench and CLI in Go—combining a preference-free physical solver, biomechanical fit targets, workshop metrology (`cmd/geosolve`), strict declarative TOML data and scenarios, a unified localhost workbench, and independent verification oracles—while preserving geometric and physical correctness and favoring simplicity over generality or extra features.
+Explore how to express and compute answers to bicycle fit and geometry questions. The maintainer chooses what to explore, to learn which ideas are easy to conceptualize, implement, use, and describe.
 
-Exploring other languages or general-purpose APIs is out of scope.
+Whatever is explored, these hold:
+
+- **A solver without preferences.** The physical model computes facts and never chooses. Whoever asks the question states every preference, such as a tolerance or a sort order.
+- **Correct answers.** The geometry and physics must be right. A wrong figure, or a result that is silently missing, is the worst kind of defect.
+- **Independent checks.** Code that shares nothing with the solver tests its answers.
+
+The near term goals are:
+
+- **A general query language.** Ask for bike setups the way SQL asks for rows: filter, sort, group, and limit by any part or figure, with no preference hidden in the code. Learn whether an agent can write a correct query from the CLI help alone.
+- **A thin web app.** Try the query language in a browser before the language is finished. Learn which of its planned features matter, and which questions are awkward to ask. Provide a convenient way to visually inspect the program's SVG output.
+- **More independent checks.** Recompute a bike's positions with an outside library, and test that physical laws hold. Learn whether any answer is wrong in a way that the existing tests miss.
+
+Still on the horizon:
+
+- **A workbench.** One local web app, grown from the thin one, that answers the common questions without typing a query: choose parts, try changes, and see the diagram, the fit, and the room left to adjust.
+- **Saved scenarios.** Keep the queries worth asking again as strict TOML files, which the CLI runs and the workbench opens.
+- **From the workshop and back.** Turn measurements of a real bike into fit targets for the rider's saddle and hands (`cmd/geosolve` does this for one bike), and report a chosen setup as measurements to set it up by.
 
 The original purchase-decision goal (*decide whether a custom Seven Cycles frame is warranted or an off-the-shelf frame can work*) is **on hiatus** while Matt's fit settles; see [FRAME_DECISION.md](FRAME_DECISION.md#7-pause-investigation-while-settling-fit) for the parked shortlist and re-entry point. [RIDER_FIT.md](RIDER_FIT.md) continues to hold the established fit facts and measurements.
 

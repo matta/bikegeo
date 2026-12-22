@@ -1,9 +1,11 @@
 ---
 id: bike-walwmmmjh
 title: Rewrite the Goal to describe an exploration
-status: todo
+status: done
 priority: 10
 created_at: 2026-12-22T00:37:20.885931+00:00
+modified_at: 2026-12-22T12:44:35.880802+00:00
+resolved_at: 2026-12-22T12:44:35.880800+00:00
 tags:
   - workflow
 ---
@@ -12,16 +14,18 @@ tags:
 
 ## Decisions
 
-Matt approved this text on 2026-12-21, to replace the first paragraph of the Goal:
+Made by Matt on 2026-12-22, while editing the text in `docs/DESIGN.md`. They replace the single paragraph that Matt approved on 2026-12-21.
 
-> `bikegeo` explores how to express and compute answers to bicycle fit and geometry questions. Matt chooses what to explore, to learn which ideas are easy to conceptualize, implement, use, and describe. The answers must be right: a physical model that holds no preferences computes them, and independent checks test them.
+- **The Goal opens with exploring,** and names "the maintainer" as the one who chooses what to explore, not Matt.
+- **It lists what always holds:** a solver without preferences, correct answers, and independent checks. Matt wanted these stated explicitly, not folded into the opening paragraph.
+- **It lists near-term goals:** the query language, a thin web app, and more independent checks.
+- **It keeps the old Goal's broader aims as goals on the horizon:** the workbench, saved scenarios, and workshop measurements. The text approved on 2026-12-21 dropped them, and Matt didn't want to lose them.
+- **It drops the line "Exploring other languages or general-purpose APIs is out of scope".**
+- **It drops "favoring simplicity over generality or extra features",** decided on 2026-12-21. The accepted cost: the Goal no longer gives agents a reason to turn down extra generality.
+- **Rejected on 2026-12-21:** adding "Prefer simplicity over generality or extra features", which pulls against a query language that is meant to be general.
 
-- **What it drops:** the list of things to build (workbench, CLI, `geosolve`, TOML data), and "favoring simplicity over generality or extra features".
-- **Accepted cost:** the Goal no longer gives agents a reason to turn down extra generality.
-- **Rejected:** adding "Prefer simplicity over generality or extra features", which pulls against a query language that is meant to be general. Keeping the old Goal, which describes a product to build.
-
-Settled by Claude: the other paragraphs of the Goal stay as they are. They rule out other languages, park the frame purchase, and say what evidence a changed result needs.
+The paragraphs on the parked frame purchase and on the evidence that a changed result needs stay as they were.
 
 ## Scope
 
-- **Policy change.** Replace that paragraph. Nothing else in the Goal changes.
+- **Policy change.** Rewrite the Goal up to the paragraph on the frame purchase.
