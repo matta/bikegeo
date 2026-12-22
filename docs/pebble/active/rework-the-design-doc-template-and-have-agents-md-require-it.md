@@ -20,6 +20,7 @@ Matt approved these on 2026-12-21, and the template's contents only as a first v
 - **A design is a Pebble task** tagged `design`, and its body follows `docs/design_doc_template.md`. It stays open until everything that builds it is closed.
 - **The template is renamed** from `docs/mini-design-doc.md`, so that its name says what it is. Matt asked for this on 2026-12-22. No new skill, and no `docs/templates/` folder.
 - **`AGENTS.md` only links to the template.** What a design contains, and when to write one, is said in the template.
+- **Closing a design doesn't include checking for work that started before approval.** Matt cut that step on 2026-12-22, and `bike-bugumpul4p` says why.
 
 ## Scope
 
@@ -36,7 +37,7 @@ In the template, starting from [Design Docs at Google](https://www.industrialemp
 - **Say how a design task runs:**
   - File no task that builds the design before Matt approves it. If some must be filed earlier, add a task tagged `approval` that each of them needs, and close it when Matt approves the design.
   - On approval, record it with its date under `## Decisions`, file the first building tasks with `pebble add --blocks <design>`, and leave the design `in_progress`. The design needs those tasks, and they never need the design.
-  - When they are all closed, move lasting rules to the code or the specification, check the whole, and mark the design `done`. Tell Matt if anything was filed or built before approval without an `approval` task.
+  - When they are all closed, move lasting rules to the code or the specification, check the whole, and mark the design `done`.
 - **Add:**
   - an "Intent" section, for what Matt wants and why. It is separate from "Context & Scope", which holds objective background.
   - the smallest change that would fix the problem, as an alternative that every design considers
