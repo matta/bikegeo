@@ -44,12 +44,17 @@ Made by Matt on 2026-12-21:
 - **Copy Pebble's `scripts/land.py` into bikegeo,** and have it run `make pre-commit` in place of `just gauntlet`. Any clone of bikegeo can then land a branch.
   - **Rejected:** running one shared copy from `~/src/pebble`, which would need that checkout and would run any half-finished edit in it. A `pebble land` command, which means a rewrite in Rust and adds Git landing to a tool that only tracks tasks.
   - **Accepted cost:** a fix to either copy has to be carried to the other by hand.
+- **Matt chooses the direction, and each part of the project has its own level of finish.** The wording is in `AGENTS.md`, under "What Is Worth Doing".
+  - **Why:** the project explores a problem space, and Matt is learning what is easy to conceptualize, implement, use, and describe. Nobody can say in advance which ideas are good, so agents can't judge that from the Goal.
+  - **Why levels:** Matt wants rock solid tests and polished APIs in some parts, such as the core geometry model, and the quickest route to an answer in others, such as `geosolve`.
+  - **The query language is exploratory but aims to be foundational,** because agents and the web will use bikegeo through it. Matt considers the length of `QUERY_CLAUSES_DESIGN.md` warranted, and accepts that it is time to build and test its ideas.
+  - **Rejected:** one bar for every change (Matt asked for it, it went wrong in real use, or it corrects a wrong answer). It didn't tie work to the project's goals, and it treated every part alike.
 - **Keep `v2/`.** It costs little, and agents aren't confused by it in practice. Rejected: removing it now and keeping a tagged worktree.
 
 Proposed by Claude, and not agreed. Confirm each one with Matt before starting a checklist step that carries it out, and name everything the step deletes:
 
-- **A bar for what is worth doing.** See the draft below.
-- **One tracker.** The remaining steps of phase 6a, its open questions, and the deferred findings that survive the bar become tasks, and the lists they came from are deleted. Later phases become one task each, without detailed plans. Ideas that wait on a trigger stay in a short list in `docs/DESIGN.md`, because Pebble would show them as ready.
+- **Rewrite the Goal in `docs/DESIGN.md`** from Matt's description of the project as an exploration, recorded above.
+- **One tracker.** The remaining steps of phase 6a, its open questions, and the deferred findings that are wrong answers become tasks, and the lists they came from are deleted. Later phases become one task each, without detailed plans. Ideas that wait on a trigger stay in a short list in `docs/DESIGN.md`, because Pebble would show them as ready.
 - **Skills instead of `docs/next-thing.md`.** Bring over Pebble's `next-pebble` and `decide-pebbles`. Keep the model check, the offer before coding, small reviewable pieces, and the short report. Task bodies replace the handoff rules.
 - **Delete finished documents.** Git keeps them.
 - **Less design and review up front.** Settle only what the next slice needs. Get one second opinion, and only on a choice that is costly to reverse. Keep `review-architecture` at its current checkpoints. Don't ask code reviews for nits or bugs that predate the change.
@@ -65,38 +70,24 @@ All for Matt.
   - **Against:** some rework when phase 6b renames readout fields and gives each `status` its own Go struct.
   - **To settle:** what the first version shows, and whether any of 6b has to come first.
 
-## Draft of the bar for AGENTS.md
-
-> A change is worth making if:
->
-> - Matt asked for it,
-> - it fixes something that went wrong in real use, or
-> - it corrects a wrong figure, or a silently missing result, for a plausible bike.
->
-> Leave everything else alone, even if it is a real bug. Mention it in one line of your report, and don't file a task. Matt may pick one such leftover to fix per session.
-
 ## Current state
 
 As of 2026-12-21, on the branch `streamline-workflow`. Nothing on it has landed or been pushed.
 
-Waiting for Matt's answer:
-
-- **Is the bar right as written?** It is already in `AGENTS.md` on this branch, under "What Is Worth Doing". Matt approved starting that step, but hasn't confirmed the bar itself. Claude recommends keeping it. The risk is that a real bug outside the bar gets one mention and is then forgotten.
-
-After that comes the landing script step in the checklist. bikegeo has no script to land this branch until then.
+Next is the landing script step in the checklist. Tell Matt what it adds, changes and deletes, and wait for a go-ahead. bikegeo has no script to land this branch until then.
 
 ## Checklist
 
 One commit per step. **(Review)** marks a step that changes policy or a specification.
 
 - [x] Settle the open questions, except the web UI. That one can wait until slice 3 is nearly done.
-- [x] **(Review)** `AGENTS.md`: add the bar, and point to `.pebble/AGENTS.md`. Fold in "Flag drift" and the rule to list nits and Plausible findings. Keep the `project-manager` skill.
+- [x] **(Review)** `AGENTS.md`: say what is worth doing, and point to `.pebble/AGENTS.md`. Fold in "Flag drift" and the rule to list nits and Plausible findings. Keep the `project-manager` skill.
 - [x] Land the commits waiting on `main`.
 - [ ] **(Review)** Copy in the landing script and its tests, add `make land`, and add the branch rules to `AGENTS.md`. Its Python rule allows only verification oracles, so widen that too.
-- [ ] Check each finding in section 5 of `TAKE_FROM_V2.md` against the code and the bar. File the survivors and delete the section.
+- [ ] Check each finding in section 5 of `TAKE_FROM_V2.md` against the code. File the ones that are still wrong answers, and delete the section.
 - [ ] File the remaining phase 6a steps, its open questions, and the later phases as tasks, linked with `needs`. Delete the lists they came from.
 - [ ] **(Review)** Add the `next-pebble` and `decide-pebbles` skills, and delete `docs/next-thing.md` and `docs/kickoff.md`.
-- [ ] **(Review)** Cut `QUERY_CLAUSES_DESIGN.md` down to what a query means. First move in any reasoning it still links to in `docs/query-clauses-review/`, then delete that folder and fix the links to it in `docs/DESIGN.md` and `docs/query_use_cases.md`.
+- [ ] **(Review)** Cut `QUERY_CLAUSES_DESIGN.md` down to what a query means. Ask Matt whether to do this at all, since Matt considers its length warranted. First move in any reasoning it still links to in `docs/query-clauses-review/`, then delete that folder and fix the links to it in `docs/DESIGN.md` and `docs/query_use_cases.md`.
 - [ ] Delete `FIT_TARGETS_DESIGN.md`, `QUERY_DOCUMENTS_DESIGN.md`, `QUERY_TEST_CONSTRUCTION_DESIGN.md`, `REJECTION_TESTS_PLAN.md`, `mini-design-doc.md`, `GO_V_RUST_AGENT_REPORT.md`, and `token_use_report.md` from `docs/`. First move any contract found nowhere else to the code that owns it.
 - [ ] **(Review)** Trim `AGENTS.md`. Move the query and data-encoding rules to a document that agents read for that work.
 

@@ -72,16 +72,19 @@ These rules say where this project's types, interfaces, and encapsulation depart
 
 ## What Is Worth Doing
 
-The Goal in [docs/DESIGN.md](docs/DESIGN.md) says what the project is for. A change is worth making if:
+This project explores how to express and compute answers to bike geometry questions. Matt chooses what to explore.
 
-- Matt asked for it,
-- it fixes something that went wrong in real use, or
-- it corrects a wrong figure, or a silently missing result, for a plausible bike.
-
-Leave everything else alone, even if it is a real bug. Mention it in one line of your report, and don't file a task. Matt may pick one such leftover to fix per session.
-
-- **Flag drift:** when a plan, task, or discussion stops serving the Goal, say so in one line, even if Matt started it. Name what it displaces and offer to add it to Deferred Follow-Ups. Work that continues after its question has been answered is drift too.
+- **Do what Matt asked,** to the level of finish below.
+- **Unasked, fix only wrong answers:** a wrong figure, or a silently missing result, for a plausible bike. Mention anything else in one line, and don't file a task.
+- **Report what the work taught you:** a question that was awkward to express, an idea that was hard to name or explain, a simple thing that the model made hard. Don't act on it unasked.
+- **Flag drift:** when a plan, task, or discussion stops serving the Goal in [docs/DESIGN.md](docs/DESIGN.md), say so in one line, even if Matt started it. Name what it displaces and offer to add it to Deferred Follow-Ups. Work that continues after its question has been answered is drift too.
 - **Change the Goal only on Matt's instruction:** never edit, reinterpret, or widen it on your own.
+
+How finished the work should be depends on the part it is in. Only Matt moves a part to another level.
+
+- **Foundation** (`pose`, `bounds`, `parts`, `assembly`, `fit`, `catalog`): thorough tests, careful names, and small, polished APIs. Take the time to get it right.
+- **Exploratory** (the query language, `compare`, the web UI): design with care, because what works becomes foundation. The query language is meant to: it's how agents and the web use bikegeo. Test that the answers are right. Settle open design questions by building the smallest version Matt can use, not with more design or review, and expect the design to change.
+- **Tools** (`geosolve`, `narrowing`): take the quickest route to an answer you can trust. Check the answer, and don't polish the code.
 
 ## Workflow
 
