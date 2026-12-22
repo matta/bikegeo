@@ -72,18 +72,18 @@ These rules say where this project's types, interfaces, and encapsulation depart
 
 ## What Is Worth Doing
 
-This project explores how to express and compute answers to bike geometry questions. Matt chooses what to explore.
+This project explores how to express and compute answers to bike geometry questions. The maintainer chooses what to explore.
 
-- **Do what Matt asked,** to the level of finish below.
+- **Do what you were asked,** to the level of finish below.
 - **Unasked, fix only wrong answers:** a wrong figure, or a silently missing result, for a plausible bike. Mention anything else in one line, and don't file a task.
 - **Report what the work taught you:** a question that was awkward to express, an idea that was hard to name or explain, a simple thing that the model made hard. Don't act on it unasked.
-- **Flag drift:** when a plan, task, or discussion stops serving the Goal in [docs/DESIGN.md](docs/DESIGN.md), say so in one line, even if Matt started it. Name what it displaces and offer to add it to Deferred Follow-Ups. Work that continues after its question has been answered is drift too.
-- **Change the Goal only on Matt's instruction:** never edit, reinterpret, or widen it on your own.
+- **Flag drift:** when a plan, task, or discussion stops serving the Goal in [docs/DESIGN.md](docs/DESIGN.md), say so in one line, even if the maintainer started it. Name what it displaces and offer to add it to Deferred Follow-Ups. Work that continues after its question has been answered is drift too.
+- **Change the Goal only when asked:** never edit, reinterpret, or widen it on your own.
 
-How finished the work should be depends on the part it is in. Only Matt moves a part to another level.
+How finished the work should be depends on the part it is in. Don't move a part to another level unless asked.
 
 - **Foundation** (`pose`, `bounds`, `parts`, `assembly`, `fit`, `catalog`): thorough tests, careful names, and small, polished APIs. Take the time to get it right.
-- **Exploratory** (the query language, `compare`, the web UI): design with care, because what works becomes foundation. The query language is meant to: it's how agents and the web use bikegeo. Test that the answers are right. Settle open design questions by building the smallest version Matt can use, not with more design or review, and expect the design to change.
+- **Exploratory** (the query language, `compare`, the web UI): design with care, because what works becomes foundation. The query language is meant to: it's how agents and the web use bikegeo. Test that the answers are right. Settle open design questions by building the smallest version the maintainer can use, not with more design or review, and expect the design to change.
 - **Tools** (`geosolve`, `narrowing`): take the quickest route to an answer you can trust. Check the answer, and don't polish the code.
 
 ## Workflow
@@ -95,7 +95,7 @@ Follow [docs/UPDATING_AGENTS.md](docs/UPDATING_AGENTS.md) whenever you edit `AGE
 Write a design as a Pebble task tagged `design`, following [docs/design_doc_template.md](docs/design_doc_template.md).
 
 - **Review architecture before structure gets built on:** run [review-architecture](.agents/skills/review-architecture/SKILL.md) once a change that adds or reshapes packages, types, schemas, or boundaries is complete, before more work depends on it. When planning multi-commit work, mark these points in the plan: usually once at the end, plus once right after the first slice that sets a pattern later slices will repeat. Skip it for test-only, data-only, and bug-fix work. Structural mistakes are what get expensive to fix later at this stage of the project, while deterministic oracles and tests carry correctness.
-- **Fix what the change under review got wrong:** fix its Confirmed high or medium findings, and list its nits and Plausible findings for Matt. A problem that predates the change has to be [worth fixing](#what-is-worth-doing) on its own. Don't re-review a fix unless it addressed a high-severity finding.
+- **Fix what the change under review got wrong:** fix its Confirmed high or medium findings, and list its nits and Plausible findings in your report. A problem that predates the change has to be [worth fixing](#what-is-worth-doing) on its own. Don't re-review a fix unless it addressed a high-severity finding.
 - **Run open-ended review requests directly:** when asked for an open-ended review, run the review mode that fits the change rather than stopping to ask which mode to use.
 - **Recommend rather than auto-run after coding:** when finishing substantial work without a review request, recommend the matching review in one line.
 
@@ -112,14 +112,14 @@ Landing a branch means moving `main` to include it, here and on `origin`.
 - **Do all work on a short-lived branch, never directly on `main`.** That includes task filings, doc tweaks, and one-line fixes: put them on the current branch, or on a small branch of their own.
 - **Give each line of work its own branch,** before its first commit.
 - **Commit to the branch in targeted steps, without waiting for review.**
-- **Land only when Matt asks.** Offer to land when the work is done. Until Matt says so, don't run `make land`, merge into `main`, or push to `origin/main`.
+- **Don't land until asked.** Offer to land when the work is done. Until you are told to, don't run `make land`, merge into `main`, or push to `origin/main`.
 - **Land only with `make land`,** run on the branch to land. It runs `make pre-commit`, pushes, and deletes the landed branch here and on `origin`. If it fails before the push, nothing has landed: fix the cause and run it again.
-- **Point out each policy change twice, without stopping for it.** Give it its own commit, with any code fixes it needs to pass the checks. Say what it adds, drops, and changes in meaning, in your next report to Matt and again at the top of your request to land. A policy change alters the meaning of one of these, so fixing a link or typo doesn't count:
+- **Point out each policy change twice, without stopping for it.** Give it its own commit, with any code fixes it needs to pass the checks. Say what it adds, drops, and changes in meaning, in your next report and again at the top of your request to land. A policy change alters the meaning of one of these, so fixing a link or typo doesn't count:
   - **what agents must do:** `AGENTS.md` files, skills, `docs/TESTING.md`, `docs/UPDATING_AGENTS.md`
   - **what the program is for, or what its answers mean:** the Goal and Scope in `docs/DESIGN.md`, `docs/query_design_principles.md`, the query specification
   - **what has to pass:** the `Makefile`, `.golangci.yml`, the CI workflow
 - **Don't rebase a branch to land it.** Merge `main` into it only when it needs something from `main` or landing hits a conflict.
-- **Open a pull request only when Matt asks.**
+- **Open a pull request only when asked.**
 - **After changing `scripts/land.py` or its tests,** run `make test-land`, which neither `make check` nor CI does.
 
 ## Architecture
@@ -145,7 +145,7 @@ The browser UI is a separate React app over a Go JSON and SVG API, per [docs/WEB
 - **Thin handlers:** HTTP handlers only decode a request, call library code, and encode the result.
 - **Stateless server:** hold no session state, and never write a saved file from an exploratory change.
 - **Go stays Node-free:** never embed the app in the Go binary, check in built JavaScript, or make a Go build, test, or CLI command need Node.
-- **Few frontend dependencies:** React, TypeScript, Vite, and plain CSS. Ask Matt before adding another.
+- **Few frontend dependencies:** React, TypeScript, Vite, and plain CSS. Ask before adding another.
 - **Separate reading from mutating:** keep tables and diagrams free of inline action controls; edits go in dedicated controls or an inspector panel.
 
 ## Data Encoding
@@ -200,7 +200,7 @@ When no existing test or CLI command answers a question about geometry, a frame 
 
 ## Rider Fit
 
-Matt's confirmed fit facts and settled measurement rulings are in [docs/RIDER_FIT.md](docs/RIDER_FIT.md). Read it before asking him about his fit, and treat what it records as established.
+Confirmed rider fit facts and settled measurement rulings are in [docs/RIDER_FIT.md](docs/RIDER_FIT.md). Read it before asking about rider fit, and treat what it records as established.
 
 ## Testing
 
@@ -208,7 +208,7 @@ Follow [docs/TESTING.md](docs/TESTING.md) when writing, changing, or fixing a te
 
 ## Output Formatting
 
-Lead any readout of figures with its conclusion in plain English, and say what each figure means: Matt can't act on a bare list of numbers.
+Lead any readout of figures with its conclusion in plain English, and say what each figure means: nobody can act on a bare list of numbers.
 
 ## Documentation
 
