@@ -17,6 +17,8 @@ The design is `docs/QUERY_CLAUSES_DESIGN.md`. Its "Speed targets" apply to any c
 
 **Policy change:** the "Rows" role in `AGENTS.md`, under Queries and Readouts, says that a query may supply "parts and fork sags". It should say parts, adjustments, and targets. Follow `docs/UPDATING_AGENTS.md`.
 
+**A leftover to delete:** `ResolvedBike.Completed` in `internal/query` records the defaults that this slice rewrites. It was for the forms of the deleted web pages, and only a test reads it.
+
 ## Open questions
 
 - **Must a comparison state the spacer stacks it tries?** Recommended: yes, because a range that the engine supplies is a hidden default. The scope above and "What people see change" below assume so.

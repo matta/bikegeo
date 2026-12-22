@@ -265,7 +265,7 @@ filter = [
 - **An emptied list gives no rows.** A filter that leaves a slot with no options, for every frameset or for one, is a valid query: those framesets have no rows, as a SQL `WHERE` that matches nothing does, and the query does not fail.
 - **Seatpost becomes a row dimension.** `/compare`'s required `build.seatpost` becomes a filter condition on `seatpost.id`, and its `build` section disappears, because a comparison covers many builds. Unset means every seatpost, as with every slot ("Rows: the candidates the catalog offers, plus any parts and fork sags the query supplies; no key selects them"). Each compare row names its parts, so a `bike` query can be written from it.
 - **An empty list means the clause is unset,** by AGENTS.md's Data Encoding rules. For grouping this departs from SQL, where grouping by nothing makes one group.
-- **Unset clauses mean no clause, as in SQL.** No filter keeps every row, no grouping keeps every row, no limit keeps every row (or fails at the row cap above), and no order keys means outcome alone, every row of one outcome a peer. The starting queries carry today's behavior: one seatpost, today's order, grouping and per-frame limit. This retires the code default `rows_per_frame = 1` from phase 5a's deferred findings.
+- **Unset clauses mean no clause, as in SQL.** No filter keeps every row, no grouping keeps every row, no limit keeps every row (or fails at the row cap above), and no order keys means outcome alone, every row of one outcome a peer. The starting queries carry today's behavior: one seatpost, today's order, grouping and per-frame limit. This retires the code default `rows_per_frame = 1`.
 
 #### Rows the query supplies
 

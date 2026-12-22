@@ -18,6 +18,7 @@ The design is `docs/QUERY_CLAUSES_DESIGN.md`. Its "Speed targets" apply to any c
 - **Shuffle coverage's ties.** Today frame ID, size, and fork position break them, so alphabetical order looks like a ranking. Shuffle the rows once, by a seed, before they are ranked, and drop those three tie-breaks. The order of each frameset's `beaten_by` list is unspecified too.
 - **Cost:** about 0.05 ms for 902 rows, against about 0.25 s for the starting coverage query and 9 s with all 49 targets (measured, Apple M3). If a later optimization needs the shuffle gone, removing it changes no specification.
 - **Tests:** in a trial, seven tests in `internal/compare` and `cmd/bikegeo` depended on the old tie order. Each fixes the seed or compares without regard to the order of ties. The frame decision tests didn't depend on it.
+- **Say which parts of a `bike_query` are placeholders.** The `bike_query` that `bikegeo coverage` prints takes its stem and spacers from the starting bike query. They aren't chosen to reach the HandGrip target, because coverage picks no cockpit. Only a doc comment says so, since `--help` doesn't describe output fields.
 - **Documents:** update what `docs/DESIGN.md` says about coverage's filter.
 
 ## What people see change

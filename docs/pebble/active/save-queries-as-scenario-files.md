@@ -34,6 +34,7 @@ Made by Matt on 2026-12-21:
 - **How does a file say which command it is for?** `bike`, `compare`, and `coverage` take different fields.
 - **Does a file carry an ID, a name, and notes?** `v2`'s do.
 - **Can a target name a ridden trial from a survey** instead of repeating its coordinates? `v2`'s do: `survey = "fenrir-2026-11-30"`, `trial = "460mm"`.
+- **Can one file serve both `compare` and `coverage`?** If so, reconcile the seatpost, which has a different role in each: from slice 3 on, a condition in `compare`'s filter, and in `coverage` the one part that every build shares (`build.seatpost`).
 - **How are saved files updated when a query key is renamed?** From here on, a rename breaks them.
 
 `v2/data/scenarios/` has three examples.
