@@ -47,6 +47,8 @@ In `docs/mini-design-doc.md`, starting from [Design Docs at Google](https://www.
 - **Replace security, privacy, and observability** with bikegeo's own concerns: which pinned results change, which query keys or file formats get locked in, and how we'll know that the answers are right. Claude drew this list from the project's rules, not from a problem that happened, so it deserves the most doubt.
 - **Remove "Status" and "Last Updated".** Pebble tracks both.
 
+Don't name Matt in the template or in the new rule, as `bike-yguz3ugnpn` decides. This task names him only to say who decides.
+
 Keep the other headings, and keep it short: it is a template, not a copy of the article.
 
 ## Checklist
