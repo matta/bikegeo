@@ -72,9 +72,23 @@ All for Matt.
 
 ## Current state
 
-As of 2026-12-21, the checked steps below have landed. Start a new branch for the next one.
+As of 2026-12-21, the checked steps below have landed. The next two are on the branch `check-deferred-findings`.
 
-Next is checking section 5 of `TAKE_FROM_V2.md`. It carries out part of "One tracker", which Matt hasn't agreed to, so confirm that first. Claude offered to check each finding against the code and bring Matt the full list, with what it would do with each, before filing or deleting anything. Matt hasn't answered yet.
+All 33 findings in section 5 of `TAKE_FROM_V2.md` are checked against the code at `00355b8a`. None is a wrong answer, so none needs a task of its own. Nothing is filed or deleted yet: that carries out part of "One tracker", which Matt hasn't agreed to. Proposed for each:
+
+- **Gone with the pages and the dotted format (13), delete:** lost sag after a fork switch, browser validation, blank file strings, round-trip coverage, hand-written paths, when a rejection happens, the Q# test name, dropped sags, the `withStart` merge, remaining dotted strings, the unasserted field, `mustBikeLink`, and `overlayValues`.
+- **Already planned elsewhere (2), delete:**
+  - Unchosen defaults: slice 4 of phase 6a retires the ones on `compare`. The ones on `coverage` remain, and its `--help` states them.
+  - Warnings that flag a row: `docs/WEB_API_DESIGN.md` leaves the thresholds to phase 8.
+- **Move into the task for the work that settles it (5):**
+  - `ResolvedBike.Completed`, which only a test reads: slice 7.
+  - The two entries on the starting stem and spacers in coverage's `bike_query`: slice 8. `bikegeo coverage --help` still doesn't say that they aren't chosen to reach the hands.
+  - The two angle conventions: phase 6b. Every reported BRP angle already follows the chart convention, and only `internal/compare` works in the other one.
+  - The seatpost's two roles: phase 7.
+- **Small wording fixes (2), make now:** `R = ` in the HandGrip tooltip, and `RowsPerFrame` in `bikegeo compare --help`.
+- **Still true, but harmless (11), delete:** unknown section errors, `BikeSettings`, float formatting, prose duplicates, `make deadcode`, the unnamed pitch error (it takes a nearly vertical saddle), repeated cockpit fields, `runCompare`'s exit code, the shared sag map, `idmatchTargets`, and merging the round-trip tests.
+
+Slices 7 and 8 and phases 6b and 7 get their tasks in the next checklist step, so do both steps on one branch and delete section 5 once those tasks hold its five entries.
 
 ## Checklist
 
