@@ -4,9 +4,7 @@ title: Replace the next-thing and kickoff prompts with a next-pebble skill
 status: todo
 priority: 10
 created_at: 2026-12-22T00:37:20.858319+00:00
-needs:
-  - bike-c07hb608o
-  - bike-yixhtclao
+modified_at: 2026-12-22T00:41:13.998297+00:00
 tags:
   - workflow
 ---
