@@ -1,6 +1,6 @@
 # Agent Instructions & Verification Loop
 
-Active development in this repository lives in the **Go** application at the repository root (`bikegeo`). Until `v2/` is deleted at the end of [docs/TAKE_FROM_V2.md](docs/TAKE_FROM_V2.md), treat `v2/` as a read-only differential reference oracle—do not add features or refactors to `v2/`.
+Active development in this repository lives in the **Go** application at the repository root (`bikegeo`). Until `v2/` is deleted, treat `v2/` as a read-only differential reference oracle—do not add features or refactors to `v2/`.
 
 ## Python
 
@@ -90,7 +90,7 @@ How finished the work should be depends on the part it is in. Only Matt moves a 
 
 Work is tracked as Pebble tasks. Read @.pebble/AGENTS.md before you pick, file, or finish one.
 
-Follow [docs/UPDATING_AGENTS.md](docs/UPDATING_AGENTS.md) whenever you edit `AGENTS.md`, `docs/TESTING.md`, or a skill. Plan each phase of [docs/TAKE_FROM_V2.md](docs/TAKE_FROM_V2.md) with Matt in conversation before code changes begin.
+Follow [docs/UPDATING_AGENTS.md](docs/UPDATING_AGENTS.md) whenever you edit `AGENTS.md`, `docs/TESTING.md`, or a skill. Agree on a plan in conversation before writing code for a Pebble task tagged `phase`.
 
 - **Review architecture before structure gets built on:** run [review-architecture](.agents/skills/review-architecture/SKILL.md) once a change that adds or reshapes packages, types, schemas, or boundaries is complete, before more work depends on it. When planning multi-commit work, mark these points in the plan: usually once at the end, plus once right after the first slice that sets a pattern later slices will repeat. Skip it for test-only, data-only, and bug-fix work. Structural mistakes are what get expensive to fix later at this stage of the project, while deterministic oracles and tests carry correctness.
 - **Fix what the change under review got wrong:** fix its Confirmed high or medium findings, and list its nits and Plausible findings for Matt. A problem that predates the change has to be [worth fixing](#what-is-worth-doing) on its own. Don't re-review a fix unless it addressed a high-severity finding.

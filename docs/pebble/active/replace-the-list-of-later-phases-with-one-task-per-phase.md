@@ -1,10 +1,11 @@
 ---
 id: bike-c07hb608o
 title: Replace the list of later phases with one task per phase
-status: in_progress
+status: done
 priority: 10
 created_at: 2026-12-22T00:37:20.837484+00:00
-modified_at: 2026-12-22T04:59:17.616600+00:00
+modified_at: 2026-12-22T05:01:28.187589+00:00
+resolved_at: 2026-12-22T05:01:28.187588+00:00
 needs:
   - bike-cx5yqv0c
 tags:
